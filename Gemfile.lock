@@ -43,6 +43,11 @@ GIT
       omniauth (~> 2.0)
       omniauth-oauth2 (~> 1.7, >= 1.7.1)
 
+PATH
+  remote: addons/openbench_task_layout
+  specs:
+    openbench_task_layout (0.1.0)
+
 GEM
   remote: https://rubygems.org/
   specs:
@@ -940,6 +945,7 @@ DEPENDENCIES
   omniauth-rails_csrf_protection (~> 1.0)
   omniauth-saml
   omniauth_openid_connect
+  openbench_task_layout!
   opentelemetry-exporter-otlp
   opentelemetry-instrumentation-pg
   opentelemetry-instrumentation-rails
