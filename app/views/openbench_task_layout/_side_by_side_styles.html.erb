@@ -25,5 +25,17 @@
     }
     /* Protocol: right column, same row as Notes. */
     .obt-task-side-by-side > .task-section { grid-column: 2; margin-top: 0; min-width: 0; }
+    /* Protocol toolbar: wrap inside the narrower column instead of spilling left. */
+    /* The header is a 2-column grid (title | actions) and the button group is shrink-0,
+       so stack the rows and let the buttons wrap. */
+    .obt-task-side-by-side > .task-section .task-section-header {
+      grid-template-columns: minmax(0, 1fr); height: auto; row-gap: 0.25rem; padding-bottom: 0.5rem;
+    }
+    .obt-task-side-by-side > .task-section .task-section-header .actions-block {
+      width: 100%; min-width: 0; justify-content: flex-start;
+    }
+    .obt-task-side-by-side > .task-section .task-section-header .protocol-buttons-group {
+      flex-shrink: 1; flex-wrap: wrap; gap: 0.5rem; min-width: 0;
+    }
   }
 </style>
