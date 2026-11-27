@@ -8,7 +8,7 @@ Gem::Specification.new do |s|
   s.description = 'SciNote add-on (Rails engine) that lays out the task Notes and Protocol in two columns.'
   s.authors     = ['OpenBench']
   s.license     = 'MPL-2.0'
-  s.files       = Dir['{app,lib}/**/*', 'README.md']
+  s.files       = Dir['{app,lib,db,vendor}/**/*', 'README.md']
   s.require_paths = ['lib']
   s.required_ruby_version = '>= 3.4'
 end

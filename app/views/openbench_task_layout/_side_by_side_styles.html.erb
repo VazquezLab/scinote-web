@@ -1,6 +1,21 @@
 <%# SPDX-License-Identifier: MPL-2.0 %>
 <%# Two-column task layout: Details full width; Notes (left, sticky) beside Protocol (right). %>
 <style>
+  /* SciNote's own TinyMCE Notes is replaced by the markdown panel (#obt-notes). */
+  .obt-task-side-by-side #myModuleShow .task-section:has([data-e2e="e2e-BT-task-notes-visibilityToggle"]) { display: none !important; }
+  .obt-notes { background: #fff; margin: 1rem 0; padding: 0 1rem 1rem; min-width: 0; }
+  .obt-notes__header { display: flex; align-items: center; gap: 1rem; padding: 1rem 0; flex-wrap: wrap; }
+  .obt-notes__toggle { background: none; border: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0 .25rem; }
+  .obt-notes__title { margin: 0; }
+  .obt-notes__status { color: #6b7280; font-size: .875rem; flex: 1 1 auto; }
+  .obt-notes__status[data-kind="error"] { color: #b91c1c; }
+  .obt-notes__status[data-kind="saved"] { color: #047857; }
+  .obt-notes__actions { display: flex; gap: .5rem; }
+  .obt-notes__banner { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 4px; padding: .5rem .75rem; margin-bottom: .75rem; font-size: .875rem; }
+  .obt-notes__banner .btn { margin-left: .25rem; }
+  .obt-notes__body[hidden], .obt-notes input[type="file"][hidden] { display: none !important; }
+</style>
+<style>
   @media (min-width: 1280px) {
     .obt-task-side-by-side {
       display: grid;
@@ -14,14 +29,10 @@
     .obt-task-side-by-side > #myModuleShow,
     .obt-task-side-by-side > #myModuleShow > div { display: contents; }
     .obt-task-side-by-side > #myModuleShow > div > * { grid-column: 1 / -1; }
-    /* Notes: left column, stays in view while the protocol scrolls. */
-    .obt-task-side-by-side > #myModuleShow > div > .task-section:has([data-e2e="e2e-BT-task-notes-visibilityToggle"]) {
-      grid-column: 1;
-      position: sticky;
-      top: 1rem;
-      max-height: calc(100vh - 2rem);
-      overflow-y: auto;
-      margin-top: 0;
+    /* Notes (markdown panel): left column, stays in view while the protocol scrolls. */
+    .obt-task-side-by-side > .obt-notes {
+      grid-column: 1; position: sticky; top: 1rem; margin-top: 0;
+      max-height: calc(100vh - 2rem); overflow-y: auto;
     }
     /* Protocol: right column, same row as Notes. */
     .obt-task-side-by-side > .task-section { grid-column: 2; margin-top: 0; min-width: 0; }

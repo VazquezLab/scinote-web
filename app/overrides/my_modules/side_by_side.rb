@@ -16,3 +16,11 @@ Deface::Override.new(
   insert_before: 'div.my-module-position-container',
   partial: 'openbench_task_layout/side_by_side_styles'
 )
+
+# Markdown Notes panel, placed right after Details so it sits next to the Protocol.
+Deface::Override.new(
+  virtual_path: 'my_modules/protocols',
+  name: 'openbench_task_notes_panel',
+  insert_after: '#myModuleShow',
+  partial: 'openbench_task_layout/notes_panel'
+)

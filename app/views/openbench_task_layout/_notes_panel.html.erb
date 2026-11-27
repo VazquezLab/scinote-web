@@ -1,0 +1,24 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Markdown Notes panel (replaces SciNote's TinyMCE Notes, which is hidden by CSS). Behavior: notes.js %>
+<% asset_v = ->(file) { "#{obt_asset_path(file)}?v=#{Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt', file)).hexdigest[0, 12]}" } %>
+<div id="obt-notes" class="obt-notes" data-obt-notes
+     data-url="<%= obt_task_notes_path(@my_module) %>"
+     data-filename="<%= "#{@my_module.code}-#{@my_module.name}".parameterize.presence || 'task' %>-notes"
+     data-editor-js="<%= asset_v.call('toastui-editor.js') %>"
+     data-editor-css="<%= asset_v.call('toastui-editor.css') %>">
+  <div class="obt-notes__header">
+    <button type="button" class="obt-notes__toggle" data-obt="toggle" aria-expanded="true" aria-controls="obt-notes-body" title="Collapse / expand">
+      <span aria-hidden="true">&#9662;</span>
+    </button>
+    <h2 class="obt-notes__title">Notes</h2>
+    <span class="obt-notes__status" data-obt="status" role="status" aria-live="polite">Loading…</span>
+    <span class="obt-notes__actions">
+      <button type="button" class="btn btn-secondary" data-obt="import" disabled>Import .md</button>
+      <button type="button" class="btn btn-secondary" data-obt="export" disabled>Export .md</button>
+      <input type="file" data-obt="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    </span>
+  </div>
+  <div class="obt-notes__banner" data-obt="banner" hidden></div>
+  <div id="obt-notes-body" class="obt-notes__body" data-obt="body"><div data-obt="editor"></div></div>
+</div>
+<script src="<%= asset_v.call('notes.js') %>"></script>
