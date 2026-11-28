@@ -4,7 +4,9 @@ import * as Y from 'yjs';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { schemaExtensions, schemaFingerprint } from './schema.js';
+import { schemaExtensions, schemaFingerprint, FIELD } from './schema.js';
+import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
+import { MarkdownManager } from '@tiptap/markdown';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { mentionExtension, createNameStore, createResolver, closeMentionPicker } from './mention-ui.js';
@@ -57,6 +59,82 @@ async function main() {
   // The unpublished draft is applied only once the SYNC SERVER has authenticated this session with edit scope AND the latest fresh
   // ticket says can_edit (never at page open): a viewer, or a session not yet authorized, never displays it. It stays stored either way.
   let draftLoaded = false, draftReadFailed = false;
+
+  // ---- earlier drafts: kept under another schema / note identity, NEVER merged automatically; offered for download or discard ----
+  const draftPrefix = `obt:${cfg.user_id}:${cfg.doc}:`;
+  const idbReq = (fn, mode = 'readonly') => idb().then((db) => new Promise((res, rej) => {
+    const t = db.transaction('drafts', mode); const q = fn(t.objectStore('drafts')); let out;
+    if (q) q.onsuccess = () => { out = q.result; };
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }));
+  const draftMarkdown = (bytes) => {
+    const d = new Y.Doc();
+    try {
+      Y.applyUpdate(d, bytes);
+      const json = yXmlFragmentToProsemirrorJSON(d.getXmlFragment(FIELD));
+      try { return new MarkdownManager({ extensions: schemaExtensions() }).serialize(json); }
+      catch { const t = (n) => (n.text || '') + (n.content || []).map(t).join(n.type === 'paragraph' ? '' : '\n'); return t(json); }   // other schema: plain text
+    } finally { d.destroy(); }
+  };
+  // The banner reflects the CURRENT access state and is re-rendered on every access change; only the latest render applies.
+  // Drafts under OTHER keys (another schema / note identity) can be downloaded or discarded. The CURRENT key's draft is listed only
+  // while it cannot be restored in this session (locked note, or a confirmed read-only session) and is DOWNLOAD-ONLY: it is the live
+  // draft that this page (or a later edit session) writes to, so discarding it could erase newer, unsaved edits.
+  let bannerSeq = 0, readOnlyConfirmed = false;
+  const sameBytes = (a, b) => {
+    if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  };
+  async function renderDraftBanner() {
+    const seq = ++bannerSeq;
+    if (!roomId) return;
+    const current = draftKey(), showCurrent = !!locked || (readOnlyConfirmed && !canEdit);
+    let keys = [];
+    try { keys = ((await idbReq((st) => st.getAllKeys())) || []).filter((k) => typeof k === 'string' && k.startsWith(draftPrefix) && (k !== current || showCurrent)); } catch { return; }
+    // the exact stored values this banner offers: Discard deletes a key ONLY if it still holds this value (compare-and-delete in one
+    // transaction), so a newer draft written meanwhile (e.g. by another tab still editing that version) is never erased
+    const seen = new Map();
+    try { for (const k of keys) { const v = await idbReq((st) => st.get(k)); if (v instanceof Uint8Array) seen.set(k, v); } } catch { return; }
+    keys = keys.filter((k) => seen.has(k));             // drafts removed meanwhile are not listed
+    if (seq !== bannerSeq) return;                       // a newer render (access changed meanwhile) wins
+    document.getElementById('obt-drafts-banner')?.remove();
+    if (!keys.length) return;
+    const others = keys.filter((k) => k !== current);
+    const box = document.createElement('div');
+    box.id = 'obt-drafts-banner'; box.className = 'obt-banner'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Local drafts');
+    box.textContent = `Local drafts of this note are stored on this device (${keys.length}) that cannot be applied here: from a previous version of the note or of the editor${keys.includes(current) ? ', or saved while you had edit access' : ''}. They may already have been saved. `;
+    const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Download (.md)';
+    dl.addEventListener('click', async () => {
+      for (const [i, k] of keys.entries()) {
+        let md; try { md = draftMarkdown(seen.get(k)); } catch (e) { md = `(could not read this draft: ${e.message})`; }   // exactly what was listed
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+        a.download = `notes-task-${root.dataset.taskId}-local-draft-${i + 1}.md`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      }
+    });
+    box.append(dl);
+    if (others.length) {                                  // only drafts under OTHER keys may be discarded
+      const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = `Discard earlier drafts (${others.length})`;
+      rm.addEventListener('click', async () => {
+        if (!window.confirm('Discard the earlier local drafts of this note (from a previous version of the note or of the editor)? They may contain changes that were never saved. This cannot be undone.')) return;
+        let kept = 0;
+        try {
+          await idbReq((st) => {
+            for (const k of others) {
+              const g = st.get(k);
+              g.onsuccess = () => { if (sameBytes(g.result, seen.get(k))) st.delete(k); else if (g.result !== undefined) kept += 1; };   // gone already: nothing kept
+            }
+          }, 'readwrite');
+        } catch { /* keep the banner */ }
+        if (kept) window.alert(`${kept} draft(s) changed after this list was shown and were kept.`);
+        renderDraftBanner();
+      });
+      box.append(' ', rm);
+    }
+    statusEl.insertAdjacentElement('afterend', box);
+  }
   const readDraft = async () => { try { return await draftGet(); } catch { draftReadFailed = true; return null; } };
 
   // ---- saved-state protocol -------------------------------------------------------------------------------
@@ -69,17 +147,30 @@ async function main() {
   let readOnlyRefused = false;                        // the server refused our flush as read-only: never retry until edit access is re-granted
   let flushTimer = null, denied = false, editor = null, authRetryMs = 3000, retryTimer = null;
   let canEdit = false, ticketEdit = false, grantPending = false, accessEpoch = 0, stopped = false;
-  let lastScope = null, locked = null, versionMismatch = false;            // scope granted by the server for THIS connection; conversion lock (needs approval)
+  let lastScope = null, locked = null, versionMismatch = false;
+  let announced = false;
+  let tainted = false, taintStuck = false;
+  // At most one automatic reload per reason per 5 min per tab, and only if the marker was stored (blocked storage -> no reload loop).
+  const reloadAllowed = (key) => {
+    try {
+      if (Date.now() - (Number(sessionStorage.getItem(key)) || 0) < 300_000) return false;
+      sessionStorage.setItem(key, String(Date.now()));
+      return Number(sessionStorage.getItem(key)) > 0;
+    } catch { return false; }
+  };
+  let editingDeclared = false;  // {editing, room} sent on THIS connection: the server accepts our document changes only after it
+  let unboundState = false;     // document state arrived before any identity announcement (never bind it to an identity)     // the local copy changed while read-only (normalization artifact): reload before editing   // the room identity/lock was announced on THIS connection (roomId itself is kept for re-authentication)            // scope granted by the server for THIS connection; conversion lock (needs approval)
   const bar = document.getElementById('obt-toolbar');
 
   // Stop editing and reload once the latest draft write has committed (nothing is lost: every local change is in this account's draft;
   // after reload a viewer does not apply it). If the draft store failed, keep the text on screen with a persistent copy warning.
-  const stopAndReload = (why) => {
+  const stopAndReload = (why, minDelayMs = 0) => {
     stopped = true; canEdit = false; grantPending = false; ++accessEpoch;
     try { provider.disconnect(); } catch { /* not yet created */ }   // no further reconnects / tickets for this page
     if (editor) { closeMentionPicker(editor); editor.setEditable(false); } bar.hidden = true;
     const t0 = Date.now();
     const go = () => {
+      if (Date.now() - t0 < minDelayMs) { setTimeout(go, 100); return; }   // e.g. let a retired room unload before reconnecting
       if (!draftProtected() && draftFailedRev !== draftRev) {
         // a stalled draft write must not leave the user waiting silently: warn after 5 s, keep waiting, reload once it lands
         if (Date.now() - t0 > 5000 && !copyWarning) { copyWarning = `${why}. Your unsaved changes are still being stored on this device; copy them if this message stays.`; renderStatus(); }
@@ -94,27 +185,46 @@ async function main() {
     if (stopped) return;
     const epoch = ++accessEpoch;                         // a newer access change supersedes any draft read still in flight
     grantPending = false;
+    if (edit && tainted) {                               // never edit from a diverged local copy: reload ONCE per 5 min, then stay read-only
+      if (!reloadAllowed('obt-taint-reload')) { taintStuck = true; renderStatus(); return; }
+      stopAndReload('Reloading to enable editing'); return;
+    }
     if (!edit && canEdit && ackedSeq < localSeq) { stopAndReload('You no longer have edit access'); return; }
     canEdit = edit;
     if (edit) readOnlyRefused = false;
     const apply = () => { if (editor) { if (!edit) closeMentionPicker(editor); editor.setEditable(edit); } bar.hidden = !edit; renderStatus(); };
-    if (!edit || draftLoaded) { apply(); return; }
+    // declare editing to the server (it then accepts our changes) and push whatever it lacks (offline edits, the draft)
+    const declare = () => { if (!editingDeclared) { provider.sendStateless(JSON.stringify({ editing: true, room: roomId })); editingDeclared = true; } };
+    const pushState = () => { try { provider.forceSync(); } catch { /* next sync */ } };
+    if (!edit) { apply(); return; }
+    if (readOnlyConfirmed) { readOnlyConfirmed = false; renderDraftBanner(); }   // edit access returned: the current draft is live again
+    if (draftLoaded) { declare(); apply(); pushState(); return; }
     // merge the draft BEFORE enabling input, and only if this exact grant is still current after the read
     canEdit = false; grantPending = true;
     renderStatus();
     readDraft().then((d) => {
       if (stopped || epoch !== accessEpoch) return;       // superseded: the next grant reads again
+      if (tainted) { canEdit = false; grantPending = false; setAccess(true); return; }   // diverged during the read: the taint path decides
       draftLoaded = true; canEdit = true; grantPending = false;
+      declare();                                          // BEFORE the draft: the server must accept the draft's update
       if (d) Y.applyUpdate(ydoc, d, 'draft');            // counts as a pending local change -> a covering flush follows
-      apply();
+      apply(); pushState();
     });
   };
   // A draft read started under an authenticated session is void once that session ends (close / disconnect / auth failure);
   // a draft that already finished restoring stays (offline editing continues).
   const voidPendingRestore = () => { if (!draftLoaded) { ++accessEpoch; grantPending = false; } };
+  // Denials apply at once; a GRANT waits until this connection is authenticated read-write, the initial sync has completed and the
+  // room identity is known: the draft is then merged into the server's state (a draft the server already has changes nothing, so a
+  // returning editor's open never writes), and drafts are looked up under the right identity.
   const reevaluate = () => {
     if (lastScope === null) return;                    // not authenticated on the current connection yet
-    setAccess(ticketEdit && lastScope === 'read-write' && !!roomId && !locked);
+    if (!ticketEdit || lastScope !== 'read-write' || locked) {
+      setAccess(false);
+      if (!readOnlyConfirmed || locked) { readOnlyConfirmed = true; renderDraftBanner(); }   // confirmed read-only session
+      return;
+    }
+    if (roomId && synced && announced) setAccess(true);   // never on a previous connection's identity or lock
   };
   const tokenFn = async () => {
     if (stopped) return '';
@@ -137,7 +247,7 @@ async function main() {
   const reconnect = (force = false) => { if (stopped || (denied && !force)) return; try { provider.configuration.websocketProvider.webSocket?.close(); } catch { /* next failure retries */ } };
   const provider = new HocuspocusProvider({
     url: cfg.ws_url, name: cfg.doc, document: ydoc, token: tokenFn,
-    onStatus: ({ status }) => { connected = status === 'connected'; if (!connected) { synced = false; lastScope = null; voidPendingRestore(); } renderStatus(); },
+    onStatus: ({ status }) => { connected = status === 'connected'; if (!connected) { synced = false; lastScope = null; announced = false; editingDeclared = false; voidPendingRestore(); } renderStatus(); },
     // edit is enabled only when the sync server granted read-write scope to THIS (fresh-ticket) session
     // edit needs: read-write scope for THIS connection, the room identity (drafts are keyed by it), and no pending conversion lock
     onAuthenticated: ({ scope }) => { lastScope = scope; reevaluate(); },
@@ -148,10 +258,11 @@ async function main() {
     onSynced: () => {
       synced = true; everSynced = true; authRetryMs = 3000; connError = null;
       clearTimeout(retryTimer); retryTimer = null;
+      reevaluate();
       sendFlush(); renderStatus();
     },
     onAuthenticationFailed: () => {
-      lastScope = null;
+      lastScope = null; announced = false; editingDeclared = false;
       // The server maps ANY auth-hook failure to "permission-denied"; only the ticket endpoint knows if access was really revoked.
       voidPendingRestore();
       connError = denied ? null : 'Waiting for the sync server…';
@@ -166,15 +277,19 @@ async function main() {
     onStateless: ({ payload }) => {
       let m; try { m = JSON.parse(payload); } catch { return; }
       if (m.reload === 'schema') {                       // our editor schema differs from the server's: read-only, reload ONCE per 5 min
-        let last = 0; try { last = Number(sessionStorage.getItem('obt-schema-reload')) || 0; } catch { /* storage blocked */ }
-        if (Date.now() - last < 300_000) { versionMismatch = true; setAccess(false); renderStatus(); return; }   // no reload loop
-        try { sessionStorage.setItem('obt-schema-reload', String(Date.now())); } catch { /* storage blocked */ }
+        // reload only if the throttle marker could be WRITTEN (blocked storage would otherwise mean a reload loop): else stay read-only
+        if (!reloadAllowed('obt-schema-reload')) { versionMismatch = true; setAccess(false); renderStatus(); return; }
         stopAndReload('This page was updated'); return;
       }
-      if (m.replaced) { stopAndReload('This note was replaced by a newer version'); return; } // never merge into another history
+      if (m.replaced) { stopAndReload('This note was replaced by a newer version', 1500); return; } // never merge into another history
       if ('room' in m) {
-        if (roomId && m.room && m.room !== roomId) { stopAndReload('This note was replaced by a newer version'); return; }
-        roomId = m.room || roomId; locked = m.locked || null; reevaluate(); return;
+        if (roomId && m.room && m.room !== roomId) { stopAndReload('This note was replaced by a newer version', 1500); return; }
+        // state received before ANY identity cannot be bound to one (it may belong to a replaced history): start over
+        if (!roomId && unboundState) { stopAndReload('Reloading the note'); return; }
+        const first = !roomId;
+        roomId = m.room || roomId; locked = m.locked || null; announced = true; reevaluate();
+        if (first && roomId) renderDraftBanner();
+        return;
       }
       if (typeof m.flushed === 'number') {
         ackedSeq = Math.max(ackedSeq, m.flushed);
@@ -202,11 +317,14 @@ async function main() {
 
   function sendFlush() {
     // every caller goes through here: nothing to send, not editable, read-only refused, or not in sync -> no flush
-    if (!connected || !synced || !canEdit || readOnlyRefused || stopped || ackedSeq >= localSeq) return;
+    if (!connected || !synced || !canEdit || !editingDeclared || readOnlyRefused || stopped || ackedSeq >= localSeq) return;
     provider.sendStateless(JSON.stringify({ flush: localSeq, snap: b64(Y.encodeSnapshot(Y.snapshot(ydoc))) }));
   }
   ydoc.on('update', (_u, origin) => {
-    if (origin === provider) { renderStatus(); return; }   // remote change: not ours to save
+    if (origin === provider) { if (!announced && !roomId) unboundState = true; renderStatus(); return; }   // remote change: not ours to save
+    // A local change while NOT editable is the editor's own normalization of content it cannot represent (e.g. a node unknown to this
+    // schema): never recorded, drafted or flushed. The local copy has diverged, so this page reloads before it may ever edit.
+    if (!canEdit && origin !== 'draft') { tainted = true; return; }
     localSeq += 1;
     if (origin !== 'draft' && firstOwnSeq === null) firstOwnSeq = localSeq;   // first own edit of this session
     saveDraft();
@@ -215,13 +333,21 @@ async function main() {
   });
   // a stuck or refused flush (lost message, server hiccup, size limit) is re-offered; never "Saving…" forever
   setInterval(sendFlush, 4000);
+  // Leaving while an edit is neither acknowledged by the server nor safely in the local draft would lose it: ask the browser to warn.
+  window.addEventListener('beforeunload', (e) => {
+    // (also while stopped: the access-loss / replacement path keeps unprotected text on screen for copying; its own automatic reload
+    // only happens once the edit is protected or acknowledged, so it never triggers this warning)
+    if (ackedSeq < localSeq && !draftProtected()) { e.preventDefault(); e.returnValue = ''; }
+  });
   window.addEventListener('pagehide', () => { if (ackedSeq < localSeq) { try { draftPut(Y.encodeStateAsUpdate(ydoc)).catch(() => {}); } catch { /* best effort */ } } });
 
   const friendly = (m) => (/fetch failed|HTTP 5|ECONN|timed? ?out|abort/i.test(m) ? 'storage unavailable, retrying' : m);
   function statusText() {
     if (copyWarning) return { t: copyWarning, k: 'error' };
     if (denied) return { t: 'You do not have access to these notes', k: 'error' };
+    if (taintStuck) return { t: 'Read only: this page changed the note while displaying it and cannot edit it safely; please report this', k: 'error' };
     if (versionMismatch) return { t: 'Read only: this page and the sync server are on different versions; try reloading later', k: 'error' };
+    if (locked?.reason === 'schema') return { t: `Read only: this note was saved by an editor version this page cannot edit safely (${(locked.unsupported || []).join(', ')})`, k: 'error' };
     if (locked) return { t: `Read only: this note contains content the new editor cannot keep (${(locked.unsupported || []).join(', ') || 'formatting'}); it must be approved for conversion first`, k: 'error' };
     if (notice) return { t: notice, k: 'error' };
     if (saveError && ackedSeq < localSeq) return { t: `Not saved yet: ${friendly(saveError)}`, k: 'error' };
@@ -279,6 +405,6 @@ async function main() {
   }
   renderStatus();
   // test hooks for the spike only
-  window.__obt = { ydoc, provider, editor, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor.getText().length }), draftKey };
+  window.__obt = { ydoc, provider, editor, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor.getText().length }), draftKey };
 }
 main().catch((e) => { statusEl.textContent = `Error: ${e.message}`; statusEl.dataset.kind = 'error'; });

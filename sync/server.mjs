@@ -6,7 +6,7 @@ import { Server } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import crypto from 'node:crypto';
 import * as decoding from 'lib0/decoding';
-import { htmlToUpdate, ydocToHtml, SCHEMA_FP } from './convert.bundle.mjs';
+import { htmlToUpdate, ydocToHtml, schemaIssues, SCHEMA_FP, COMPATIBLE_SCHEMA_FPS } from './convert.bundle.mjs';
 
 const env = process.env;
 const TICKET_SECRET = env.OBT_TICKET_SECRET || '', INTERNAL_SECRET = env.OBT_INTERNAL_SECRET || '';
@@ -107,18 +107,21 @@ function snapshotContains(a, b) {                  // does snapshot a contain sn
 const rooms = new Map();
 const room = (name) => {
   if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, tooLarge: false, doc: null,
-    seedDigest: null, seedHtml: null, locked: null });
+    seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null });
   return rooms.get(name);
 };
 function schedule(name, delay = 0) {
   const r = room(name);
-  if (r.timer || r.inflight) return;
+  if (r.replaced || r.timer || r.inflight) return;      // a retired room never saves again
   r.timer = setTimeout(() => { r.timer = null; runSave(name); }, delay);
 }
 class TooLarge extends Error {}
 class ReadOnly extends Error {}
 class Replaced extends Error {}
 class RenderFailed extends Error {}
+class InvalidState extends Error {}
+// the load gate's fingerprint rule, shared with conflict merges: a state last written by another, unlisted schema is never adopted
+const foreignSchema = (fp) => !!fp && fp !== SCHEMA_FP && !COMPATIBLE_SCHEMA_FPS.includes(fp);
 async function commit(name, r) {
   const id = taskIdOf(name);
   const capture = () => ({ bytes: Y.encodeStateAsUpdate(r.doc), snap: Y.snapshot(r.doc) });
@@ -126,26 +129,43 @@ async function commit(name, r) {
   for (let attempt = 0; attempt < 6; attempt++) {
     if (cap.bytes.length > MAX_DOC_BYTES) throw new TooLarge('note exceeds the size limit');
     // the SciNote copy is rendered from the EXACT captured state that is posted (re-rendered after every merge)
+    // Never persist a state this schema would refuse to load: concurrent edits can merge into a transiently invalid structure (e.g. an
+    // empty list) that the connected editors repair immediately; retry instead of storing it.
     let html;
-    try { const d = new Y.Doc(); Y.applyUpdate(d, cap.bytes); html = ydocToHtml(d); d.destroy(); } catch (e) { throw new RenderFailed(e.message); }
-    const body = { base_generation: r.gen, ydoc: b64(cap.bytes), html };
+    const d = new Y.Doc();
+    try {
+      Y.applyUpdate(d, cap.bytes);
+      const bad = schemaIssues(d);
+      if (bad.length) throw new InvalidState(bad.join(' '));
+      try { html = ydocToHtml(d); } catch (e) { throw new RenderFailed(e.message); }
+    } finally { d.destroy(); }
+    const body = { base_generation: r.gen, room_id: r.roomId, schema_fp: SCHEMA_FP, ydoc: b64(cap.bytes), html };
     if (r.gen === 0) { body.seed_digest = r.seedDigest; if (r.seedHtml !== null) body.seed_html = r.seedHtml; }
     if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge('note exceeds the size limit');
     const res = await rails(`/obt/internal/docs/${id}`, body);
     if (res.status === 200) {
-      r.gen = res.json.generation; r.seedHtml = null;
+      r.gen = res.json.generation; r.seedHtml = null; r.committedSnap = cap.snap;
       r.stored = Y.encodeStateAsUpdate(r.doc).length; r.pending = 0;   // re-measure the LIVE room (includes edits accepted meanwhile)
       return cap.snap;                                                // acks are still checked against the CAPTURED snapshot
     }
     if (res.status === 403 && res.json?.error === 'readonly') throw new ReadOnly('this task is read-only');
     if (res.status === 413) throw new TooLarge('note exceeds the size limit');
     if (res.status === 409) {                       // stale base: merge what Rails has (CRDT) - size-checked BEFORE touching the live room
-      // a DIFFERENT note won the first commit (other seed): never merge two histories; clients reload and keep their drafts aside
-      if (r.gen === 0 && res.json?.seed_digest && res.json.seed_digest !== r.seedDigest) throw new Replaced('note was replaced');
-      if (res.json?.seed_digest) r.seedDigest = res.json.seed_digest;
+      // Another history (description changed since the seed, another seed or conversion won, or the doc vanished): NEVER merge two
+      // histories - the room is retired; clients reload onto the current note and keep their drafts aside (keyed by room identity).
+      if (res.json?.error === 'seed_changed' || res.json?.error === 'replaced') throw new Replaced(res.json.error);
+      if (!res.json?.room_id || res.json.room_id !== r.roomId) throw new Replaced('conflict from another history');
+      // the committed state was last written by another, unlisted schema (e.g. a newer server): same rule as on load -> retire
+      if (foreignSchema(res.json?.schema_fp)) throw new Replaced(`conflict state written by editor schema ${res.json.schema_fp}`);
       const remote = res.json?.ydoc ? fromB64(res.json.ydoc) : null;
-      if (remote) {   // stage against the CURRENT live state (includes edits accepted while Rails was answering)
-        if (Y.mergeUpdates([Y.encodeStateAsUpdate(r.doc), remote]).length > HARD_DOC_BYTES) throw new TooLarge('merged note exceeds the size limit');
+      if (remote) {   // stage on a SCRATCH copy of the CURRENT live state (includes edits accepted while Rails was answering)
+        // the COMMITTED state on its own may come from another (e.g. newer) server: if this schema cannot represent it, never expose it to
+        // editors (retire -> reload -> read-only lock). Checked FIRST, before any size decision. The UNION with our live edits may be
+        // transiently invalid (e.g. an empty list): that is merged and goes through the normal repair-and-retry path, not retirement.
+        const scratch = new Y.Doc(); Y.applyUpdate(scratch, remote); const issues = schemaIssues(scratch); scratch.destroy();
+        if (issues.length) throw new Replaced(`committed state incompatible with this schema: ${issues.join(' ')}`);
+        const merged = Y.mergeUpdates([Y.encodeStateAsUpdate(r.doc), remote]);
+        if (merged.length > HARD_DOC_BYTES) throw new TooLarge('merged note exceeds the size limit');
         Y.applyUpdate(r.doc, remote);
       }
       r.gen = res.json?.generation ?? r.gen;
@@ -159,9 +179,22 @@ async function commit(name, r) {
   throw new Error('store: too many conflicts');
 }
 const reply = (conn, o) => { try { conn.sendStateless(JSON.stringify(o)); } catch { /* closed */ } };
+const kick = (conn) => { reply(conn, { replaced: true }); setTimeout(() => { try { conn.webSocket?.close?.(4001, 'note replaced'); } catch { /* closed */ } }, 50); };
+// TERMINAL for this room instance: its in-memory state is not this note's history (any more). Nothing is stored from it again, every
+// pending save is cancelled, every connection is told to reload, new connections are refused (gate below), and the room may unload so
+// the next connection loads the current note from Rails.
+function retire(name, why) {
+  const r = room(name);
+  if (r.replaced) return;
+  r.replaced = true; r.dirty = false; r.tooLarge = false;
+  clearTimeout(r.timer); r.timer = null;
+  r.waiters.clear();
+  for (const c of r.doc?.getConnections?.() || []) kick(c);
+  log('room retired', name, why);
+}
 async function runSave(name) {
   const r = room(name);
-  if (r.inflight || !r.doc) return;
+  if (r.inflight || !r.doc || r.replaced) return;
   r.dirty = false;
   r.inflight = commit(name, r);
   try {
@@ -172,11 +205,8 @@ async function runSave(name) {
     }
     if (r.waiters.size) r.dirty = true;             // registered after this capture: needs the next store
   } catch (e) {
-    if (e instanceof Replaced) {                    // close every connection: clients reload onto the winning note (drafts kept aside)
-      for (const c of r.doc?.getConnections?.() || []) { reply(c, { replaced: true }); try { c.close({ code: 4001, reason: 'note replaced' }); } catch { /* closed */ } }
-      r.waiters.clear(); r.dirty = false; r.gen = -1;   // this room's state is not this note's history any more; never stored
-      log('room replaced by a different first commit', name);
-    } else if (e instanceof ReadOnly) {
+    if (e instanceof Replaced) retire(name, e.message);
+    else if (e instanceof ReadOnly) {
       r.dirty = true; r.backoff = 30_000;
       for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'read-only access: changes cannot be saved (task is archived)' });
       r.waiters.clear();
@@ -189,15 +219,47 @@ async function runSave(name) {
     } else {
       r.dirty = true;
       r.backoff = Math.min(Math.max(1000, r.backoff * 2), 30_000);
-      const message = e instanceof RenderFailed ? 'could not prepare the SciNote copy, retrying' : 'storage unavailable, retrying';
+      const message = e instanceof RenderFailed ? 'could not prepare the SciNote copy, retrying'
+        : e instanceof InvalidState ? 'waiting for the editors to repair the note structure, retrying' : 'storage unavailable, retrying';
       for (const [, w] of r.waiters) reply(w.conn, { flushPending: w.seq, message });
       log('save failed', name, e.message, 'retry in', r.backoff, 'ms');
     }
   } finally {
     r.inflight = null;
-    if (r.dirty && !r.tooLarge && r.gen >= 0) schedule(name, r.backoff);
+    if (r.dirty && !r.tooLarge && !r.replaced) schedule(name, r.backoff);
     else if (r.doc && r.doc.getConnectionsCount() === 0) server.hocuspocus.unloadDocument(r.doc);
   }
+}
+
+function handleStateless(payload, connection, documentName, document) {
+  const context = connection.context || {};
+    let msg; try { msg = JSON.parse(payload); } catch { return; }
+    if (msg.editing === true) {                         // the client's declaration: it edits THIS identity (else: other history)
+      const rr = room(documentName);
+      if (msg.room !== rr.roomId) { connection.readOnly = true; context.replaced = true; kick(connection); return; }
+      const deny = context.authReadOnly || context.staleSchema || context.revoked || !!rr.locked;
+      if (!deny) { context.editing = true; connection.readOnly = false; }
+      return;
+    }
+    if (typeof msg.flush !== 'number') return;
+    const no = (message) => reply(connection, { flushError: msg.flush, message });
+    const rq = room(documentName);
+    const denied = context.authReadOnly || context.staleSchema || context.revoked || !!rq.locked;
+    if (!denied && !context.editing) return no('not ready yet, retrying');   // editing not declared on this connection yet (retryable)
+    if (connection.readOnly) return no(room(documentName).locked ? 'read-only until the conversion is approved' : 'read-only access: changes cannot be saved');
+    const r = room(documentName);
+    if (r.replaced) return;                             // the client has been told to reload
+    if (typeof msg.snap !== 'string' || msg.snap.length > 1_500_000) return no('bad flush');
+    let snap; try { snap = Y.decodeSnapshot(fromB64(msg.snap)); } catch { return no('bad flush'); }
+    // ONE containment check (no waiting loop): if our room has not applied all of this client's changes yet, the client retries.
+    if (!snapshotContains(Y.snapshot(document), snap)) return no('server has not received all changes yet, retrying');
+    // already covered by the last COMMITTED state (e.g. a restored draft the server already has): ack, never write a new generation
+    if (r.committedSnap && snapshotContains(r.committedSnap, snap)) return reply(connection, { flushed: msg.flush });
+    const sid = connection.socketId;
+    if (!r.waiters.has(sid) && r.waiters.size >= MAX_WAITERS) return no('server busy, retrying');
+    r.doc = document;
+    r.waiters.set(sid, { conn: connection, seq: msg.flush, snap });   // one pending flush per connection (a newer flush replaces it)
+    r.dirty = true; schedule(documentName);
 }
 
 const server = new Server({
@@ -225,13 +287,15 @@ const server = new Server({
     const staleSchema = schemaFp !== SCHEMA_FP;
     if (staleSchema) connectionConfig.readOnly = true;
     // `seed` = the identity (seed digest) this client's local copy was built on; checked against the room per message
-    return { userId: t.u, taskId: t.t, deadline: Date.now() + SESSION_MS, staleSchema, seed: /^[0-9a-f]{64}$/.test(seed) ? seed : null };
+    // `editing`: document changes are refused until the client declares (after its own checks) that it is editing this identity
+    return { userId: t.u, taskId: t.t, deadline: Date.now() + SESSION_MS, staleSchema, authReadOnly: connectionConfig.readOnly, editing: false,
+             revoked: false, announced: false, seed: /^[0-9a-f]{64}$/.test(seed) ? seed : null };
   },
 
   async connected({ connection, context, documentName }) {   // hard session deadline; the client reconnects with a fresh ticket
     const r = room(documentName);
     if (context?.staleSchema) reply(connection, { reload: 'schema' });
-    reply(connection, { room: r.seedDigest, locked: r.locked });   // identity + conversion lock, before any edit is accepted
+    if (!context.announced) { context.announced = true; reply(connection, { room: r.roomId, locked: r.locked }); }   // fallback
     // read revocation lease (edit permission is checked per message in beforeHandleMessage): a user who lost READ access stops
     // receiving the note within LEASE_MS
     const lease = setInterval(async () => {
@@ -257,17 +321,26 @@ const server = new Server({
     const r = room(documentName);
     const res = await rails(`/obt/internal/docs/${taskIdOf(documentName)}`, null, 'GET');
     if (res.status !== 200) throw new Error(`load failed: HTTP ${res.status}`);
-    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null;
+    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null; r.replaced = false;
     if (res.json.ydoc) {
       Y.applyUpdate(document, fromB64(res.json.ydoc));
-      r.seedDigest = res.json.seed_digest || null;
+      r.seedDigest = res.json.seed_digest || null; r.roomId = res.json.room_id || null;
+      r.committedSnap = Y.snapshot(document);        // flushes already covered by this committed state are acked without a write
+      // a stored note written by another editor schema must not be edited by this one (it would drop what it cannot represent):
+      // checked mechanically on every load (covers notes with no recorded fingerprint); incompatible -> read-only with the reasons
+      // also gated: a note last written by ANOTHER known fingerprint (e.g. after a SCHEMA_VERSION bump whose semantics the structural
+      // check cannot see) unless that fingerprint is explicitly listed as verified-compatible
+      const issues = schemaIssues(document);
+      const fp = res.json.schema_fp;
+      if (foreignSchema(fp)) issues.push(`written by editor schema ${fp}`);
+      if (issues.length) { r.locked = { reason: 'schema', unsupported: issues }; log('stored note locked (schema)', documentName, issues.join(' ')); }
     } else {
       // no doc yet: build it IN MEMORY from the current description (deterministic, seed-derived clientID); nothing is written
       // until the first real edit is committed
       const seedHtml = String(res.json.seed_html || '');
       const conv = htmlToUpdate(seedHtml);
       Y.applyUpdate(document, conv.update);
-      r.seedDigest = conv.digest;
+      r.seedDigest = conv.digest; r.roomId = conv.roomId; r.committedSnap = null;   // nothing committed yet
       if (seedHtml.trim()) r.seedHtml = seedHtml;   // ALWAYS preserve a non-empty original in the first commit (Rails archives Toast UI markdown itself)
       if (conv.report.lossy && !(res.json.approved_digests || []).includes(conv.digest)) r.locked = { reason: 'lossy', unsupported: conv.report.unsupported };
     }
@@ -279,16 +352,19 @@ const server = new Server({
     const r0 = room(documentName);
     // Gates run per message, so they also cover the client's FIRST sync (queued messages are handled before the `connected` hook):
     // a local copy built on another note history is never merged; a lossy conversion awaiting approval accepts no edits.
-    if (r0.gen < 0 || (context?.seed && r0.seedDigest && context.seed !== r0.seedDigest)) {   // replaced room / other history
+    if (r0.replaced || (context?.seed && r0.roomId && context.seed !== r0.roomId)) {   // retired room / local copy of another history
       connection.readOnly = true;
-      if (!context.replaced) {
-        context.replaced = true;
-        reply(connection, { replaced: true });
-        setTimeout(() => { try { connection.webSocket?.close?.(4001, 'note replaced'); } catch { /* closed */ } }, 50);
-      }
+      if (!context.replaced) { context.replaced = true; kick(connection); }
       return;
     }
-    if (r0.locked) connection.readOnly = true;
+    // Announce the identity (and lock) BEFORE any document state is sent on this connection: the first message (the client's sync
+    // step 1) is answered with state only after this hook, and messages on a socket stay in order.
+    if (!context.announced) { context.announced = true; reply(connection, { room: r0.roomId, locked: r0.locked }); }
+    // Document changes are accepted only from a connection that is allowed to write (scope, schema, lock, live permission) AND whose
+    // client has declared it is editing this exact identity ({editing, room}); before that, every change (e.g. the editor's own
+    // normalization of content it cannot represent) is refused by Hocuspocus's read-only path. Recomputed for every message.
+    const deny = context.authReadOnly || context.staleSchema || context.revoked || !!r0.locked;
+    connection.readOnly = deny || !context.editing;
     const payload = syncPayload(update);
     // Edit permission is checked for EVERY document-changing message (as SciNote checks per request): a revoked editor's next
     // change is never applied. Checks are coalesced per connection; Rails unreachable -> fail closed (the connection is closed,
@@ -297,7 +373,7 @@ const server = new Server({
       if (!context.authz) context.authz = rails('/obt/internal/authz', { user_id: context.userId, my_module_id: context.taskId }).finally(() => { context.authz = null; });
       let a; try { a = await context.authz; } catch { a = null; }
       if (!a || a.status !== 200) throw new Error('permission check failed');
-      if (!a.json?.can_edit) { connection.readOnly = true; return; }   // the update is then refused by the read-only path
+      if (!a.json?.can_edit) { context.revoked = true; connection.readOnly = true; return; }   // refused by the read-only path, from now on
     }
     // non-document messages: 1 MB; document-changing sync messages may be as large as the room ceiling (an accumulated offline
     // draft arrives as ONE sync reply on reconnect); the document ceiling check below still governs growth
@@ -327,30 +403,21 @@ const server = new Server({
   },
 
   async onStoreDocument({ documentName }) {              // debounced autosave -> the same path as flushes; a change re-arms a too-large note
-    const r = room(documentName); r.tooLarge = false; r.dirty = true; schedule(documentName);
+    const r = room(documentName);
+    if (r.replaced) return;                             // a retired room never saves
+    r.tooLarge = false; r.dirty = true; schedule(documentName);
   },
 
   async beforeUnloadDocument({ documentName }) {         // never drop a room with unsaved state
     const r = rooms.get(documentName);
-    if (r && (r.dirty || r.inflight || r.waiters.size)) throw new Error('room has unsaved changes');
+    if (r && !r.replaced && (r.dirty || r.inflight || r.waiters.size)) throw new Error('room has unsaved changes');
     rooms.delete(documentName);
   },
 
+  // NOTE: Hocuspocus 4 passes no `context` to this hook (it is on the connection), and an exception thrown here would crash the whole
+  // process (every room): the handler never throws.
   async onStateless({ payload, connection, documentName, document }) {
-    let msg; try { msg = JSON.parse(payload); } catch { return; }
-    if (typeof msg.flush !== 'number') return;
-    const no = (message) => reply(connection, { flushError: msg.flush, message });
-    if (connection.readOnly) return no(room(documentName).locked ? 'read-only until the conversion is approved' : 'read-only access: changes cannot be saved');
-    const r = room(documentName);
-    if (typeof msg.snap !== 'string' || msg.snap.length > 1_500_000) return no('bad flush');
-    let snap; try { snap = Y.decodeSnapshot(fromB64(msg.snap)); } catch { return no('bad flush'); }
-    // ONE containment check (no waiting loop): if our room has not applied all of this client's changes yet, the client retries.
-    if (!snapshotContains(Y.snapshot(document), snap)) return no('server has not received all changes yet, retrying');
-    const sid = connection.socketId;
-    if (!r.waiters.has(sid) && r.waiters.size >= MAX_WAITERS) return no('server busy, retrying');
-    r.doc = document;
-    r.waiters.set(sid, { conn: connection, seq: msg.flush, snap });   // one pending flush per connection (a newer flush replaces it)
-    r.dirty = true; schedule(documentName);
+    try { handleStateless(payload, connection, documentName, document); } catch (e) { log('stateless handler error', documentName, e.message); }
   }
 });
 

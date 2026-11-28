@@ -27852,6 +27852,8 @@ var ID_FORMAT = /^[0-9a-zA-Z]{1,12}$/;
 var validMention = (kind, id) => typeof kind === "string" && KINDS.includes(kind) && typeof id === "string" && ID_FORMAT.test(id);
 var tokenFor = (kind, id) => kind === "user" ? `[@user~${id}]` : `[#item~rep_item~${id}]`;
 var ObtMention = src_default2.extend({
+  // Markdown (export, draft recovery): SciNote's own token text, so a re-import restores the mention and core can still render it
+  renderMarkdown: (node) => validMention(node.attrs?.kind, node.attrs?.id) ? tokenFor(node.attrs.kind, node.attrs.id) : "",
   // replace the parent's id/label/char attributes: no label may ever be stored
   addAttributes() {
     return {
@@ -27878,6 +27880,7 @@ var ObtMention = src_default2.extend({
 });
 
 // schema.js
+var SCHEMA_VERSION = 1;
 var schemaExtensions = (mention = ObtMention) => [
   src_default.configure({ undoRedo: false, link: { openOnClick: false, autolink: true } }),
   TableKit.configure({ table: { resizable: false } }),
@@ -27885,9 +27888,15 @@ var schemaExtensions = (mention = ObtMention) => [
 ];
 var FIELD = "default";
 function schemaFingerprint(extensions = schemaExtensions()) {
-  const s = getSchema(extensions), parts = [];
-  for (const [kind, map2] of [["n", s.nodes], ["m", s.marks]]) {
-    for (const name of Object.keys(map2).sort()) parts.push(`${kind}:${name}(${Object.keys(map2[name].spec.attrs || {}).sort().join(",")})`);
+  const s = getSchema(extensions), parts = [`v${SCHEMA_VERSION}`];
+  const attrs = (spec) => Object.keys(spec.attrs || {}).sort().map((a) => `${a}=${JSON.stringify(spec.attrs[a].default ?? null)}`).join(",");
+  for (const name of Object.keys(s.nodes).sort()) {
+    const sp = s.nodes[name].spec;
+    parts.push(`n:${name}[${sp.content || ""}|${sp.group || ""}|${sp.marks ?? "*"}|${sp.inline ? "i" : ""}${sp.atom ? "a" : ""}${sp.code ? "c" : ""}](${attrs(sp)})`);
+  }
+  for (const name of Object.keys(s.marks).sort()) {
+    const sp = s.marks[name].spec;
+    parts.push(`m:${name}[${sp.excludes ?? ""}|${sp.inclusive === false ? "x" : ""}](${attrs(sp)})`);
   }
   const str = parts.join(";");
   let h1 = 2166136261, h2 = 16777619;
@@ -27901,20 +27910,24 @@ function schemaFingerprint(extensions = schemaExtensions()) {
 
 // convert.js
 var SCHEMA_FP = schemaFingerprint();
+var COMPATIBLE_SCHEMA_FPS = [];
+var CONVERT_VERSION = 1;
 var MirrorMention = ObtMention.configure({
   renderHTML: ({ node }) => validMention(node.attrs.kind, node.attrs.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ""
 });
 var editorExtensions = schemaExtensions();
 var mirrorExtensions = schemaExtensions(MirrorMention);
 var schema = getSchema(editorExtensions);
-var seedClientId = (src) => 1 + createHash2("sha256").update(src, "utf8").digest().readUInt32BE(0) % 2 ** 30;
 var seedDigest = (src) => createHash2("sha256").update(src, "utf8").digest("hex");
+var roomIdFor = (digest2) => createHash2("sha256").update(`obt-room|c${CONVERT_VERSION}|s${SCHEMA_VERSION}|f${SCHEMA_FP}|${digest2}`, "utf8").digest("hex");
+var seedClientId = (roomId) => 1 + parseInt(roomId.slice(0, 8), 16) % 2 ** 30;
 var TOKEN = /\[@[^~\]\n]*~([0-9a-zA-Z]{1,12})\]|\[#[^~\]\n]*~rep_item~([0-9a-zA-Z]{1,12})\]/g;
 function splitTokens(node, parentType) {
   if (!node.content) return node;
   const out = [];
   for (const child of node.content) {
-    if (child.type !== "text" || node.type === "codeBlock" || parentType === "codeBlock") {
+    const inCode = node.type === "codeBlock" || parentType === "codeBlock" || (child.marks || []).some((m2) => m2.type === "code");
+    if (child.type !== "text" || inCode) {
       out.push(splitTokens(child, node.type));
       continue;
     }
@@ -27933,7 +27946,60 @@ function splitTokens(node, parentType) {
   }
   return { ...node, content: out };
 }
-var UNSUPPORTED = "img,iframe,video,audio,object,embed,svg,math,canvas,form,input,select,textarea,details";
+var WIDTH_STYLE = /^\s*((min-)?width:\s*[\d.]+px;?\s*)+$/;
+var CELL = ["colspan", "rowspan", "colwidth", "data-colwidth", "style=width"];
+var SUPPORTED = {
+  p: [],
+  br: [],
+  h1: [],
+  h2: [],
+  h3: [],
+  h4: [],
+  h5: [],
+  h6: [],
+  strong: [],
+  b: [],
+  em: [],
+  i: [],
+  s: [],
+  strike: [],
+  del: [],
+  u: [],
+  code: [],
+  pre: [],
+  blockquote: [],
+  ul: [],
+  ol: ["start", "type"],
+  li: [],
+  hr: [],
+  a: ["href", "target", "rel"],
+  div: [],
+  table: ["style=width"],
+  thead: [],
+  tbody: [],
+  tfoot: [],
+  tr: [],
+  th: CELL,
+  td: CELL,
+  colgroup: [],
+  col: ["style=width"],
+  span: ["data-type", "data-kind", "data-id", "class=obt-mention"]
+};
+function conversionIssues(root) {
+  const issues = /* @__PURE__ */ new Set();
+  for (const el of root.querySelectorAll("*")) {
+    const tag = el.tagName.toLowerCase(), allowed = SUPPORTED[tag];
+    if (!allowed) {
+      issues.add(tag);
+      continue;
+    }
+    for (const { name, value } of [...el.attributes]) {
+      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention";
+      if (!ok) issues.add(`${tag}[${name}]`);
+    }
+  }
+  return [...issues].sort();
+}
 var norm = (t) => (t || "").replace(/\s+/g, " ").trim();
 var jsonText = (n) => n.type === "text" ? n.text : n.type === "mention" ? " " : (n.content || []).map(jsonText).join(" ");
 function normalize2(json) {
@@ -27947,8 +28013,9 @@ function normalize2(json) {
 function htmlToUpdate(html) {
   const src = String(html || "");
   const json = normalize2(splitTokens(generateJSON(src, editorExtensions)));
+  const digest2 = seedDigest(src), roomId = roomIdFor(digest2);
   const doc3 = new Y2.Doc();
-  doc3.clientID = seedClientId(src);
+  doc3.clientID = seedClientId(roomId);
   prosemirrorJSONToYXmlFragment(schema, json, doc3.getXmlFragment(FIELD));
   const update = Y2.encodeStateAsUpdate(doc3);
   doc3.destroy();
@@ -27957,21 +28024,62 @@ function htmlToUpdate(html) {
   try {
     const box = win.document.createElement("div");
     box.innerHTML = src;
-    unsupported = [...new Set([...box.querySelectorAll(UNSUPPORTED)].map((e) => e.tagName.toLowerCase()))];
+    unsupported = conversionIssues(box);
     srcText = norm(box.textContent.replace(TOKEN, " "));
   } finally {
     win.happyDOM.close();
   }
   const outText = norm(jsonText(json));
   const textLoss = srcText.length ? Math.max(0, 1 - outText.length / srcText.length) : 0;
-  return { update, json, digest: seedDigest(src), clientId: doc3.clientID, report: { unsupported, textLoss, lossy: unsupported.length > 0 || textLoss > 0.02 } };
+  return { update, json, digest: digest2, roomId, clientId: doc3.clientID, report: { unsupported, textLoss, lossy: unsupported.length > 0 || textLoss > 0.02 } };
+}
+var baseMark = (k) => k.replace(/--[A-Za-z0-9+/=]+$/, "");
+function schemaIssues(ydoc) {
+  const issues = /* @__PURE__ */ new Set();
+  const walk = (el) => {
+    for (const child of el.toArray()) {
+      if (child instanceof Y2.XmlElement) {
+        const type = schema.nodes[child.nodeName];
+        if (!type) {
+          issues.add(`node:${child.nodeName}`);
+          continue;
+        }
+        for (const a of Object.keys(child.getAttributes())) if (!(a in (type.spec.attrs || {}))) issues.add(`${child.nodeName}[${a}]`);
+        walk(child);
+      } else if (child instanceof Y2.XmlText) {
+        for (const op of child.toDelta()) {
+          for (const [k, v] of Object.entries(op.attributes || {})) {
+            const mark = schema.marks[baseMark(k)];
+            if (!mark) {
+              issues.add(`mark:${baseMark(k)}`);
+              continue;
+            }
+            for (const a of Object.keys(v && typeof v === "object" ? v : {})) if (!(a in (mark.spec.attrs || {}))) issues.add(`${baseMark(k)}[${a}]`);
+          }
+        }
+      }
+    }
+  };
+  walk(ydoc.getXmlFragment(FIELD));
+  if (!issues.size) {
+    try {
+      schema.nodeFromJSON(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD))).check();
+    } catch (e) {
+      issues.add(`content: ${e.message}`);
+    }
+  }
+  return [...issues].sort();
 }
 function ydocToHtml(ydoc) {
   return generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions);
 }
 export {
+  COMPATIBLE_SCHEMA_FPS,
+  CONVERT_VERSION,
   SCHEMA_FP,
   htmlToUpdate,
+  roomIdFor,
+  schemaIssues,
   seedClientId,
   seedDigest,
   ydocToHtml

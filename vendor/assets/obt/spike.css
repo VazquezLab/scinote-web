@@ -19,3 +19,5 @@ body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7f8; }
 .obt-mstate { padding: .5rem .75rem; color: #6b7280; }
 .obt-merror { color: #b91c1c; }
 #obt-toolbar[hidden] { display: none; }
+.obt-banner { margin: .5rem 0; padding: .5rem .75rem; border: 1px solid #d97706; background: #fffbeb; color: #78350f; border-radius: 4px; }
+.obt-banner button { margin-left: .25rem; }

@@ -11,6 +11,8 @@ export const mentionKey = (kind, id) => `${kind}:${id}`;
 export const tokenFor = (kind, id) => (kind === 'user' ? `[@user~${id}]` : `[#item~rep_item~${id}]`);
 
 export const ObtMention = Mention.extend({
+  // Markdown (export, draft recovery): SciNote's own token text, so a re-import restores the mention and core can still render it
+  renderMarkdown: (node) => (validMention(node.attrs?.kind, node.attrs?.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ''),
   // replace the parent's id/label/char attributes: no label may ever be stored
   addAttributes() {
     return {

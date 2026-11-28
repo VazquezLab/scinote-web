@@ -226,39 +226,44 @@ check 'authz: TICKET secret is rejected', api.('/obt/internal/authz', ticket_sec
 # ---------- P1: store contract (paired Yjs + mirror commit, drift, originals, limits) ----------
 sha = ->(t) { Digest::SHA256.hexdigest(t.to_s) }
 ydoc_b64 = Base64.strict_encode64("\x00\x00".b)   # opaque to Rails
+rid = 'a' * 64; rid2 = 'b' * 64   # room identities (opaque hex to Rails)
 st, j = api.("/obt/internal/docs/#{t1.id}", internal)
 check 'p1 GET no doc -> generation 0 + seed_html = description', st == 200 && j['generation'] == 0 && j['seed_html'] == t1.description && j['approved_digests'] == [] && j['toast_markdown'] == false, j.inspect
 seed = sha.(t1.description)
-st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>hi [@user~abc]</p><script>alert(1)</script>', seed_digest: seed })
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>hi [@user~abc]</p><script>alert(1)</script>', seed_digest: seed, schema_fp: 'f' * 16 })
 t1.reload; doc = OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t1.id)
 check 'p1 first commit -> 200 gen 1', st == 200 && j['generation'] == 1, "#{st} #{j}"
 check 'p1 mirror written + sanitized (no script, token kept)', t1.description.include?('[@user~abc]') && !t1.description.include?('script'), t1.description
-check 'p1 doc stores seed + mirrored digest', doc&.seed_digest == seed && doc&.mirrored_digest == sha.(t1.description)
+check 'p1 doc stores seed + mirrored digest + room id + schema fp', doc&.seed_digest == seed && doc&.mirrored_digest == sha.(t1.description) && doc&.room_id == rid && doc&.schema_fp == 'f' * 16
 check 'p1 no external version when the description did not drift', OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id).none?
 st, j = api.("/obt/internal/docs/#{t1.id}", internal)
-check 'p1 GET existing doc -> state + seed_digest', st == 200 && j['generation'] == 1 && j['seed_digest'] == seed && j['ydoc'] == ydoc_b64
+check 'p1 GET existing doc -> state + seed_digest', st == 200 && j['generation'] == 1 && j['seed_digest'] == seed && j['ydoc'] == ydoc_b64 && j['room_id'] == rid
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid2, base_generation: 1, ydoc: ydoc_b64, html: '<p>other history</p>' })
+check 'p1 commit from ANOTHER room identity -> 409 replaced, nothing written', st == 409 && j['error'] == 'replaced' && j['room_id'] == rid && OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t1.id).generation == 1, "#{st} #{j}"
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: 'nothex', base_generation: 1, ydoc: ydoc_b64, html: '<p>x</p>' })
+check 'p1 malformed room_id -> 422', st == 422, st.to_s
 external = '<p>edited via the API</p>'
 t1.update_column(:description, external)
-st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { base_generation: 1, ydoc: ydoc_b64, html: '<p>editor wins</p>' })
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 1, ydoc: ydoc_b64, html: '<p>editor wins</p>' })
 v = OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id, kind: 'external').last
 check 'p1 drift: external description preserved, then mirror written', st == 200 && v&.content == external && t1.reload.description == '<p>editor wins</p>', "#{st} #{v&.content}"
-st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>x</p>', seed_digest: seed })
-check 'p1 second first-commit -> 409 with the winner seed_digest', st == 409 && j['generation'] == 2 && j['seed_digest'] == seed, "#{st} #{j&.except('ydoc')}"
-st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { base_generation: 2, ydoc: ydoc_b64, html: "<p>#{'a' * 1_000_001}</p>" })
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>x</p>', seed_digest: seed })
+check 'p1 second first-commit -> 409 with the winner seed_digest + room id + schema fp', st == 409 && j['generation'] == 2 && j['seed_digest'] == seed && j['room_id'] == rid && j.key?('schema_fp'), "#{st} #{j&.except('ydoc')}"
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 2, ydoc: ydoc_b64, html: "<p>#{'a' * 1_000_001}</p>" })
 check 'p1 mirror over the rich-text limit -> 413, nothing committed', st == 413 && OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t1.id).generation == 2, st.to_s
 
 seed2 = sha.(t2.description)
-st, _ = api.("/obt/internal/docs/#{t2.id}", internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: seed2, seed_html: '<p>tampered</p>' })
+st, _ = api.("/obt/internal/docs/#{t2.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: seed2, seed_html: '<p>tampered</p>' })
 check 'p1 seed_html not matching seed_digest -> 422, nothing written', st == 422 && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t2.id).none?, st.to_s
-st, _ = api.("/obt/internal/docs/#{t2.id}", internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: seed2, seed_html: t2.description })
+st, _ = api.("/obt/internal/docs/#{t2.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: seed2, seed_html: t2.description })
 kinds = OpenbenchTaskLayout::NoteVersion.where(my_module_id: t2.id).pluck(:kind).sort
 check 'p1 first commit preserves original HTML + Toast UI markdown', st == 200 && kinds == %w(original_html original_markdown), "#{st} #{kinds}"
 
-st, j = api.("/obt/internal/docs/#{t3.id}", internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.('<p>other</p>') })
+st, j = api.("/obt/internal/docs/#{t3.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.('<p>other</p>') })
 check 'p1 description changed since the seed -> 409 seed_changed, nothing written', st == 409 && j['error'] == 'seed_changed' && j['seed_digest'] == sha.('<p>seed</p>') && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t3.id).none? && OpenbenchTaskLayout::NoteVersion.where(my_module_id: t3.id).none? && t3.reload.description == '<p>seed</p>', "#{st} #{j}"
 
-st, j = api.("/obt/internal/docs/#{t4.id}", internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.('<p>arch</p>') })
+st, j = api.("/obt/internal/docs/#{t4.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.('<p>arch</p>') })
 check 'p1 archived task -> 403 readonly, nothing written', st == 403 && j['error'] == 'readonly' && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t4.id).none?, "#{st} #{j}"
-st, _ = api.('/obt/internal/docs/999999999', internal, method: :post, params: { base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: 'x' })
+st, _ = api.('/obt/internal/docs/999999999', internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: 'x' })
 check 'p1 unknown task -> 404', st == 404, st.to_s
 finish!

@@ -17,7 +17,8 @@ module OpenbenchTaskLayout
 
       doc = NoteDoc.find_by(my_module_id: task.id)
       if doc
-        render json: { generation: doc.generation, ydoc: Base64.strict_encode64(doc.ydoc), seed_digest: doc.seed_digest }
+        render json: { generation: doc.generation, ydoc: Base64.strict_encode64(doc.ydoc), seed_digest: doc.seed_digest, room_id: doc.room_id,
+                       schema_fp: doc.schema_fp }
       else
         render json: { generation: 0, seed_html: task.description.to_s,
                        approved_digests: NoteApproval.where(my_module_id: task.id).pluck(:seed_digest),
@@ -25,12 +26,19 @@ module OpenbenchTaskLayout
       end
     end
 
-    # Body: { base_generation, ydoc (base64 full state), html (mirror rendered from that exact state), seed_digest (first commit),
-    #         seed_html (first commit, when the original must be preserved) }.
+    # Body: { base_generation, room_id (identity of the history this state belongs to), ydoc (base64 full state),
+    #         html (mirror rendered from that exact state), seed_digest (first commit), seed_html (first commit, original to preserve) }.
     # ONE transaction with the task row locked; "Saved" (the sync server's ack) means Yjs state AND mirror committed together.
-    #   403 readonly | 409 generation (+ current state) | 413 too_large | 422 bad request
+    #   403 readonly | 409 generation (+ current state) / seed_changed / replaced | 413 too_large | 422 bad request
     def store
       base = params.require(:base_generation).to_i
+      room_id = params.require(:room_id).to_s
+      return render(json: { error: 'bad room_id' }, status: :unprocessable_entity) unless room_id.match?(/\A[0-9a-f]{64}\z/)
+      seed_html = params[:seed_html]&.to_s
+      # validated BEFORE the transaction (a `next` inside it would commit rows already written)
+      if seed_html && digest(seed_html) != params[:seed_digest].to_s
+        return render(json: { error: 'seed_html does not match seed_digest' }, status: :unprocessable_entity)
+      end
       state = Base64.strict_decode64(params.require(:ydoc))
       html = sanitize_input(params.require(:html).to_s).to_str
       return render(json: { error: 'too_large' }, status: :payload_too_large) if html.length > ::Constants::RICH_TEXT_MAX_LENGTH
@@ -42,6 +50,8 @@ module OpenbenchTaskLayout
         next result = [:readonly] if task.archived_branch?
 
         doc = NoteDoc.lock.find_by(my_module_id: task.id)
+        # a state from ANOTHER history (other seed / conversion) must never be stored over this one, at any generation
+        next result = [:replaced, doc] if doc && doc.room_id.present? && doc.room_id != room_id
         next result = [:conflict, doc] if (doc.nil? && !base.zero?) || (doc && doc.generation != base)
 
         current = task.description.to_s
@@ -54,19 +64,16 @@ module OpenbenchTaskLayout
           NoteVersion.create!(my_module: task, kind: 'external', content: current, created_at: Time.current)
         end
         if doc.nil?
-          seed_html = params[:seed_html]
-          if seed_html
-            next result = [:bad, 'seed_html does not match seed_digest'] unless digest(seed_html.to_s) == expected
-            NoteVersion.create!(my_module: task, kind: 'original_html', content: seed_html.to_s, created_at: Time.current)
-          end
+          NoteVersion.create!(my_module: task, kind: 'original_html', content: seed_html, created_at: Time.current) if seed_html
           toast = TaskNote.find_by(my_module_id: task.id)
           if toast&.markdown.present?
             NoteVersion.create!(my_module: task, kind: 'original_markdown', content: toast.markdown, created_at: Time.current)
           end
-          doc = NoteDoc.new(my_module_id: task.id, generation: 0, seed_digest: expected)
+          doc = NoteDoc.new(my_module_id: task.id, generation: 0, seed_digest: expected, room_id: room_id)
         end
         task.update!(description: html)
-        doc.assign_attributes(ydoc: state, generation: doc.generation + 1, mirrored_digest: digest(task.description.to_s))
+        doc.assign_attributes(ydoc: state, generation: doc.generation + 1, mirrored_digest: digest(task.description.to_s),
+                              schema_fp: params[:schema_fp].to_s.first(32).presence)
         doc.save!
         result = [:ok, doc.generation]
       end
@@ -75,9 +82,9 @@ module OpenbenchTaskLayout
       when :ok then render json: { generation: result[1] }
       when :conflict then render_conflict(result[1])
       when :seed_changed then render json: { error: 'seed_changed', generation: 0, seed_digest: result[1] }, status: :conflict
+      when :replaced then render json: { error: 'replaced', generation: result[1].generation, room_id: result[1].room_id }, status: :conflict
       when :readonly then render json: { error: 'readonly' }, status: :forbidden
       when :not_found then head :not_found
-      when :bad then render json: { error: result[1] }, status: :unprocessable_entity
       else render_conflict(NoteDoc.find_by(my_module_id: params[:id]))
       end
     rescue ActiveRecord::RecordNotUnique
@@ -103,7 +110,7 @@ module OpenbenchTaskLayout
 
     def render_conflict(doc)
       render json: { error: 'conflict', generation: doc&.generation || 0, ydoc: doc && Base64.strict_encode64(doc.ydoc),
-                     seed_digest: doc&.seed_digest }, status: :conflict
+                     seed_digest: doc&.seed_digest, room_id: doc&.room_id, schema_fp: doc&.schema_fp }, status: :conflict
     end
 
     def digest(text) = Digest::SHA256.hexdigest(text.to_s)
