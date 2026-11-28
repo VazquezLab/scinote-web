@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MPL-2.0
+# frozen_string_literal: true
+
+module OpenbenchTaskLayout
+  # Rack middleware at the TOP of the stack: caps request bodies of the add-on's POST endpoints by counting actual bytes
+  # (works without Content-Length / with chunked bodies) BEFORE Rails logs, instruments or parses parameters.
+  class BodyLimit
+    LIMITS = { %r{\A/obt/mentions/resolve\z} => 64 * 1024, %r{\A/obt/internal/docs/\d+\z} => 16 * 1024 * 1024 }.freeze
+
+    def initialize(app) = @app = app
+
+    def call(env)
+      limit = env['REQUEST_METHOD'] == 'POST' && LIMITS.find { |re, _| env['PATH_INFO'].to_s.match?(re) }&.last
+      return @app.call(env) unless limit
+      return too_large if env['CONTENT_LENGTH'].to_i > limit
+
+      input = env['rack.input']
+      if input
+        data = input.read(limit + 1).to_s
+        return too_large if data.bytesize > limit
+
+        env['rack.input'] = StringIO.new(data)
+        env['CONTENT_LENGTH'] = data.bytesize.to_s
+      end
+      @app.call(env)
+    end
+
+    private
+
+    def too_large = [413, { 'content-type' => 'text/plain', 'x-obt-limit' => '1' }, ['payload too large']]
+  end
+end

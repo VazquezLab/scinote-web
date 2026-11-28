@@ -72,7 +72,7 @@ module OpenbenchTaskLayout
 
     def load_my_module
       @my_module = ::MyModule.find_by(id: params[:id])
-      render_404 unless @my_module
+      head :not_found unless @my_module
     end
 
     def check_read_permissions

@@ -1,0 +1,21 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7f8; }
+#obt-spike { max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+.obt-chip { display: inline-block; padding: .15rem .6rem; border-radius: 999px; background: #e5e7eb; font-size: .85rem; }
+.obt-chip[data-kind="saved"] { background: #d1fae5; color: #065f46; }
+.obt-chip[data-kind="saving"] { background: #fef3c7; color: #92400e; }
+.obt-chip[data-kind="error"] { background: #fee2e2; color: #991b1b; }
+#obt-toolbar { display: flex; gap: .25rem; flex-wrap: wrap; margin: .5rem 0; }
+#obt-toolbar button { padding: .25rem .6rem; }
+#obt-editor .tiptap { min-height: 18rem; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: .75rem 1rem; outline: none; }
+.obt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.obt-mention { background: #e0e7ff; color: #3730a3; border-radius: 4px; padding: 0 .25rem; white-space: nowrap; }
+.obt-mention[data-state="unavailable"] { background: #f3f4f6; color: #6b7280; font-style: italic; }
+.obt-mpopup { position: fixed; z-index: 1000; min-width: 280px; max-width: 420px; max-height: 320px; overflow-y: auto; background: #fff;
+  border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: .25rem 0; font-size: .9rem; }
+.obt-mgroup { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; padding: .35rem .75rem .15rem; }
+.obt-moption { padding: .3rem .75rem; cursor: pointer; }
+.obt-moption[aria-selected="true"] { background: #eef2ff; }
+.obt-msub { color: #6b7280; font-size: .8rem; }
+.obt-mstate { padding: .5rem .75rem; color: #6b7280; }
+.obt-merror { color: #b91c1c; }
+#obt-toolbar[hidden] { display: none; }

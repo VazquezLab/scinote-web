@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: MPL-2.0
+// Collaborative Notes sync server. Relays Yjs; stores ONLY through Rails (system of record).
+// "Saved" contract: a client's flush {flush: seq, snap} is acked ONLY after a PostgreSQL commit whose CAPTURED Yjs snapshot contains the client's
+// snapshot (state vector AND delete set). Autosave and flush share one persistence path per room.
+import { Server } from '@hocuspocus/server';
+import * as Y from 'yjs';
+import crypto from 'node:crypto';
+import * as decoding from 'lib0/decoding';
+import { htmlToUpdate, ydocToHtml, SCHEMA_FP } from './convert.bundle.mjs';
+
+const env = process.env;
+const TICKET_SECRET = env.OBT_TICKET_SECRET || '', INTERNAL_SECRET = env.OBT_INTERNAL_SECRET || '';
+const RAILS_URL = env.RAILS_URL, HOST = env.HOST || '127.0.0.1', PORT = Number(env.PORT || 3100);
+const HEX64 = /^[0-9a-f]{64,}$/;
+if (!HEX64.test(TICKET_SECRET) || !HEX64.test(INTERNAL_SECRET) || TICKET_SECRET === INTERNAL_SECRET || !RAILS_URL) {
+  console.error('OBT_TICKET_SECRET / OBT_INTERNAL_SECRET (generated hex, >= 64 chars, distinct) and RAILS_URL are required'); process.exit(1);
+}
+const origins = new Set((env.ALLOWED_ORIGINS || '').split(',').filter(Boolean));
+// Test-only overrides can only SHORTEN the session / LOWER the cap; anything non-numeric falls back to the default.
+const override = (v, def, min) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(def, Math.max(min, n)) : def; };
+const SESSION_MS = override(env.OBT_SESSION_MS, 5 * 60 * 1000, 10_000);   // hard lifetime = revocation window
+const MAX_DOC_BYTES = override(env.OBT_MAX_DOC_BYTES, 8 * 1024 * 1024, 64 * 1024);   // SAVE cap (= NoteDoc::MAX_BYTES)
+const HARD_DOC_BYTES = Math.floor(MAX_DOC_BYTES * 1.25);   // memory ceiling: between the two the note stays editable (so content can be removed) but is not saved
+const MAX_MESSAGE_BYTES = 1024 * 1024;            // one inbound message
+const MAX_RAILS_RESPONSE = 12 * 1024 * 1024;      // base64 of MAX_DOC_BYTES + JSON
+const MAX_STORE_BODY = 16 * 1024 * 1024 - 64 * 1024; // the Rails route limit (16 MB) minus headroom: measured on the exact serialized body
+const LEASE_MS = 15_000;                          // per-connection permission re-check (revocation window on an open connection)
+const MAX_WAITERS = 100;
+const log = (...a) => console.log(new Date().toISOString(), ...a);   // never log tickets or secrets
+// Only Sync/SyncReply messages carrying sync step 2 or an update can change the document; flushes, awareness and auth must not
+// consume the note's size budget. Returns the Yjs update payload, null if the message cannot change the document, or
+// 'unknown' if it cannot be decoded (treated conservatively).
+function syncPayload(msg) {
+  try {
+    const d = decoding.createDecoder(msg);
+    decoding.readVarString(d);
+    const type = decoding.readVarUint(d);
+    if (type !== 0 && type !== 4) return null;
+    const sub = decoding.readVarUint(d);
+    if (sub !== 1 && sub !== 2) return null;
+    return decoding.readVarUint8Array(d);
+  } catch { return 'unknown'; }
+}
+const docChanging = (msg) => syncPayload(msg) !== null;
+const b64 = (u8) => Buffer.from(u8).toString('base64');
+const fromB64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
+
+async function rails(path, body, method = 'POST') {
+  const res = await fetch(RAILS_URL + path, {
+    method, headers: { 'X-OBT-Secret': INTERNAL_SECRET, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000)
+  });
+  if (Number(res.headers.get('content-length') || 0) > MAX_RAILS_RESPONSE) throw new Error('Rails response too large');
+  const reader = res.body.getReader(), chunks = []; let total = 0;          // count bytes while streaming; never buffer past the cap
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_RAILS_RESPONSE) { await reader.cancel(); throw new Error('Rails response too large'); }
+    chunks.push(value);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  let json = null; try { json = JSON.parse(text); } catch { /* non-JSON */ }
+  return { status: res.status, json };
+}
+
+// Canonical room names only: "note:<positive integer>" with no leading zeros, and it must equal the signed task id.
+const taskIdOf = (name) => { const m = /^note:([1-9][0-9]*)$/.exec(name); return m ? Number(m[1]) : null; };
+
+function verifyTicket(token, documentName) {
+  const [body, sig] = String(token || '').split('.');
+  if (!body || !sig) throw new Error('bad ticket');
+  const want = crypto.createHmac('sha256', TICKET_SECRET).update(body).digest('hex');
+  const a = Buffer.from(sig), b = Buffer.from(want);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new Error('bad signature');
+  const t = JSON.parse(Buffer.from(body, 'base64url').toString());
+  if (!Number.isSafeInteger(t.t) || !Number.isSafeInteger(t.u)) throw new Error('bad ticket payload');
+  if (t.x * 1000 < Date.now()) throw new Error('expired ticket');
+  if (documentName !== `note:${t.t}`) throw new Error('ticket is for another note');
+  return t;
+}
+
+// ---- snapshot containment (ranges, no per-clock loop) ----------------------------------------------------------
+function mergedRanges(items) {
+  const s = [...items].sort((x, y) => x.clock - y.clock), out = [];
+  for (const { clock, len } of s) {
+    const last = out[out.length - 1];
+    if (last && clock <= last[1]) last[1] = Math.max(last[1], clock + len); else out.push([clock, clock + len]);
+  }
+  return out;
+}
+function covered(ranges, from, to) {               // is [from, to) inside one merged range? (binary search)
+  let lo = 0, hi = ranges.length - 1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (ranges[mid][1] <= from) lo = mid + 1; else if (ranges[mid][0] > from) hi = mid - 1; else return ranges[mid][1] >= to; }
+  return false;
+}
+function snapshotContains(a, b) {                  // does snapshot a contain snapshot b?
+  for (const [client, clock] of b.sv) if ((a.sv.get(client) || 0) < clock) return false;
+  for (const [client, items] of b.ds.clients) {
+    const ranges = mergedRanges(a.ds.clients.get(client) || []);
+    for (const { clock, len } of items) if (len > 0 && !covered(ranges, clock, clock + len)) return false;
+  }
+  return true;
+}
+
+// ---- one persistence path per room ----------------------------------------------------------------------------
+const rooms = new Map();
+const room = (name) => {
+  if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, tooLarge: false, doc: null,
+    seedDigest: null, seedHtml: null, locked: null });
+  return rooms.get(name);
+};
+function schedule(name, delay = 0) {
+  const r = room(name);
+  if (r.timer || r.inflight) return;
+  r.timer = setTimeout(() => { r.timer = null; runSave(name); }, delay);
+}
+class TooLarge extends Error {}
+class ReadOnly extends Error {}
+class Replaced extends Error {}
+class RenderFailed extends Error {}
+async function commit(name, r) {
+  const id = taskIdOf(name);
+  const capture = () => ({ bytes: Y.encodeStateAsUpdate(r.doc), snap: Y.snapshot(r.doc) });
+  let cap = capture();
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (cap.bytes.length > MAX_DOC_BYTES) throw new TooLarge('note exceeds the size limit');
+    // the SciNote copy is rendered from the EXACT captured state that is posted (re-rendered after every merge)
+    let html;
+    try { const d = new Y.Doc(); Y.applyUpdate(d, cap.bytes); html = ydocToHtml(d); d.destroy(); } catch (e) { throw new RenderFailed(e.message); }
+    const body = { base_generation: r.gen, ydoc: b64(cap.bytes), html };
+    if (r.gen === 0) { body.seed_digest = r.seedDigest; if (r.seedHtml !== null) body.seed_html = r.seedHtml; }
+    if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge('note exceeds the size limit');
+    const res = await rails(`/obt/internal/docs/${id}`, body);
+    if (res.status === 200) {
+      r.gen = res.json.generation; r.seedHtml = null;
+      r.stored = Y.encodeStateAsUpdate(r.doc).length; r.pending = 0;   // re-measure the LIVE room (includes edits accepted meanwhile)
+      return cap.snap;                                                // acks are still checked against the CAPTURED snapshot
+    }
+    if (res.status === 403 && res.json?.error === 'readonly') throw new ReadOnly('this task is read-only');
+    if (res.status === 413) throw new TooLarge('note exceeds the size limit');
+    if (res.status === 409) {                       // stale base: merge what Rails has (CRDT) - size-checked BEFORE touching the live room
+      // a DIFFERENT note won the first commit (other seed): never merge two histories; clients reload and keep their drafts aside
+      if (r.gen === 0 && res.json?.seed_digest && res.json.seed_digest !== r.seedDigest) throw new Replaced('note was replaced');
+      if (res.json?.seed_digest) r.seedDigest = res.json.seed_digest;
+      const remote = res.json?.ydoc ? fromB64(res.json.ydoc) : null;
+      if (remote) {   // stage against the CURRENT live state (includes edits accepted while Rails was answering)
+        if (Y.mergeUpdates([Y.encodeStateAsUpdate(r.doc), remote]).length > HARD_DOC_BYTES) throw new TooLarge('merged note exceeds the size limit');
+        Y.applyUpdate(r.doc, remote);
+      }
+      r.gen = res.json?.generation ?? r.gen;
+      cap = capture();
+      r.stored = cap.bytes.length; r.pending = 0;     // the merge may have grown the room: refresh the estimate immediately
+      log('store conflict, merged', name, 'gen', r.gen);
+      continue;
+    }
+    throw new Error(`store failed: HTTP ${res.status}`);
+  }
+  throw new Error('store: too many conflicts');
+}
+const reply = (conn, o) => { try { conn.sendStateless(JSON.stringify(o)); } catch { /* closed */ } };
+async function runSave(name) {
+  const r = room(name);
+  if (r.inflight || !r.doc) return;
+  r.dirty = false;
+  r.inflight = commit(name, r);
+  try {
+    const committed = await r.inflight;
+    r.backoff = 0;
+    for (const [sid, w] of r.waiters) {
+      if (snapshotContains(committed, w.snap)) { reply(w.conn, { flushed: w.seq }); r.waiters.delete(sid); }
+    }
+    if (r.waiters.size) r.dirty = true;             // registered after this capture: needs the next store
+  } catch (e) {
+    if (e instanceof Replaced) {                    // close every connection: clients reload onto the winning note (drafts kept aside)
+      for (const c of r.doc?.getConnections?.() || []) { reply(c, { replaced: true }); try { c.close({ code: 4001, reason: 'note replaced' }); } catch { /* closed */ } }
+      r.waiters.clear(); r.dirty = false; r.gen = -1;   // this room's state is not this note's history any more; never stored
+      log('room replaced by a different first commit', name);
+    } else if (e instanceof ReadOnly) {
+      r.dirty = true; r.backoff = 30_000;
+      for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'read-only access: changes cannot be saved (task is archived)' });
+      r.waiters.clear();
+      log('save refused (task read-only)', name);
+    } else if (e instanceof TooLarge) {                    // retrying the same state cannot help: stop retrying until the note changes.
+      r.tooLarge = true; r.dirty = true;            // still unsaved => still protected from unload; deleting content can recover it
+      for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'this note is too large to save; remove content' });
+      r.waiters.clear();
+      log('save refused (size limit)', name);
+    } else {
+      r.dirty = true;
+      r.backoff = Math.min(Math.max(1000, r.backoff * 2), 30_000);
+      const message = e instanceof RenderFailed ? 'could not prepare the SciNote copy, retrying' : 'storage unavailable, retrying';
+      for (const [, w] of r.waiters) reply(w.conn, { flushPending: w.seq, message });
+      log('save failed', name, e.message, 'retry in', r.backoff, 'ms');
+    }
+  } finally {
+    r.inflight = null;
+    if (r.dirty && !r.tooLarge && r.gen >= 0) schedule(name, r.backoff);
+    else if (r.doc && r.doc.getConnectionsCount() === 0) server.hocuspocus.unloadDocument(r.doc);
+  }
+}
+
+const server = new Server({
+  name: 'obt-sync', address: HOST, port: PORT, quiet: true,
+  debounce: 500, maxDebounce: 2000,
+  websocketOptions: { maxPayload: HARD_DOC_BYTES + 64 * 1024 },   // frames bounded before decoding (a whole offline draft must fit in one sync reply)
+
+  async onRequest({ request, response }) {
+    if (request.url === '/health') {
+      response.writeHead(200, { 'Content-Type': 'text/plain' }); response.end('ok');
+      return Promise.reject();      // Hocuspocus writes its own response unless the hook rejects (falsy error = handled)
+    }
+  },
+
+  async onAuthenticate({ token, documentName, requestHeaders, connectionConfig }) {
+    const origin = requestHeaders.get('origin');
+    if (origins.size && !origins.has(origin)) throw new Error('origin not allowed');
+    // token = "<ticket>|<schema fingerprint>|<room identity the local copy was built on, or empty>" (fresh on every authentication)
+    const [ticket, schemaFp = '', seed = ''] = String(token || '').split('|');
+    const t = verifyTicket(ticket, documentName);
+    const a = await rails('/obt/internal/authz', { user_id: t.u, my_module_id: t.t });   // fail CLOSED
+    if (a.status !== 200 || !a.json?.can_read) throw new Error('not authorized');
+    connectionConfig.readOnly = !(t.e && a.json.can_edit);
+    // a client built with another editor schema would delete content it cannot represent: it may read, never write, and is told to reload
+    const staleSchema = schemaFp !== SCHEMA_FP;
+    if (staleSchema) connectionConfig.readOnly = true;
+    // `seed` = the identity (seed digest) this client's local copy was built on; checked against the room per message
+    return { userId: t.u, taskId: t.t, deadline: Date.now() + SESSION_MS, staleSchema, seed: /^[0-9a-f]{64}$/.test(seed) ? seed : null };
+  },
+
+  async connected({ connection, context, documentName }) {   // hard session deadline; the client reconnects with a fresh ticket
+    const r = room(documentName);
+    if (context?.staleSchema) reply(connection, { reload: 'schema' });
+    reply(connection, { room: r.seedDigest, locked: r.locked });   // identity + conversion lock, before any edit is accepted
+    // read revocation lease (edit permission is checked per message in beforeHandleMessage): a user who lost READ access stops
+    // receiving the note within LEASE_MS
+    const lease = setInterval(async () => {
+      try {
+        const a = await rails('/obt/internal/authz', { user_id: context.userId, my_module_id: context.taskId });
+        if (a.status === 200 && !a.json?.can_read) { try { connection.webSocket?.close?.(4003, 'access revoked'); } catch { /* closed */ } }
+      } catch { /* Rails unreachable: keep the current state; stores fail closed anyway */ }
+    }, LEASE_MS);
+    lease.unref();
+    connection.onClose?.(() => clearInterval(lease));
+    const ms = Math.max(0, (context?.deadline || 0) - Date.now());
+    setTimeout(() => {
+      log('session expired, closing', documentName, 'user', context?.userId);
+      // Close the document AND the socket: the provider's normal socket reconnect then re-authenticates with a fresh ticket.
+      // (A document-only close leaves the multiplexed socket open and the provider never re-authenticates; re-attaching from the
+      // client sends a CLOSE that the server queues and replays into the NEW session, killing it.)
+      try { connection.close({ code: 4000, reason: 'session expired' }); } catch (e) { log('session close failed', e.message); }
+      try { connection.webSocket?.close?.(4000, 'session expired'); } catch (e) { log('socket close failed', e.message); }
+    }, ms).unref();
+  },
+
+  async onLoadDocument({ document, documentName }) {     // no degraded load: if Rails cannot load the room, the connection fails and the client retries
+    const r = room(documentName);
+    const res = await rails(`/obt/internal/docs/${taskIdOf(documentName)}`, null, 'GET');
+    if (res.status !== 200) throw new Error(`load failed: HTTP ${res.status}`);
+    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null;
+    if (res.json.ydoc) {
+      Y.applyUpdate(document, fromB64(res.json.ydoc));
+      r.seedDigest = res.json.seed_digest || null;
+    } else {
+      // no doc yet: build it IN MEMORY from the current description (deterministic, seed-derived clientID); nothing is written
+      // until the first real edit is committed
+      const seedHtml = String(res.json.seed_html || '');
+      const conv = htmlToUpdate(seedHtml);
+      Y.applyUpdate(document, conv.update);
+      r.seedDigest = conv.digest;
+      if (seedHtml.trim()) r.seedHtml = seedHtml;   // ALWAYS preserve a non-empty original in the first commit (Rails archives Toast UI markdown itself)
+      if (conv.report.lossy && !(res.json.approved_digests || []).includes(conv.digest)) r.locked = { reason: 'lossy', unsupported: conv.report.unsupported };
+    }
+    r.stored = Y.encodeStateAsUpdate(document).length;
+    log('loaded', documentName, 'gen', r.gen);
+  },
+
+  async beforeHandleMessage({ update, documentName, connection, context }) {  // gates + limits BEFORE the update is applied or broadcast
+    const r0 = room(documentName);
+    // Gates run per message, so they also cover the client's FIRST sync (queued messages are handled before the `connected` hook):
+    // a local copy built on another note history is never merged; a lossy conversion awaiting approval accepts no edits.
+    if (r0.gen < 0 || (context?.seed && r0.seedDigest && context.seed !== r0.seedDigest)) {   // replaced room / other history
+      connection.readOnly = true;
+      if (!context.replaced) {
+        context.replaced = true;
+        reply(connection, { replaced: true });
+        setTimeout(() => { try { connection.webSocket?.close?.(4001, 'note replaced'); } catch { /* closed */ } }, 50);
+      }
+      return;
+    }
+    if (r0.locked) connection.readOnly = true;
+    const payload = syncPayload(update);
+    // Edit permission is checked for EVERY document-changing message (as SciNote checks per request): a revoked editor's next
+    // change is never applied. Checks are coalesced per connection; Rails unreachable -> fail closed (the connection is closed,
+    // the client keeps its change as a draft and resends after re-authenticating).
+    if (payload !== null && !connection.readOnly) {
+      if (!context.authz) context.authz = rails('/obt/internal/authz', { user_id: context.userId, my_module_id: context.taskId }).finally(() => { context.authz = null; });
+      let a; try { a = await context.authz; } catch { a = null; }
+      if (!a || a.status !== 200) throw new Error('permission check failed');
+      if (!a.json?.can_edit) { connection.readOnly = true; return; }   // the update is then refused by the read-only path
+    }
+    // non-document messages: 1 MB; document-changing sync messages may be as large as the room ceiling (an accumulated offline
+    // draft arrives as ONE sync reply on reconnect); the document ceiling check below still governs growth
+    if (update.length > (payload === null ? MAX_MESSAGE_BYTES : HARD_DOC_BYTES)) throw new Error('message too large');
+    if (payload === null) return;
+    const r = room(documentName);
+    if (r.stored + r.pending + update.length <= MAX_DOC_BYTES) return;          // fast path: the upper bound is still under the SAVE cap
+    if (payload === 'unknown' || !r.doc) {                                       // cannot measure: conservative ceiling check
+      if (r.stored + r.pending + update.length > HARD_DOC_BYTES) throw new Error('note size limit reached');
+      return;
+    }
+    // Near the cap: decide on a scratch copy. Accept if the result stays under the memory ceiling, or if it SHRINKS the note
+    // (so the deletion we ask users to make is never refused).
+    const current = Y.encodeStateAsUpdate(r.doc);
+    const tmp = new Y.Doc(); Y.applyUpdate(tmp, current); Y.applyUpdate(tmp, payload);
+    const after = Y.encodeStateAsUpdate(tmp).length; tmp.destroy();
+    r.stored = current.length; r.pending = 0;
+    if (after > HARD_DOC_BYTES && after > current.length) throw new Error('note size limit reached');
+  },
+
+  async afterHandleMessage({ update, documentName }) {   // charge only document-changing messages that were actually handled
+    if (docChanging(update)) room(documentName).pending += update.length;
+  },
+
+  async onDisconnect({ documentName, socketId }) {        // a disconnected client keeps no flush slot
+    rooms.get(documentName)?.waiters.delete(socketId);
+  },
+
+  async onStoreDocument({ documentName }) {              // debounced autosave -> the same path as flushes; a change re-arms a too-large note
+    const r = room(documentName); r.tooLarge = false; r.dirty = true; schedule(documentName);
+  },
+
+  async beforeUnloadDocument({ documentName }) {         // never drop a room with unsaved state
+    const r = rooms.get(documentName);
+    if (r && (r.dirty || r.inflight || r.waiters.size)) throw new Error('room has unsaved changes');
+    rooms.delete(documentName);
+  },
+
+  async onStateless({ payload, connection, documentName, document }) {
+    let msg; try { msg = JSON.parse(payload); } catch { return; }
+    if (typeof msg.flush !== 'number') return;
+    const no = (message) => reply(connection, { flushError: msg.flush, message });
+    if (connection.readOnly) return no(room(documentName).locked ? 'read-only until the conversion is approved' : 'read-only access: changes cannot be saved');
+    const r = room(documentName);
+    if (typeof msg.snap !== 'string' || msg.snap.length > 1_500_000) return no('bad flush');
+    let snap; try { snap = Y.decodeSnapshot(fromB64(msg.snap)); } catch { return no('bad flush'); }
+    // ONE containment check (no waiting loop): if our room has not applied all of this client's changes yet, the client retries.
+    if (!snapshotContains(Y.snapshot(document), snap)) return no('server has not received all changes yet, retrying');
+    const sid = connection.socketId;
+    if (!r.waiters.has(sid) && r.waiters.size >= MAX_WAITERS) return no('server busy, retrying');
+    r.doc = document;
+    r.waiters.set(sid, { conn: connection, seq: msg.flush, snap });   // one pending flush per connection (a newer flush replaces it)
+    r.dirty = true; schedule(documentName);
+  }
+});
+
+await server.listen();
+log(`obt-sync listening on ${HOST}:${PORT}`);

@@ -1,0 +1,24 @@
+{
+  "name": "obt-tiptap-bundle",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "@hocuspocus/provider": "4.9.0",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/html": "3.35.1",
+    "@tiptap/markdown": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "@tiptap/y-tiptap": "3.3.1",
+    "happy-dom": "21.0.4",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}
