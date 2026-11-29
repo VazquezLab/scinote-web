@@ -1,27 +1,36 @@
 # openbench_task_layout
 
-SciNote add-on (Rails engine) that shows a task's **Notes** and **Protocol** side by side on wide screens
-(≥ 1280 px). Details stays full width above them; Notes stays in view while the protocol scrolls.
-Narrower screens keep SciNote's stacked layout.
+SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
 
-Implementation: two `deface` overrides on `my_modules/protocols` (a CSS class and a style partial).
-No SciNote template, controller or Vue component is modified. Enable by adding to the Gemfile:
+- **Notes and Protocol side by side, 1:1**, on screens ≥ 1280 px (Details stays full width above them; Notes stays in
+  view while the protocol scrolls). Narrower screens stack Details, Notes, Protocol.
+- **Floating Navigator** on the task page: it opens as an overlay over the content instead of taking a column, so the
+  content width never changes. SciNote's own open / close / resize controls and the saved navigator state (shared with
+  other pages) are unchanged. Keyboard: the header opener is a native button; opening it from the keyboard focuses a
+  "Close navigator" button at the top of the panel; Escape closes the panel when focus is in it (an open modal or
+  dropdown handles Escape first). Other pages keep the in-flow navigator.
+- **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
+  (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See
+  `vendor/assets/obt/VENDORED.md` for the bundled libraries.
+
+Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
+the Notes pane and the native opener button; routes are added by the engine (`config/routes.rb` is untouched). No
+SciNote template, controller or Vue component file is modified. Enable by adding to the Gemfile:
 
     gem 'openbench_task_layout', path: 'addons/openbench_task_layout'
 
-## Markdown Notes (v0.2, in progress)
+Run `rake db:migrate` after enabling (the engine adds its migration path). It also rewrites core
+`db/structure.sql`; revert that file to keep core unchanged. Restart the app after a migration.
 
-Replaces SciNote's TinyMCE Notes on the task page with a WYSIWYG **markdown** editor that autosaves
-(700 ms after the last edit), with **Import .md / Export .md** for offline use. Notes and Protocol are both open
-by default.
+## Upstream dependencies (check on every SciNote upgrade)
 
-- Storage: `obt_task_notes` (markdown source + `revision` for conflict detection). The sanitized HTML is mirrored
-  into `my_modules.description`, so SciNote's own views, search and exports still show the notes.
-- Existing HTML notes are converted to markdown the first time a task is opened (saved after the first edit).
-- API (routes are added by the engine, `config/routes.rb` is untouched): `GET|PATCH /obt/tasks/:id/notes`,
-  `GET /obt/assets/:file` (vendored editor files).
-- Activity log: one `change_module_description` entry per 10 minutes of autosaves, not one per save.
-- Not supported yet: images, smart annotations (`#`/`@` mentions), annotation notifications.
-- Run `rake db:migrate` after enabling (the engine adds its migration path). It also rewrites core
-  `db/structure.sql`; revert that file to keep core unchanged.
-- Editor: Toast UI Editor 3.2.2 (MIT), bundled with its ProseMirror dependencies; see `vendor/assets/obt/VENDORED.md`.
+The floating Navigator relies on these core layout hooks; a redesign of them breaks it silently:
+
+- CSS: `.sci--layout` (grid with areas `left navigator content`), `[data-navigator-collapsed]`,
+  `.sci--layout-navigation-navigator`, `.sci--layout--navigator-open`, variables `--navigator-navigation-width`,
+  `--left-navigation-width`, `--navbar-height` (`app/assets/stylesheets/navigation/general.scss`).
+- JS: `window.navigatorContainer.toggleNavigatorState(collapsed)` (`app/javascript/packs/vue/navigation/navigator.js`)
+  and the delegated click handler on `.sci--layout--navigator-open` (`app/javascript/packs/application.js`).
+- Markup: the opener `<i class="... sci--layout--navigator-open ...">` in `app/views/my_modules/_header.html.erb`
+  (replaced by a button) and the pane `div.sci--layout-navigation-navigator` in `app/views/layouts/application.html.erb`.
+- The task page's `div.my-module-position-container` and `#myModuleShow` (side-by-side grid).

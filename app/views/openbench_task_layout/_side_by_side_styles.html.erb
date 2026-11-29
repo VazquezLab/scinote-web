@@ -21,10 +21,33 @@
   .obt-notes__body[hidden], .obt-notes input[type="file"][hidden] { display: none !important; }
 </style>
 <style>
+  /* Task page only: the Navigator floats over the content instead of taking a grid column, so Notes + Protocol keep the full width.
+     Core's open / close / resize controls and the saved navigator state (shared with other pages) are unchanged. */
+  .sci--layout:has(.obt-task-side-by-side) {
+    grid-template-columns: var(--left-navigation-width) 0 calc(100% - var(--left-navigation-width));
+  }
+  .sci--layout:has(.obt-task-side-by-side) .sci--layout-navigation-navigator {
+    position: fixed;
+    left: var(--left-navigation-width);
+    top: calc(var(--navbar-height) + .5rem);
+    height: calc(100vh - var(--navbar-height) - 1rem);
+    z-index: 590;                     /* above content and sticky headers; below breadcrumbs (600), left/top nav, modals */
+    max-width: calc(100vw - var(--left-navigation-width) - 1rem);   /* a saved width never pushes its controls off screen */
+    box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+  }
+  .sci--layout:has(.obt-task-side-by-side) .sci--layout-navigation-navigator > * { max-width: 100%; }   /* the Vue panel (inline width) too */
+  /* closed: hidden at once (its links leave the Tab order) */
+  .sci--layout:has(.obt-task-side-by-side)[data-navigator-collapsed="true"] .sci--layout-navigation-navigator { visibility: hidden; box-shadow: none; }
+  /* keyboard close control (float-nav.js): visually hidden until it has focus */
+  .obt-nav-close { position: absolute; top: .5rem; right: 2.25rem; z-index: 2; padding: .2rem .4rem; background: #fff;
+                   border: 1px solid #1d4ed8; border-radius: 4px; color: #1d4ed8; font-size: .8125rem; }
+  .obt-nav-close:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* the content width no longer depends on the navigator: one minimum width in both states */
+  body:has(.obt-task-side-by-side) { min-width: 900px; }
   @media (min-width: 1280px) {
     .obt-task-side-by-side {
       display: grid;
-      grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);   /* Notes : Protocol = 1 : 1 */
       grid-auto-flow: row dense;
       column-gap: 1rem;
       align-items: start;
@@ -55,3 +78,4 @@
     }
   }
 </style>
+<script src="<%= main_app.obt_asset_path('float-nav.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/float-nav.js')).hexdigest[0, 12] %>"></script>

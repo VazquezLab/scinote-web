@@ -7,7 +7,7 @@ module OpenbenchTaskLayout
   class NotesController < ::ApplicationController
     ASSET_DIR = OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt')
     ASSET_TYPES = { '.js' => 'text/javascript', '.css' => 'text/css' }.freeze
-    ASSET_FILES = %w(notes.js notes.css notes-boot.js).freeze   # only the shipped files, by exact name
+    ASSET_FILES = %w(notes.js notes.css notes-boot.js float-nav.js).freeze   # only the shipped files, by exact name
     GONE = { error: 'gone', message: 'Notes moved to the collaborative editor; reload the page' }.freeze
 
     # Rails refuses non-XHR GETs that return JavaScript (cross-origin <script> protection); the asset action serves static, non-secret
