@@ -17,6 +17,12 @@ module OpenbenchTaskLayout
       app.config.middleware.insert_before 0, OpenbenchTaskLayout::BodyLimit
     end
 
+    # ONE writer for task descriptions while collaborative Notes are enabled (see description_guard.rb). Included on every code reload.
+    config.to_prepare do
+      require_relative 'description_guard'
+      ::MyModule.include(OpenbenchTaskLayout::DescriptionGuard) unless ::MyModule < OpenbenchTaskLayout::DescriptionGuard
+    end
+
     # Refuse to boot with missing, short or shared credentials.
     config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
 
@@ -41,13 +47,23 @@ module OpenbenchTaskLayout
           patch 'tasks/:id/notes', to: 'openbench_task_layout/notes#update', format: false
           get 'assets/:file', to: 'openbench_task_layout/notes#asset', format: false, as: :obt_asset,
                               constraints: { file: /[\w.-]+/ }
-          # Collaborative editor (P0 spike): browser ticket + spike page, and sync-server-only internal API.
+          # Collaborative Notes: browser ticket, editor actions, versions, image/mention resolvers, and the sync-server-only internal API.
           get 'tasks/:id/notes/ticket', to: 'openbench_task_layout/sync#ticket', format: false, as: :obt_note_ticket
-          get 'spike/:id', to: 'openbench_task_layout/sync#spike', format: false, as: :obt_spike
+          # editor actions on the collaborative note (session auth + CSRF, task-bound, edit permission)
+          get 'tasks/:id/notes/versions', to: 'openbench_task_layout/versions#index', format: false, as: :obt_note_versions,
+                                           constraints: { id: /\d+/ }
+          get 'tasks/:id/notes/versions/:version_id', to: 'openbench_task_layout/versions#show', format: false, as: :obt_note_version,
+                                                      constraints: { id: /\d+/, version_id: /\d+/ }
+          post 'tasks/:id/notes/approve', to: 'openbench_task_layout/note_actions#approve', format: false, as: :obt_note_approve,
+                                          constraints: { id: /\d+/ }
+          post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
+                                                       as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
+          post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
           get 'internal/docs/:id', to: 'openbench_task_layout/internal#show', format: false, constraints: { id: /\d+/ }
           post 'internal/docs/:id', to: 'openbench_task_layout/internal#store', format: false, constraints: { id: /\d+/ }
+          post 'internal/notifications/sweep', to: 'openbench_task_layout/internal#sweep_notifications', format: false
           post 'internal/authz', to: 'openbench_task_layout/internal#authz', format: false
         end
       end

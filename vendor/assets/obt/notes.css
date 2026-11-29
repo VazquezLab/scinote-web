@@ -1,0 +1,49 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7f8; }
+#obt-spike { max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+.obt-chip { display: inline-block; padding: .15rem .6rem; border-radius: 999px; background: #e5e7eb; font-size: .85rem; }
+.obt-chip[data-kind="saved"] { background: #d1fae5; color: #065f46; }
+.obt-chip[data-kind="saving"] { background: #fef3c7; color: #92400e; }
+.obt-chip[data-kind="error"] { background: #fee2e2; color: #991b1b; }
+#obt-toolbar { display: flex; gap: .25rem; flex-wrap: wrap; margin: .5rem 0; }
+#obt-toolbar button { padding: .25rem .6rem; }
+#obt-editor .tiptap { min-height: 18rem; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: .75rem 1rem; outline: none; }
+.obt-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.obt-mention { background: #e0e7ff; color: #3730a3; border-radius: 4px; padding: 0 .25rem; white-space: nowrap; }
+.obt-mention[data-state="unavailable"] { background: #f3f4f6; color: #6b7280; font-style: italic; }
+.obt-mpopup { position: fixed; z-index: 1000; min-width: 280px; max-width: 420px; max-height: 320px; overflow-y: auto; background: #fff;
+  border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: .25rem 0; font-size: .9rem; }
+.obt-mgroup { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; padding: .35rem .75rem .15rem; }
+.obt-moption { padding: .3rem .75rem; cursor: pointer; }
+.obt-moption[aria-selected="true"] { background: #eef2ff; }
+.obt-msub { color: #6b7280; font-size: .8rem; }
+.obt-mstate { padding: .5rem .75rem; color: #6b7280; }
+.obt-merror { color: #b91c1c; }
+#obt-toolbar[hidden] { display: none; }
+.obt-banner { margin: .5rem 0; padding: .5rem .75rem; border: 1px solid #d97706; background: #fffbeb; color: #78350f; border-radius: 4px; }
+.obt-banner button { margin-left: .25rem; }
+.obt-img { max-width: 100%; }
+.obt-img--loading { min-width: 2rem; min-height: 1.5rem; background: #f3f4f6; }
+.obt-img--missing { display: inline-block; min-width: 8rem; min-height: 3rem; background: #f3f4f6; border: 1px dashed #9ca3af; }
+.obt-versions { width: min(1100px, 95vw); height: min(80vh, 900px); padding: 0; border: 1px solid #d1d5db; border-radius: 6px; }
+.obt-versions::backdrop { background: rgb(0 0 0 / .35); }
+.obt-versions__head { display: flex; justify-content: space-between; align-items: center; padding: .5rem 1rem; border-bottom: 1px solid #e5e7eb; }
+.obt-versions__head h2 { margin: 0; font-size: 1.1rem; }
+.obt-versions__body { display: grid; grid-template-columns: minmax(14rem, 1fr) 3fr; height: calc(100% - 3rem); }
+.obt-versions__list { margin: 0; padding: .5rem; overflow: auto; list-style: none; border-right: 1px solid #e5e7eb; }
+.obt-versions__list button { display: block; width: 100%; text-align: left; padding: .35rem .5rem; margin-bottom: .25rem; }
+.obt-versions__list button[aria-current="true"] { background: #e0f2fe; }
+.obt-versions__view { padding: 1rem; overflow: auto; }
+.obt-versions__meta { color: #6b7280; font-size: .85rem; }
+.obt-version-markdown { white-space: pre-wrap; }
+.obt-versions-button { margin-right: .5rem; }
+@media (max-width: 700px) { .obt-versions__body { grid-template-columns: 1fr; } .obt-versions__list { border-right: 0; border-bottom: 1px solid #e5e7eb; max-height: 30vh; } }
+/* checklists: the list renders as a plain <ul> (Toast UI / SciNote markup); its items carry data-checked in the editor */
+#obt-editor ul:has(> li[data-checked]) { list-style: none; padding-left: .25rem; }
+#obt-editor li[data-checked] { display: flex; gap: .5rem; align-items: flex-start; }
+#obt-editor li[data-checked] > label { margin-top: .2rem; flex: 0 0 auto; }
+#obt-editor li[data-checked] > div { flex: 1 1 auto; min-width: 0; }
+#obt-editor li[data-checked] > div > p { margin: 0; }
+#obt-editor table { border-collapse: collapse; margin: .5rem 0; }
+#obt-editor td, #obt-editor th { border: 1px solid #d1d5db; padding: .25rem .5rem; vertical-align: top; min-width: 3rem; }
+#obt-editor th { background: #f9fafb; text-align: left; }
+.obt-recovery { position: fixed; right: 1rem; bottom: 1rem; z-index: 2000; max-width: 28rem; box-shadow: 0 4px 16px rgb(0 0 0 / .2); }

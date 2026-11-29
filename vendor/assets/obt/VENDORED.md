@@ -1,18 +1,18 @@
-# Vendored: Toast UI Editor 3.2.2 (MIT), bundled
+# Built assets (collaborative Notes)
 
-npm's `dist/toastui-editor.js` expects ProseMirror as external globals and does not run standalone, so
-`toastui-editor.js` here is a self-contained browser bundle built from the pinned inputs in `vendor/build/`
-(`package.json`, `package-lock.json` with npm integrity hashes, `entry.js`):
+`notes.js` (browser) and `../../sync/convert.bundle.mjs` (sync server) are esbuild bundles built from the pinned inputs in
+`vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
+`entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`), with Node 22 in the
+pinned Apptainer image (`.trial/node22.sif`):
 
-    npm install --ignore-scripts && npx esbuild entry.js --bundle --format=iife --minify \
-      --target=es2019 --legal-comments=none --outfile=toastui-editor.js     # esbuild 0.25.0, node 20
+    npm ci --ignore-scripts
+    npx esbuild entry.js --bundle --format=iife --minify --target=es2020 --legal-comments=none --outfile=../assets/obt/notes.js
+    npx esbuild convert.js --bundle --platform=node --format=esm --target=node22 --external:yjs --external:happy-dom \
+      --legal-comments=none --outfile=../../sync/convert.bundle.mjs
 
-Includes @toast-ui/editor 3.2.2, DOMPurify and the ProseMirror packages (all MIT/Apache-2.0 per npm).
-sha256 of the bundle: 261888126c83497454d6026e8d47bdba786246a51d1e7cc2965a90f1de7c40b9
+Main inputs (all MIT, actively released): Tiptap 3.35.1 (core, pm, starter-kit, extension-collaboration, -mention, suggestion, -table,
+-text-align, -text-style, -subscript, -superscript, -image, -link, html, markdown), @tiptap/y-tiptap 3.3.1, yjs 13.6.33,
+@hocuspocus/provider 4.9.0, happy-dom 21.0.4 (server conversion only). `notes.css` is hand-written. The bundles make no network requests
+except to this SciNote instance and its sync server.
 
-`toastui-editor.css` is copied unmodified from the npm tarball (integrity verified against registry metadata):
-sha512-ASX7LFjN2ZYQJrwmkUajPs7DRr9FsM1+RQ82CfTO0Y5ZXorBk1VZS4C2Dpxinx9kl55V4F8/A2h2QF4QMDtRbA==
-sha256 c0ceb967b8c97038dccaa2a35c2222ec35b53a0022febbb6a22715c23ead9211
-
-Note: @toast-ui/editor is deprecated on npm ("no longer supported"); 3.2.2 is its last release (2023).
-Usage statistics (analytics pings) are disabled in notes.js. The bundle makes no network requests of its own.
+Replaced: the earlier Toast UI Editor bundle (deprecated upstream; removed at the collaborative-Notes cutover, still in git history).

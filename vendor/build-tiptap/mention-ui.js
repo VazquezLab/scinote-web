@@ -66,11 +66,13 @@ export function createResolver({ url, taskId, names, csrf, refreshMs = 60_000, t
     } finally { draining = false; }
   }
   const enqueue = (k) => { if (!inflight.has(k)) queue.add(k); if (!draining) queueMicrotask(drain); };
-  setInterval(() => { for (const k of mounted.keys()) enqueue(k); }, refreshMs);
-  setInterval(() => {                                   // expiry sweep: never show a name past its TTL, even while a refresh is pending
+  const timers = [];
+  timers.push(setInterval(() => { for (const k of mounted.keys()) enqueue(k); }, refreshMs));
+  timers.push(setInterval(() => {                       // expiry sweep: never show a name past its TTL, even while a refresh is pending
     for (const k of mounted.keys()) if (!isFresh(names.get(k))) { names.set(k, { state: 'pending' }); enqueue(k); }
-  }, 5_000);
+  }, 5_000));
   return {
+    stop() { timers.forEach(clearInterval); },          // page teardown (Turbolinks navigation)
     mount(key) {
       mounted.set(key, (mounted.get(key) || 0) + 1);
       const n = names.get(key);

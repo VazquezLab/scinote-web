@@ -40,6 +40,9 @@ def join(user, team, role, by)
   user.update_columns(current_team_id: team.id)
 end
 def json(body) = (JSON.parse(body) rescue nil)
+sha = ->(t) { Digest::SHA256.hexdigest(t.to_s) }
+ydoc_b64 = Base64.strict_encode64("\x00\x00".b)   # opaque to Rails
+rid = 'a' * 64; rid2 = 'b' * 64   # room identities (opaque hex to Rails)
 def shape_search?(j) = j.is_a?(Hash) && j['people'].is_a?(Array) && j['inventory'].is_a?(Array)
 
 team = Team.first; admin = User.first; task = MyModule.find(3)
@@ -65,6 +68,19 @@ begin
   t3 = mk_task.('OBT p1 c', '<p>seed</p>')
   t4 = mk_task.('OBT p1 d', '<p>arch</p>')
   t4.update_columns(archived: true)
+  t5 = mk_task.('OBT p1 e', '<p>lossy seed</p>')
+  t6 = mk_task.('OBT p1 notify', "<p>already mentioned: [@Admin~#{Base62.encode(admin.id)}]</p>")
+  # a note committed BEFORE notifications existed (mention set unknown = NULL) that already mentions member_before
+  t7 = mk_task.('OBT p1 pre-notify', "<p>old mention: [@M~#{Base62.encode(member_before.id)}]</p>")
+  OpenbenchTaskLayout::NoteDoc.create!(my_module_id: t7.id, ydoc: "\x00\x00".b, generation: 1, room_id: 'f' * 64,
+                                       mirrored_digest: Digest::SHA256.hexdigest(t7.description), mentioned_user_ids: nil)
+  t8 = mk_task.('OBT p1 sweep', '<p>sweep</p>')
+  t9 = mk_task.('OBT p1 legacy toast', '<p>toast html</p>')
+  OpenbenchTaskLayout::TaskNote.create!(my_module: t9, markdown: "# Toast note\n- [x] done\n", revision: 3)
+  # images: one owned by the shared task, one owned by the private task (a "foreign" token for the shared task)
+  png = Base64.decode64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+  mkimg = ->(owner) { a = TinyMceAsset.create!(team: team, object: owner, saved: true, estimated_size: png.bytesize); a.image.attach(io: StringIO.new(png), filename: 'obt.png', content_type: 'image/png'); a }
+  own_img = mkimg.(task); foreign_img = mkimg.(private_task)
   check 'fixtures: private task + second team + personas + crowding tasks', true
 rescue StandardError => e
   check 'fixtures: private task + second team + personas + crowding tasks', false, "#{e.class}: #{e.message.lines.first&.strip}"
@@ -223,19 +239,125 @@ st, j = api.('/obt/internal/authz', internal, method: :post, params: { user_id: 
 check 'authz: team member without task access cannot read', st == 200 && j['can_read'] == false
 check 'authz: TICKET secret is rejected', api.('/obt/internal/authz', ticket_secret, method: :post, params: { user_id: admin.id, my_module_id: task.id }).first == 403
 
+# ---------- P1: image tokens resolve ONLY to images owned by the task (task-bound, permission-checked) ----------
+img = ->(u, tid, tokens) { s = session_for(u); s.post '/obt/images/resolve', params: { task_id: tid, tokens: tokens }, as: :json; [s.response.status, json(s.response.body)] }
+own_t = Base62.encode(own_img.id); foreign_t = Base62.encode(foreign_img.id)
+st, j = img.(admin, task.id, [own_t, foreign_t, 'zzzz'])
+check 'images: own token resolves to a blob path', st == 200 && j.dig('images', own_t).to_s.include?('/rails/active_storage/blobs/'), "#{st} #{j}"
+check 'images: a FOREIGN token (another task) does not resolve', st == 200 && j['images'].key?(foreign_t) && j.dig('images', foreign_t).nil?, j.inspect
+check 'images: an unknown token does not resolve', st == 200 && j['images'].key?('zzzz') && j.dig('images', 'zzzz').nil?
+st, _ = img.(outsider, task.id, [own_t])
+check 'images: a non-member cannot resolve', st == 403, st.to_s
+st, _ = img.(member_before, private_task.id, [Base62.encode(foreign_img.id)])
+check 'images: a member without access to the task cannot resolve', st == 403, st.to_s
+st, _ = img.(admin, task.id, Array.new(201) { |i| "t#{i}" })
+check 'images: more than 200 tokens -> 422', st == 422, st.to_s
+
+# ---------- P1: earlier versions (list + view; task-bound; image rule; snapshot cadence + retention) ----------
+vers = ->(u, tid, vid = nil) { s = session_for(u); s.get(vid ? "/obt/tasks/#{tid}/notes/versions/#{vid}" : "/obt/tasks/#{tid}/notes/versions"); [s.response.status, json(s.response.body)] }
+OpenbenchTaskLayout::NoteVersion.insert_all([
+  { my_module_id: task.id, kind: 'original_html', created_at: 2.days.ago,
+    content: %(<p>own <img src="" data-mce-token="#{own_t}"> foreign <img src="/rails/active_storage/blobs/redirect/STOLEN" data-mce-token="#{foreign_t}"> plain <img src="https://tracker.example.org/pixel.png"></p>) },
+  { my_module_id: task.id, kind: 'external', created_at: 3.days.ago, content: '<p>external revision</p>' },
+  { my_module_id: task.id, kind: 'original_markdown', created_at: 1.day.ago, content: "# Title\n<script>alert(1)</script>" }
+])
+st, j = vers.(outsider, task.id)
+check 'versions: a non-member cannot list', st == 403, st.to_s
+st, j = vers.(admin, task.id)
+kinds = j && j['versions'].map { |v| v['kind'] }
+times = j && j['versions'].map { |v| Time.iso8601(v['created_at']) }
+check 'versions: newest first, labelled', st == 200 && times == times.sort.reverse && j['versions'].all? { |v| v['label'].present? }, "#{st} #{kinds}"
+html_v = { 'id' => OpenbenchTaskLayout::NoteVersion.where(my_module_id: task.id, kind: 'original_html').where('content LIKE ?', '%STOLEN%').pick(:id) }
+md_v = { 'id' => OpenbenchTaskLayout::NoteVersion.where(my_module_id: task.id, kind: 'original_markdown').where('content LIKE ?', '%<script>%').pick(:id) }
+st, j = vers.(admin, task.id, html_v['id'])
+check 'versions: own image resolves, foreign token + stored src + plain URL NEVER emitted', st == 200 && j['html'].include?('/rails/active_storage/blobs/') && !j['html'].include?('STOLEN') && !j['html'].include?('tracker.example.org') && j['html'].include?('obt-img--missing'), "#{st} #{j&.dig('html')}"
+ext_v = OpenbenchTaskLayout::NoteVersion.find_by(my_module_id: task.id, kind: 'external', content: '<p>external revision</p>')
+st, j = vers.(admin, task.id, ext_v.id)
+check 'versions: an external revision carries its digest (decisions bind to the revision on screen)', st == 200 && j['digest'] == sha.('<p>external revision</p>'), j.inspect
+st, j = vers.(admin, task.id, md_v['id'])
+check 'versions: original Markdown shown as escaped source', st == 200 && j['html'].include?('<pre') && j['html'].include?('&lt;script&gt;') && !j['html'].include?('<script>'), j&.dig('html').to_s
+st, _ = vers.(outsider, task.id, html_v['id'])
+check 'versions: a non-member cannot view a version', st == 403, st.to_s
+st, _ = vers.(admin, private_task.id, html_v['id'])
+check 'versions: a version is only reachable through its own task', st == 404, st.to_s
+# cadence + retention (direct model call; inserts only)
+OpenbenchTaskLayout::NoteVersion.insert_all((1..60).map { |i| { my_module_id: private_task.id, kind: 'checkpoint', content: "<p>#{i}</p>", created_at: (3.days.ago - i.hours) } })
+OpenbenchTaskLayout::NoteVersion.checkpoint!(private_task, '<p>now</p>', 99)
+cps = OpenbenchTaskLayout::NoteVersion.where(my_module_id: private_task.id, kind: 'checkpoint')
+older = cps.order(created_at: :desc).offset(50).to_a
+check 'checkpoints: latest 50 kept + one per older day', cps.count > 50 && cps.count < 61 && older.group_by { |v| v.created_at.to_date }.values.all? { |g| g.size == 1 }, "count=#{cps.count}"
+before = cps.count; OpenbenchTaskLayout::NoteVersion.checkpoint!(private_task, '<p>again</p>', 100)
+check 'checkpoints: none within 10 minutes of the last', OpenbenchTaskLayout::NoteVersion.where(my_module_id: private_task.id, kind: 'checkpoint').count == before
+
+# ---------- P1: mention notifications (intents in the note's transaction; delivered by the worker; access re-checked; once) ----------
+b62 = ->(u) { Base62.encode(u.id) }
+rid6 = 'e' * 64
+st, j = api.("/obt/internal/docs/#{t6.id}", internal, method: :post, params: { room_id: rid6, base_generation: 0, ydoc: ydoc_b64, html: '<p>n</p>', seed_digest: sha.(t6.description), mentioned_users: [b62.(admin), b62.(member_before), b62.(outsider)] })
+intents = OpenbenchTaskLayout::NoteNotification.where(my_module_id: t6.id).pluck(:recipient_id).sort
+check 'notify: intents only for users NEWLY mentioned (a mention already in the converted description notifies no one)', st == 200 && intents == [member_before.id, outsider.id].sort, "#{st} #{intents}"
+st, j = api.("/obt/internal/docs/#{t6.id}", internal, method: :post, params: { room_id: rid6, base_generation: 1, ydoc: ydoc_b64, html: '<p>n2</p>', mentioned_users: [b62.(admin), b62.(member_before), b62.(outsider)] })
+check 'notify: re-saving the same mentions creates no new intent', st == 200 && OpenbenchTaskLayout::NoteNotification.where(my_module_id: t6.id).count == 2, st.to_s
+t6.update_columns(description: '<p>outside change</p>')
+st, j = api.("/obt/internal/docs/#{t6.id}", internal, method: :post, params: { room_id: rid6, base_generation: 2, ydoc: ydoc_b64, html: '<p>n3</p>', mentioned_users: [b62.(multi)] })
+check 'notify: a refused save (drift) records no intent', st == 409 && OpenbenchTaskLayout::NoteNotification.where(my_module_id: t6.id, recipient_id: multi.id).none?, st.to_s
+deadline = Time.current + 30
+sleep 0.5 while OpenbenchTaskLayout::NoteNotification.where(my_module_id: t6.id, status: 'pending').exists? && Time.current < deadline
+statuses = OpenbenchTaskLayout::NoteNotification.where(my_module_id: t6.id).to_h { |n| [n.recipient_id, n.status] }
+check 'notify: the worker delivers to a reader and skips a user without access', statuses == { member_before.id => 'delivered', outsider.id => 'skipped' }, statuses.inspect
+got = (Notification.where(recipient: member_before).where("params->>'subject_id' = ?", t6.id.to_s).count rescue -1)
+check 'notify: exactly one core smart_annotation_added notification reached the reader', got == 1, got.to_s
+nobody = (Notification.where(recipient: outsider).where("params->>'subject_id' = ?", t6.id.to_s).count rescue -1)
+check 'notify: nothing reached the user without access', nobody.zero?, nobody.to_s
+st, j = api.("/obt/internal/docs/#{t7.id}", internal, method: :post, params: { room_id: 'f' * 64, base_generation: 1, ydoc: ydoc_b64, html: '<p>edited</p>', mentioned_users: [b62.(member_before)] })
+check 'notify: upgrading a note whose mention set is unknown never re-notifies its existing mentions', st == 200 && OpenbenchTaskLayout::NoteNotification.where(my_module_id: t7.id).none? && OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t7.id).mentioned_user_ids == [member_before.id], "#{st} #{j}"
+# independent retry path: a stale pending intent with NO job queued is delivered after a sweep
+OpenbenchTaskLayout::NoteNotification.insert_all([{ my_module_id: t8.id, generation: 1, recipient_id: member_before.id, status: 'pending', created_at: 2.minutes.ago }])
+st, j = api.('/obt/internal/notifications/sweep', internal, method: :post)
+deadline = Time.current + 30
+sleep 0.5 while OpenbenchTaskLayout::NoteNotification.where(my_module_id: t8.id, status: 'pending').exists? && Time.current < deadline
+check 'notify: the sweep re-enqueues a stale pending intent and it is delivered', st == 200 && j['enqueued'].to_i >= 1 && OpenbenchTaskLayout::NoteNotification.find_by(my_module_id: t8.id).status == 'delivered', "#{st} #{j}"
+st, _ = api.('/obt/internal/notifications/sweep', nil, method: :post)
+check 'notify: the sweep needs the internal secret', st == 403, st.to_s
+
+# ---------- P1: real-pane cutover ----------
+sa = session_for(admin); sa.get "/obt/tasks/#{task.id}/notes"
+check 'cutover: the retired Toast UI read endpoint -> 410', sa.response.status == 410, sa.response.status.to_s
+sa = session_for(admin); sa.patch "/obt/tasks/#{task.id}/notes", params: { markdown: 'x', base_revision: 0 }, as: :json
+check 'cutover: the retired Toast UI write endpoint -> 410 (a stale tab cannot write)', sa.response.status == 410, sa.response.status.to_s
+sa = session_for(admin); sa.get "/modules/#{task.id}/protocols"
+page_html = sa.response.body.to_s
+check 'cutover: the task page renders the collaborative pane + the server-rendered fallback, core Notes hidden', sa.response.status == 200 && page_html.include?('id="obt-notes-root"') && page_html.include?('id="obt-fallback"') && page_html.include?('e2e-BT-task-notes-visibilityToggle"]) { display: none'), sa.response.status.to_s
+sa = session_for(admin); sa.get "/obt/tasks/#{task.id}/notes/ticket"
+check 'cutover: the ticket grants edit while the flag is on', sa.response.status == 200 && json(sa.response.body)['can_edit'] == true
+ENV['OBT_COLLAB_NOTES'] = 'off'
+sa = session_for(admin); sa.get "/obt/tasks/#{task.id}/notes/ticket"
+check 'cutover flag off: the ticket grants no edit', sa.response.status == 200 && json(sa.response.body)['can_edit'] == false
+sa = session_for(admin); sa.get "/modules/#{task.id}/protocols"
+check 'cutover flag off: the task page shows core Notes (no pane, core editor not hidden)', !sa.response.body.include?('id="obt-notes-root"') && !sa.response.body.include?('visibilityToggle"]) { display: none')
+ENV['OBT_COLLAB_NOTES'] = 'on'
+sa = session_for(admin); sa.get "/obt/tasks/#{t9.id}/notes/versions"
+lv = json(sa.response.body)&.dig('versions')&.find { |v| v['id'] == 0 }
+check 'cutover: a Toast UI note is listed under Versions before any collaborative save', sa.response.status == 200 && lv && lv['kind'] == 'original_markdown', sa.response.body.to_s[0, 200]
+sa = session_for(admin); sa.get "/obt/tasks/#{t9.id}/notes/versions/0"
+check 'cutover: ... and readable (escaped Markdown source)', sa.response.status == 200 && json(sa.response.body)['html'].include?('# Toast note'), sa.response.status.to_s
+so = session_for(outsider); so.get "/obt/tasks/#{t9.id}/notes/versions/0"
+check 'cutover: ... but not by a non-member', so.response.status == 403, so.response.status.to_s
+sa = session_for(admin); sa.get '/obt/assets/notes.js'
+ok_js = sa.response.status == 200
+sa = session_for(admin); sa.get '/obt/assets/VENDORED.md'
+check 'assets: only the shipped files are served', ok_js && sa.response.status == 404, sa.response.status.to_s
+
 # ---------- P1: store contract (paired Yjs + mirror commit, drift, originals, limits) ----------
-sha = ->(t) { Digest::SHA256.hexdigest(t.to_s) }
-ydoc_b64 = Base64.strict_encode64("\x00\x00".b)   # opaque to Rails
-rid = 'a' * 64; rid2 = 'b' * 64   # room identities (opaque hex to Rails)
 st, j = api.("/obt/internal/docs/#{t1.id}", internal)
-check 'p1 GET no doc -> generation 0 + seed_html = description', st == 200 && j['generation'] == 0 && j['seed_html'] == t1.description && j['approved_digests'] == [] && j['toast_markdown'] == false, j.inspect
+check 'p1 GET no doc -> generation 0 + seed_html = description', st == 200 && j['generation'] == 0 && j['seed_html'] == t1.description && j['approved_room_ids'] == [] && j['toast_markdown'] == false, j.inspect
 seed = sha.(t1.description)
 st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>hi [@user~abc]</p><script>alert(1)</script>', seed_digest: seed, schema_fp: 'f' * 16 })
 t1.reload; doc = OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t1.id)
 check 'p1 first commit -> 200 gen 1', st == 200 && j['generation'] == 1, "#{st} #{j}"
 check 'p1 mirror written + sanitized (no script, token kept)', t1.description.include?('[@user~abc]') && !t1.description.include?('script'), t1.description
 check 'p1 doc stores seed + mirrored digest + room id + schema fp', doc&.seed_digest == seed && doc&.mirrored_digest == sha.(t1.description) && doc&.room_id == rid && doc&.schema_fp == 'f' * 16
-check 'p1 no external version when the description did not drift', OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id).none?
+check 'p1 no external version when the description did not drift', OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id, kind: 'external').none?
+check 'p1 first commit takes a periodic snapshot of the committed note', OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id, kind: 'checkpoint').pluck(:content, :generation) == [[t1.description, 1]]
 st, j = api.("/obt/internal/docs/#{t1.id}", internal)
 check 'p1 GET existing doc -> state + seed_digest', st == 200 && j['generation'] == 1 && j['seed_digest'] == seed && j['ydoc'] == ydoc_b64 && j['room_id'] == rid
 st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid2, base_generation: 1, ydoc: ydoc_b64, html: '<p>other history</p>' })
@@ -246,7 +368,34 @@ external = '<p>edited via the API</p>'
 t1.update_column(:description, external)
 st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 1, ydoc: ydoc_b64, html: '<p>editor wins</p>' })
 v = OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id, kind: 'external').last
-check 'p1 drift: external description preserved, then mirror written', st == 200 && v&.content == external && t1.reload.description == '<p>editor wins</p>', "#{st} #{v&.content}"
+check 'p1 drift: store refused (description_changed), note unchanged, revision archived for review', st == 409 && j['error'] == 'description_changed' && j['current_digest'] == sha.(external) && j['version_id'] == v&.id && t1.reload.description == external && v&.content == external, "#{st} #{j}"
+api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 1, ydoc: ydoc_b64, html: '<p>editor wins</p>' })
+check 'p1 drift: a repeated refusal does not archive the same revision twice', OpenbenchTaskLayout::NoteVersion.where(my_module_id: t1.id, kind: 'external').count == 1
+sa = session_for(admin); sa.post "/obt/tasks/#{t1.id}/notes/acknowledge_external", params: { digest: sha.('<p>some other revision</p>') }, as: :json
+check 'p1 drift: acknowledging a revision other than the current one -> 409', sa.response.status == 409, sa.response.status.to_s
+sa = session_for(admin); sa.post "/obt/tasks/#{t1.id}/notes/acknowledge_external", params: { digest: sha.(external) }, as: :json
+check 'p1 drift: an editor acknowledges the revision shown -> 200', sa.response.status == 200, sa.response.status.to_s
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 1, ydoc: ydoc_b64, html: '<p>editor wins</p>' })
+check 'p1 drift: after acknowledgment the note replaces it', st == 200 && t1.reload.description == '<p>editor wins</p>', "#{st} #{j}"
+so = session_for(outsider); so.post "/obt/tasks/#{t1.id}/notes/acknowledge_external", params: { digest: sha.(external) }, as: :json
+check 'p1 drift: a non-member cannot acknowledge', so.response.status == 403, so.response.status.to_s
+
+# ---------- P1: ONE writer for descriptions (core paths refused; attachments survive) ----------
+sa = session_for(admin); sa.patch "/modules/#{t1.id}/description", params: { my_module: { description: '<p>core write</p>' } }, as: :json
+check 'single writer: core update_description refused, description unchanged', sa.response.status != 200 && t1.reload.description == '<p>editor wins</p>', "#{sa.response.status} #{t1.description}"
+sa = session_for(admin); sa.patch "/modules/#{task.id}/description", params: { my_module: { description: '<p>core write that would orphan images</p>' } }, as: :json
+check 'single writer: refused core save does not delete the task\'s image attachment', TinyMceAsset.exists?(own_img.id) && own_img.reload.image.attached?, sa.response.status.to_s
+sa = session_for(admin); sa.patch "/modules/#{t1.id}", params: { my_module: { description: '<p>core generic update</p>' } }, as: :json
+check 'single writer: core generic task update with a description refused', t1.reload.description == '<p>editor wins</p>', "#{sa.response.status} #{t1.description}"
+check 'single writer: model-level update refused outside the note writer', (m = MyModule.find(t1.id); m.description = '<p>x</p>'; !m.valid? && m.errors[:description].any?)
+# cutover flag OFF: core writes resume, the collaborative writer and edit grants stop
+ENV['OBT_COLLAB_NOTES'] = 'off'
+st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t1.id).generation, ydoc: ydoc_b64, html: '<p>sync after cutover off</p>' })
+check 'flag off: the sync store is refused (readonly)', st == 403 && j['error'] == 'readonly' && t1.reload.description == '<p>editor wins</p>', "#{st} #{j}"
+st, j = api.('/obt/internal/authz', internal, method: :post, params: { user_id: admin.id, my_module_id: t1.id })
+check 'flag off: authz grants no edit', st == 200 && j['can_edit'] == false && j['can_read'] == true, j.inspect
+check 'flag off: core description writes are valid again', (m = MyModule.find(t1.id); m.description = '<p>core again</p>'; m.valid?)
+ENV['OBT_COLLAB_NOTES'] = 'on'
 st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>x</p>', seed_digest: seed })
 check 'p1 second first-commit -> 409 with the winner seed_digest + room id + schema fp', st == 409 && j['generation'] == 2 && j['seed_digest'] == seed && j['room_id'] == rid && j.key?('schema_fp'), "#{st} #{j&.except('ydoc')}"
 st, j = api.("/obt/internal/docs/#{t1.id}", internal, method: :post, params: { room_id: rid, base_generation: 2, ydoc: ydoc_b64, html: "<p>#{'a' * 1_000_001}</p>" })
@@ -256,11 +405,27 @@ seed2 = sha.(t2.description)
 st, _ = api.("/obt/internal/docs/#{t2.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: seed2, seed_html: '<p>tampered</p>' })
 check 'p1 seed_html not matching seed_digest -> 422, nothing written', st == 422 && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t2.id).none?, st.to_s
 st, _ = api.("/obt/internal/docs/#{t2.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: seed2, seed_html: t2.description })
-kinds = OpenbenchTaskLayout::NoteVersion.where(my_module_id: t2.id).pluck(:kind).sort
+kinds = OpenbenchTaskLayout::NoteVersion.where(my_module_id: t2.id).where.not(kind: 'checkpoint').pluck(:kind).sort
 check 'p1 first commit preserves original HTML + Toast UI markdown', st == 200 && kinds == %w(original_html original_markdown), "#{st} #{kinds}"
 
 st, j = api.("/obt/internal/docs/#{t3.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.('<p>other</p>') })
 check 'p1 description changed since the seed -> 409 seed_changed, nothing written', st == 409 && j['error'] == 'seed_changed' && j['seed_digest'] == sha.('<p>seed</p>') && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t3.id).none? && OpenbenchTaskLayout::NoteVersion.where(my_module_id: t3.id).none? && t3.reload.description == '<p>seed</p>', "#{st} #{j}"
+
+# ---------- P1: lossy conversions need an approval bound to the room identity ----------
+rid5 = 'c' * 64
+st, j = api.("/obt/internal/docs/#{t5.id}", internal, method: :post, params: { room_id: rid5, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.(t5.description), lossy_seed: true })
+check 'approval: a lossy first commit without approval -> 409 approval_required, nothing written', st == 409 && j['error'] == 'approval_required' && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t5.id).none?, "#{st} #{j}"
+so = session_for(outsider); so.post "/obt/tasks/#{t5.id}/notes/approve", params: { room_id: rid5 }, as: :json
+check 'approval: a non-member cannot approve', so.response.status == 403, so.response.status.to_s
+sa = session_for(admin); sa.post "/obt/tasks/#{t5.id}/notes/approve", params: { room_id: 'nothex' }, as: :json
+check 'approval: malformed room id -> 422', sa.response.status == 422, sa.response.status.to_s
+sa = session_for(admin); sa.post "/obt/tasks/#{t5.id}/notes/approve", params: { room_id: rid5 }, as: :json
+st, j = api.("/obt/internal/docs/#{t5.id}", internal)
+check 'approval: an editor approves THIS room -> listed', sa.response.status == 200 && j['approved_room_ids'] == [rid5], "#{sa.response.status} #{j}"
+st, j = api.("/obt/internal/docs/#{t5.id}", internal, method: :post, params: { room_id: 'd' * 64, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.(t5.description), lossy_seed: true })
+check 'approval: does not cover ANOTHER room identity', st == 409 && j['error'] == 'approval_required', "#{st} #{j}"
+st, j = api.("/obt/internal/docs/#{t5.id}", internal, method: :post, params: { room_id: rid5, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.(t5.description), lossy_seed: true })
+check 'approval: the approved room commits', st == 200 && OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: t5.id)&.room_id == rid5, "#{st} #{j}"
 
 st, j = api.("/obt/internal/docs/#{t4.id}", internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: sha.('<p>arch</p>') })
 check 'p1 archived task -> 403 readonly, nothing written', st == 403 && j['error'] == 'readonly' && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t4.id).none?, "#{st} #{j}"

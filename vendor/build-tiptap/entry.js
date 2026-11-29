@@ -1,35 +1,110 @@
 // SPDX-License-Identifier: MPL-2.0
-// P0 spike client: Tiptap + Yjs + Hocuspocus. "Saved" == server committed a snapshot containing our exact local state.
+// Collaborative Notes client (task page pane): Tiptap + Yjs + Hocuspocus. "Saved" == the server committed a snapshot containing our
+// exact local state (together with the SciNote copy of the note).
 import * as Y from 'yjs';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { schemaExtensions, schemaFingerprint, FIELD } from './schema.js';
+import { ObtImage } from './legacy.js';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { MarkdownManager } from '@tiptap/markdown';
+import { splitTokens } from './tokens.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { mentionExtension, createNameStore, createResolver, closeMentionPicker } from './mention-ui.js';
 
-const root = document.getElementById('obt-spike');
-const statusEl = document.getElementById('obt-status');
+// The task page's Notes pane. The bundle is loaded ONCE per window (notes-boot.js); every page visit (incl. Turbolinks) calls
+// ObtNotes.mount(), which tears the previous instance down first. Each instance gets its own root / status elements, so a late callback
+// of a torn-down instance can never touch the next page.
 const b64 = (u8) => { let s = ''; u8.forEach((x) => { s += String.fromCharCode(x); }); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+// a DEFINITIVE answer that this browser session may not read the note: signed out (401 / followed login redirect) or no access (403/404)
+const deniedResp = (r) => r.redirected || r.status === 401 || r.status === 403 || r.status === 404;
 
-async function main() {
+// Browser back/forward-cache restore of a page showing the pane (notes-boot.js hid it on pagehide): it is never shown again without a
+// fresh access check. If no instance holds edits that exist only in memory: reload (fresh server render). Otherwise every instance
+// resolves it (the live one re-checks the account; detached ones keep their recovery notice) and the page reloads once nothing is held.
+const restoreHooks = new Set();
+const anyHeld = () => [...restoreHooks].some((h) => h.unprotected());
+let reloadPending = false;
+let restoreGen = 0;                                    // bumped whenever the page enters the back/forward cache: older checks are void
+window.addEventListener('pagehide', (e) => { if (e.persisted) restoreGen += 1; });
+const reloadWhenSafe = () => {
+  if (reloadPending) return; reloadPending = true;
+  const go = () => { if (anyHeld()) { setTimeout(go, 500); return; } location.reload(); };
+  go();
+};
+window.addEventListener('pageshow', (e) => {
+  const r = document.getElementById('obt-notes-root');
+  if (!e.persisted || !r) return;
+  if (!anyHeld()) { location.reload(); return; }
+  restoreHooks.forEach((h) => h.restored());
+  const wait = setInterval(() => {
+    if (!r.isConnected || r.style.visibility !== 'hidden') { clearInterval(wait); return; }   // shown again after a fresh check, or left
+    if (!anyHeld()) { clearInterval(wait); reloadWhenSafe(); }
+  }, 2000);
+});
+
+async function main(root, statusEl, DEBUG, token) {
+  // a cancelled mount (the page changed while starting) or a delayed retry for a page that is gone never attaches anything
+  const gone = () => token.cancelled || !root.isConnected;
+  if (gone()) return;
+  const el = (id) => root.querySelector(`#${id}`);    // pane elements of THIS instance's root only
   let res;
   try { res = await fetch(root.dataset.ticketUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); }
-  catch { statusEl.textContent = 'Cannot reach the server (retrying)'; setTimeout(main, 15_000); return; }
-  if (res.status === 403 || res.status === 404) { statusEl.textContent = 'You do not have access to these notes (checking again in a minute)'; setTimeout(main, 60_000); return; }
-  if (!res.ok) { statusEl.textContent = `Cannot open notes (HTTP ${res.status})`; setTimeout(main, 15_000); return; }
+  catch { if (gone()) return; statusEl.textContent = 'Cannot reach the server (retrying)'; setTimeout(() => main(root, statusEl, DEBUG, token), 15_000); return; }
+  if (gone()) return;                                  // cancelled while the ticket was pending: this pane is not ours any more
+  if (deniedResp(res)) { const fb = root.querySelector('#obt-fallback'); if (fb) { fb.innerHTML = ''; fb.hidden = true; } statusEl.textContent = 'You do not have access to these notes (checking again in a minute)'; setTimeout(() => main(root, statusEl, DEBUG, token), 60_000); return; }
+  if (!res.ok) { statusEl.textContent = `Cannot open notes (HTTP ${res.status})`; setTimeout(() => main(root, statusEl, DEBUG, token), 15_000); return; }
   const cfg = await res.json();
+  if (gone()) return;
   const ydoc = new Y.Doc();
   const names = createNameStore();
   const resolver = createResolver({ url: root.dataset.mentionResolveUrl, taskId: root.dataset.taskId, names,
                                    csrf: () => document.querySelector('meta[name="csrf-token"]')?.content || '' });
-  const mention = mentionExtension({ searchUrl: root.dataset.mentionSearchUrl, taskId: root.dataset.taskId, names, resolver, liveRegion: document.getElementById('obt-mention-live') });
+  const mention = mentionExtension({ searchUrl: root.dataset.mentionSearchUrl, taskId: root.dataset.taskId, names, resolver, liveRegion: el('obt-mention-live') });
+  // Images: the shared document holds only the SciNote token; this page resolves it through a task-bound endpoint (only images owned by
+  // THIS task resolve) and sets src on its own DOM only - a resolved URL never enters the document, drafts, versions or exports.
+  const imageUrls = new Map(); let imageQueue = new Set(), imageTimer = null;
+  const resolveImage = (token) => {
+    if (!imageUrls.has(token)) {
+      imageUrls.set(token, new Promise((resolve) => { imageQueue.add({ token, resolve }); }));
+      clearTimeout(imageTimer);
+      imageTimer = setTimeout(async () => {
+        const batch = [...imageQueue]; imageQueue = new Set();
+        let images = {};
+        try {
+          const r = await fetch(root.dataset.imageResolveUrl, { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+            body: JSON.stringify({ task_id: root.dataset.taskId, tokens: batch.map((b) => b.token) }), signal: AbortSignal.timeout(10_000) });
+          if (r.ok) images = (await r.json()).images || {};
+        } catch { /* unavailable */ }
+        for (const b of batch) { const url = images[b.token]; if (!url) imageUrls.delete(b.token); b.resolve(url || null); }   // failures retry on next mount
+      }, 30);
+    }
+    return imageUrls.get(token);
+  };
+  const BrowserImage = ObtImage.extend({
+    addNodeView() {
+      return ({ node }) => {
+        const img = document.createElement('img');
+        if (node.attrs.alt) img.alt = node.attrs.alt;
+        if (node.attrs.width) img.width = Number(node.attrs.width) || undefined;
+        if (node.attrs.height) img.height = Number(node.attrs.height) || undefined;
+        if (node.attrs.token) {
+          img.className = 'obt-img obt-img--loading';
+          resolveImage(node.attrs.token).then((url) => {
+            if (url) { img.src = url; img.className = 'obt-img'; }
+            else { img.className = 'obt-img obt-img--missing'; img.title = 'Image unavailable'; img.alt = img.alt || 'Image unavailable'; }
+          });
+        } else if (node.attrs.src) img.src = node.attrs.src;
+        return { dom: img, ignoreMutation: () => true };
+      };
+    }
+  });
   // the SAME schema as the sync server; its fingerprint is sent on every authentication (another schema = read-only + reload)
-  const SCHEMA_FP = schemaFingerprint(schemaExtensions(mention));
+  const SCHEMA_FP = schemaFingerprint(schemaExtensions(mention, BrowserImage));
   // Room identity (sha256 of the HTML the note was seeded from), announced by the server on connect. A local copy or draft built on
   // another identity is NEVER merged (server refuses it; drafts are keyed by it).
   let roomId = null;
@@ -59,6 +134,41 @@ async function main() {
   // The unpublished draft is applied only once the SYNC SERVER has authenticated this session with edit scope AND the latest fresh
   // ticket says can_edit (never at page open): a viewer, or a session not yet authorized, never displays it. It stays stored either way.
   let draftLoaded = false, draftReadFailed = false;
+  // Local text belongs to the account that wrote it. accountState(): 'same' | 'other' (the server POSITIVELY says another account or nobody)
+  // | 'unknown' (unreachable / interrupted answer).
+  //  - exportAllowed(): the recovery download of THIS live instance (its text may exist only in memory; it is the note that page was
+  //    displaying): allowed unless 'other' - but once THIS instance has seen another account, only 'same' (trial trade-off pending the
+  //    owner's decision: data loss is worse than a same-browser disclosure while offline).
+  //  - sameAccountConfirmed(): DESTRUCTIVE actions (discarding local copies), downloading STORED earlier drafts (they stay stored, and may
+  //    hold text this page never displayed) and exporting the whole SAVED note: only 'same' (fail closed).
+  //  Any positive 'other' answer (from any check) is remembered: from then on this instance needs 'same' for every export.
+  //  Every answer is bound to stamp() = (accountEpoch, restoreGen): it changes on any observed denial and whenever the page enters the
+  //  back/forward cache. An answer whose stamp changed while it was in flight is 'stale': nothing is applied and no action proceeds
+  //  (each action handler also re-checks the stamp right after its await).
+  let otherAccountSeen = false, accountEpoch = 0, concealed = false, concealReason = '', lastTicketCanEdit = true;   // concealed: see conceal()
+  const stamp = () => `${accountEpoch}:${restoreGen}`;
+  const accountState = async () => {
+    const s0 = stamp();
+    let r;
+    try { r = await fetch(root.dataset.ticketUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) }); }
+    catch { return s0 === stamp() ? 'unknown' : 'stale'; }
+    if (s0 !== stamp()) return 'stale';
+    if (deniedResp(r)) { conceal(ACCESS_LOST); return 'other'; }   // signed out / no access
+    if (!r.ok) return 'unknown';                         // server hiccup: says nothing about the account
+    let j;
+    try { j = await r.json(); } catch { return s0 === stamp() ? 'unknown' : 'stale'; }
+    if (s0 !== stamp()) return 'stale';
+    if (j?.user_id === cfg.user_id) { lastTicketCanEdit = !!j.can_edit; return 'same'; }
+    conceal(ACCOUNT_SWITCH);                             // whichever check finds another account: stop and hide
+    return 'other';
+  };
+  const exportAllowed = async () => { const st = await accountState(); if (st === 'stale') return false; return otherAccountSeen ? st === 'same' : st !== 'other'; };
+  const sameAccountConfirmed = async () => (await accountState()) === 'same';
+  const UNCONFIRMED = 'The signed-in account could not be confirmed right now (no connection?). Nothing was changed; try again when online.';
+  const ACCOUNT_SWITCH = 'You signed in as a different user';
+  const ACCESS_LOST = 'This browser is no longer signed in with access to these notes';
+  const HIDDEN_NOTE = 'The notes are hidden; unsaved changes can be downloaded from the notice by the user who made them.';
+  const OTHER_ACCOUNT = 'These changes belong to the account that was signed in before. Sign back in as that user (in this browser), then try again.';
 
   // ---- earlier drafts: kept under another schema / note identity, NEVER merged automatically; offered for download or discard ----
   const draftPrefix = `obt:${cfg.user_id}:${cfg.doc}:`;
@@ -76,6 +186,103 @@ async function main() {
       catch { const t = (n) => (n.text || '') + (n.content || []).map(t).join(n.type === 'paragraph' ? '' : '\n'); return t(json); }   // other schema: plain text
     } finally { d.destroy(); }
   };
+  // ---- earlier versions: list + read-only viewer (server-rendered with SciNote's own rendering and the task-owned image rule) ----
+  let versionsSeq = 0, openingSeq = 0, versionsDlg = null;   // this instance's dialog
+  function openVersions(focusVersionId = null) {
+    if (concealed) return;                               // another account / no access: no note content of the previous one
+    let dlg = versionsDlg?.isConnected ? versionsDlg : null;
+    if (!dlg) {
+      document.getElementById('obt-versions')?.remove();   // a leftover of an earlier instance
+      dlg = versionsDlg = document.createElement('dialog'); dlg.id = 'obt-versions'; dlg.className = 'obt-versions'; dlg.setAttribute('aria-label', 'Earlier versions');
+      dlg.innerHTML = '<div class="obt-versions__head"><h2>Earlier versions</h2><button type="button" data-close>Close</button></div>'
+        + '<div class="obt-versions__body"><ol class="obt-versions__list" aria-label="Versions"></ol><div class="obt-versions__view" tabindex="0" aria-live="polite"><p>Select a version.</p></div></div>';
+      dlg.querySelector('[data-close]').addEventListener('click', () => dlg.close());
+      document.body.appendChild(dlg);
+    }
+    const list = dlg.querySelector('.obt-versions__list'), view = dlg.querySelector('.obt-versions__view');
+    const opening = ++openingSeq;                       // list callbacks of an older opening never touch a newer one
+    list.textContent = 'Loading…'; view.innerHTML = '<p>Select a version.</p>';
+    dlg.showModal();
+    const sent = stamp();
+    fetch(root.dataset.versionsUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((r) => { if (deniedResp(r)) { if (sent === stamp()) conceal(ACCESS_LOST); throw new Error('no access'); } return r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)); })
+      .then(({ versions }) => {
+        if (opening !== openingSeq) return;
+        list.textContent = '';
+        if (!versions.length) { list.textContent = 'No earlier versions yet.'; return; }
+        for (const v of versions) {
+          const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
+          b.textContent = `${new Date(v.created_at).toLocaleString()} · ${v.label}`;
+          b.addEventListener('click', async () => {
+            const sel = ++versionsSeq;                          // only the LATEST selection in this opening may render
+            list.querySelectorAll('button').forEach((x) => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'true');
+            view.textContent = 'Loading…';
+            const sentV = stamp();
+            try {
+              const r = await fetch(`${root.dataset.versionsUrl}/${v.id}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+              if (deniedResp(r)) { if (sentV === stamp()) conceal(ACCESS_LOST); return; }
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              const j = await r.json();
+              if (sel !== versionsSeq || opening !== openingSeq) return;
+              view.innerHTML = `<p class="obt-versions__meta">${j.label} · ${new Date(j.created_at).toLocaleString()}</p>${j.html}`;   // server-sanitized
+              // the decision binds to EXACTLY the revision on screen (its digest); a newer outside change makes it fail (409)
+              if (j.kind === 'external' && drift && ticketEdit) {
+                const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Continue editing (replace this version with the note)';
+                go.addEventListener('click', async () => {
+                  go.disabled = true;
+                  try { await postAction(root.dataset.acknowledgeUrl, { digest: j.digest }); provider.sendStateless(JSON.stringify({ recheck: true })); dlg.close(); }
+                  catch (e) { go.disabled = false; window.alert(/409/.test(e.message) ? 'The note was changed outside the editor AGAIN: review the newest version first.' : `Could not continue: ${e.message}`); }
+                });
+                view.prepend(go);
+              }
+            } catch (e) { if (sel === versionsSeq && opening === openingSeq) view.textContent = `Could not load this version (${e.message}).`; }
+          });
+          li.append(b); list.append(li);
+          if (focusVersionId && v.id === focusVersionId) b.click();
+        }
+      })
+      .catch((e) => { if (opening === openingSeq) list.textContent = `Could not load versions (${e.message}).`; });
+  }
+  {
+    const vb = document.createElement('button'); vb.type = 'button'; vb.textContent = 'Versions'; vb.className = 'obt-versions-button';
+    vb.addEventListener('click', () => openVersions());
+    statusEl.insertAdjacentElement('beforebegin', vb);
+  }
+
+  // ---- editor decisions: "Convert anyway" (lossy conversion) and "Continue editing" (changed outside the editor) ---------------
+  const postAction = async (url, body) => {
+    const sent = stamp();
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', body: JSON.stringify(body || {}),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' } });
+    if (deniedResp(r)) { if (sent === stamp()) conceal(ACCESS_LOST); throw new Error('no access'); }   // signed out / no access: hide the pane first
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  };
+  function renderActionBanner() {
+    if (token.cancelled || concealed) return;
+    root.querySelector('#obt-action-banner')?.remove();
+    const lossy = locked?.reason === 'lossy', show = (lossy || drift) && ticketEdit && roomId;
+    if (!show) return;
+    const box = document.createElement('div');
+    box.id = 'obt-action-banner'; box.className = 'obt-banner'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Decision needed');
+    const btn = document.createElement('button'); btn.type = 'button';
+    if (lossy) {
+      box.textContent = 'This note contains content the new editor cannot keep exactly. The original is kept under Versions. ';
+      btn.textContent = 'Convert anyway';
+      btn.addEventListener('click', async () => {
+        if (!window.confirm('Convert this note to the new editor? Content it cannot keep will change; the original stays available under Versions.')) return;
+        btn.disabled = true;
+        try { await postAction(root.dataset.approveUrl, { room_id: roomId }); provider.sendStateless(JSON.stringify({ recheck: true })); }
+        catch (e) { btn.disabled = false; window.alert(`Could not approve: ${e.message}`); }
+      });
+    } else {
+      box.textContent = 'This note was changed outside the editor; saving is paused. Review that version, then decide there. ';
+      btn.textContent = 'Review the change';
+      btn.addEventListener('click', () => openVersions(drift?.version || null));
+    }
+    box.append(btn);
+    statusEl.insertAdjacentElement('afterend', box);
+  }
+
   // The banner reflects the CURRENT access state and is re-rendered on every access change; only the latest render applies.
   // Drafts under OTHER keys (another schema / note identity) can be downloaded or discarded. The CURRENT key's draft is listed only
   // while it cannot be restored in this session (locked note, or a confirmed read-only session) and is DOWNLOAD-ONLY: it is the live
@@ -98,7 +305,8 @@ async function main() {
     try { for (const k of keys) { const v = await idbReq((st) => st.get(k)); if (v instanceof Uint8Array) seen.set(k, v); } } catch { return; }
     keys = keys.filter((k) => seen.has(k));             // drafts removed meanwhile are not listed
     if (seq !== bannerSeq) return;                       // a newer render (access changed meanwhile) wins
-    document.getElementById('obt-drafts-banner')?.remove();
+    if (token.cancelled || concealed) return;
+    root.querySelector('#obt-drafts-banner')?.remove();
     if (!keys.length) return;
     const others = keys.filter((k) => k !== current);
     const box = document.createElement('div');
@@ -106,6 +314,9 @@ async function main() {
     box.textContent = `Local drafts of this note are stored on this device (${keys.length}) that cannot be applied here: from a previous version of the note or of the editor${keys.includes(current) ? ', or saved while you had edit access' : ''}. They may already have been saved. `;
     const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Download (.md)';
     dl.addEventListener('click', async () => {
+      const e = stamp(), ok = await sameAccountConfirmed();
+      if (gone()) return;                                // the pane was left while the check was pending: nothing, not even an alert
+      if (!ok || e !== stamp()) { window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
       for (const [i, k] of keys.entries()) {
         let md; try { md = draftMarkdown(seen.get(k)); } catch (e) { md = `(could not read this draft: ${e.message})`; }   // exactly what was listed
         const a = document.createElement('a');
@@ -118,7 +329,10 @@ async function main() {
     if (others.length) {                                  // only drafts under OTHER keys may be discarded
       const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = `Discard earlier drafts (${others.length})`;
       rm.addEventListener('click', async () => {
-        if (!window.confirm('Discard the earlier local drafts of this note (from a previous version of the note or of the editor)? They may contain changes that were never saved. This cannot be undone.')) return;
+        const e = stamp(), ok = await sameAccountConfirmed();
+        if (gone()) return;
+        if (!ok || e !== stamp()) { window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
+        if (!window.confirm('Discard the earlier local drafts of this note (from a previous version of the note or of the editor)? They may contain changes that were never saved. This cannot be undone.') || e !== stamp()) return;
         let kept = 0;
         try {
           await idbReq((st) => {
@@ -128,6 +342,7 @@ async function main() {
             }
           }, 'readwrite');
         } catch { /* keep the banner */ }
+        if (e !== stamp()) return;                           // concealed / cached meanwhile: report nothing
         if (kept) window.alert(`${kept} draft(s) changed after this list was shown and were kept.`);
         renderDraftBanner();
       });
@@ -149,7 +364,11 @@ async function main() {
   let canEdit = false, ticketEdit = false, grantPending = false, accessEpoch = 0, stopped = false;
   let lastScope = null, locked = null, versionMismatch = false;
   let announced = false;
+  let drift = false;       // the description changed outside the editor: saving paused until an editor acknowledges it
   let tainted = false, taintStuck = false;
+  let stopReason = null;
+  const instanceId = (window.__obtInstances = (window.__obtInstances || 0) + 1);
+  let liveUnavailable = false, updateActions = null;
   // At most one automatic reload per reason per 5 min per tab, and only if the marker was stored (blocked storage -> no reload loop).
   const reloadAllowed = (key) => {
     try {
@@ -160,27 +379,97 @@ async function main() {
   };
   let editingDeclared = false;  // {editing, room} sent on THIS connection: the server accepts our document changes only after it
   let unboundState = false;     // document state arrived before any identity announcement (never bind it to an identity)     // the local copy changed while read-only (normalization artifact): reload before editing   // the room identity/lock was announced on THIS connection (roomId itself is kept for re-authentication)            // scope granted by the server for THIS connection; conversion lock (needs approval)
-  const bar = document.getElementById('obt-toolbar');
+  const bar = el('obt-toolbar');
 
+  // The browser's session is POSITIVELY no longer the account that wrote this pane (another user, signed out, or no access to the
+  // task): hide the note at once, whichever check found it and whatever stopped the pane before (idempotent). Unsaved text stays in
+  // memory; the recovery notice downloads it only for the original account (otherAccountSeen -> exportAllowed requires 'same').
+  function conceal(why) {
+    otherAccountSeen = true; ++accountEpoch;            // confirmations still in flight are void
+    if (concealed) return; concealed = true; concealReason = why;
+    ['obt-editor', 'obt-fallback'].forEach((id) => { const n = el(id); if (n) n.hidden = true; });
+    const fb = el('obt-fallback'); if (fb) fb.innerHTML = '';   // never re-shown (navigation / Turbolinks cache)
+    ++openingSeq; ++versionsSeq; versionsDlg?.remove(); versionsDlg = null;   // in-flight version responses are dropped
+    ++bannerSeq; ['obt-drafts-banner', 'obt-action-banner'].forEach((id) => el(id)?.remove());   // no local-draft / note-state banners either
+    if (!stopped) stopAndReload(why);
+    else if (ackedSeq < localSeq && !draftProtected()) offerDetachedRecovery(why);   // stopped earlier (its loop may be over): hidden text -> notice
+    renderStatus();                                      // the generic concealed status replaces whatever the pane showed
+  }
   // Stop editing and reload once the latest draft write has committed (nothing is lost: every local change is in this account's draft;
   // after reload a viewer does not apply it). If the draft store failed, keep the text on screen with a persistent copy warning.
   const stopAndReload = (why, minDelayMs = 0) => {
+    stopReason = why;
     stopped = true; canEdit = false; grantPending = false; ++accessEpoch;
     try { provider.disconnect(); } catch { /* not yet created */ }   // no further reconnects / tickets for this page
     if (editor) { closeMentionPicker(editor); editor.setEditable(false); } bar.hidden = true;
+    const hideText = () => concealed;                   // a later conceal() (another stop reason first) switches to the notice too
     const t0 = Date.now();
     const go = () => {
+      if (finalized) return;                            // dismissed or finished meanwhile: nothing left to do
       if (Date.now() - t0 < minDelayMs) { setTimeout(go, 100); return; }   // e.g. let a retired room unload before reconnecting
+      if (detached && ackedSeq >= localSeq) { withdrawRecovery(); finalize(); return; }   // acknowledged: safe, whatever the draft store does
       if (!draftProtected() && draftFailedRev !== draftRev) {
         // a stalled draft write must not leave the user waiting silently: warn after 5 s, keep waiting, reload once it lands
-        if (Date.now() - t0 > 5000 && !copyWarning) { copyWarning = `${why}. Your unsaved changes are still being stored on this device; copy them if this message stays.`; renderStatus(); }
+        // (a DETACHED instance offers its recovery download instead: its own page is gone)
+        if (Date.now() - t0 > 5000) {
+          if (detached || hideText()) offerDetachedRecovery(why);
+          else if (!copyWarning) { copyWarning = `${why}. Your unsaved changes are still being stored on this device; copy them if this message stays.`; renderStatus(); }
+        }
         setTimeout(go, 100); return;
       }
-      if (draftProtected() || ackedSeq >= localSeq) location.reload();
+      const safe = draftProtected() || ackedSeq >= localSeq;
+      if (detached) {                                   // the page already shows another note: never reload it
+        if (safe) { withdrawRecovery(); finalize(); } else offerDetachedRecovery(why);
+        return;
+      }
+      if (safe) { withdrawRecovery(); reloadWhenSafe(); }   // (waits while another instance holds memory-only edits)
+      else if (hideText()) { copyWarning = `${why}. ${HIDDEN_NOTE}`; renderStatus(); offerDetachedRecovery(why); }
       else { copyWarning = `${why}. Your unsaved changes could not be stored on this device; copy them before leaving.`; renderStatus(); }
     };
     go();
   };
+  // A DETACHED instance (its page was left) that can no longer sync AND could not store its edits: its text would only live in memory.
+  // Offer it on whatever page is shown now (a small fixed notice), as a Markdown download.
+  let recoveryBox = null, withdrawRecovery = () => {};
+  // all notices of this window share ONE fixed, stacked container (several stranded sessions never cover each other)
+  const recoveryStack = () => {
+    let st = document.getElementById('obt-recovery-stack');
+    if (!st) {
+      st = document.createElement('div'); st.id = 'obt-recovery-stack';
+      st.style.cssText = 'position:fixed;right:1rem;bottom:1rem;z-index:2000;display:flex;flex-direction:column;gap:.5rem;max-width:28rem;max-height:80vh;overflow:auto';
+    }
+    if (!st.isConnected) document.body.appendChild(st);
+    return st;
+  };
+  function offerDetachedRecovery(why) {
+    if (recoveryBox) return;                             // one notice per INSTANCE (ids are per instance, not per note)
+    const box = recoveryBox = document.createElement('div');
+    box.id = `obt-recovery-${cfg.doc.replace(':', '-')}-${instanceId}`; box.className = 'obt-banner obt-recovery'; box.setAttribute('role', 'alert');
+    // inline styles: the page now shown may not include the Notes stylesheet
+    box.style.cssText = 'padding:.75rem;background:#fffbeb;border:1px solid #d97706;color:#78350f;border-radius:4px;box-shadow:0 4px 16px rgb(0 0 0 / .2)';
+    box.textContent = `${why}: unsaved changes to the notes of task ${root.dataset.taskId} could not be saved or stored on this device. `;
+    const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Download them (.md)';
+    dl.addEventListener('click', async () => {
+      { const e = stamp(); if (!(await exportAllowed()) || e !== stamp()) { window.alert(OTHER_ACCOUNT); return; } }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([draftMarkdown(Y.encodeStateAsUpdate(ydoc))], { type: 'text/markdown' }));
+      a.download = `notes-task-${root.dataset.taskId}-unsaved.md`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    });
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Dismiss';
+    // Turbolinks replaces <body> on every visit: re-attach the notice after each render until it is dismissed
+    const reattach = () => { const st = recoveryStack(); if (box.parentNode !== st) st.appendChild(box); };
+    withdrawRecovery = () => { box.remove(); document.removeEventListener('turbolinks:load', reattach); clearInterval(reattachTimer); recoveryBox = null; };
+    close.addEventListener('click', async () => {
+      // destroying what may be the only copy: only the account that wrote it, positively confirmed (offline or another account: kept)
+      const e = stamp(); if (!(await sameAccountConfirmed()) || e !== stamp()) { window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
+      if (recoveryBox !== box || !window.confirm('Discard these unsaved changes?') || recoveryBox !== box || e !== stamp()) return;   // withdrawn / cached meanwhile
+      withdrawRecovery(); finalize();
+    });
+    box.append(dl, ' ', close);
+    reattach();
+    document.addEventListener('turbolinks:load', reattach);
+    const reattachTimer = setInterval(reattach, 1000);   // also covers a notice appended DURING a body swap
+  }
   const setAccess = (edit) => {
     if (stopped) return;
     const epoch = ++accessEpoch;                         // a newer access change supersedes any draft read still in flight
@@ -228,14 +517,15 @@ async function main() {
   };
   const tokenFn = async () => {
     if (stopped) return '';
+    const sent = stamp();                                // a denial that straddles a bfcache cycle / another denial is not applied
     try {
       const r = await fetch(root.dataset.ticketUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      if (r.status === 403 || r.status === 404) { denied = true; ticketEdit = false; setAccess(false); return ''; }
+      if (deniedResp(r)) { if (sent !== stamp()) return ''; denied = true; ticketEdit = false; conceal(ACCESS_LOST); return ''; }
       if (!r.ok) return '';
       const j = await r.json();
-      if (stopped) return '';
+      if (stopped || sent !== stamp()) return '';         // stale across a bfcache cycle / denial: apply nothing
       // another account signed in (another tab): never publish this account's document/draft under it
-      if (j.user_id !== cfg.user_id) { stopAndReload('You signed in as a different user'); return ''; }
+      if (j.user_id !== cfg.user_id) { conceal(ACCOUNT_SWITCH); return ''; }
       denied = false; ticketEdit = !!j.can_edit;
       if (!ticketEdit) setAccess(false);                 // downgrades apply at once; grants wait for the server's edit scope
       return `${j.ticket}|${SCHEMA_FP}|${roomId || ''}`;
@@ -256,7 +546,7 @@ async function main() {
     // re-authenticated by the provider itself: close the socket so its reconnect loop does.
     onClose: () => { synced = false; voidPendingRestore(); renderStatus(); setTimeout(() => { if (connected && !synced) reconnect(); }, 2000); },
     onSynced: () => {
-      synced = true; everSynced = true; authRetryMs = 3000; connError = null;
+      synced = true; everSynced = true; authRetryMs = 3000; connError = null; revealEditor();
       clearTimeout(retryTimer); retryTimer = null;
       reevaluate();
       sendFlush(); renderStatus();
@@ -282,12 +572,13 @@ async function main() {
         stopAndReload('This page was updated'); return;
       }
       if (m.replaced) { stopAndReload('This note was replaced by a newer version', 1500); return; } // never merge into another history
+      if ('drift' in m) { drift = m.drift || false; renderActionBanner(); renderStatus(); return; }   // the digest of the revision shown
       if ('room' in m) {
         if (roomId && m.room && m.room !== roomId) { stopAndReload('This note was replaced by a newer version', 1500); return; }
         // state received before ANY identity cannot be bound to one (it may belong to a replaced history): start over
         if (!roomId && unboundState) { stopAndReload('Reloading the note'); return; }
         const first = !roomId;
-        roomId = m.room || roomId; locked = m.locked || null; announced = true; reevaluate();
+        roomId = m.room || roomId; locked = m.locked || null; announced = true; reevaluate(); renderActionBanner();
         if (first && roomId) renderDraftBanner();
         return;
       }
@@ -332,18 +623,87 @@ async function main() {
     renderStatus();
   });
   // a stuck or refused flush (lost message, server hiccup, size limit) is re-offered; never "Saving…" forever
-  setInterval(sendFlush, 4000);
+  const flushInterval = setInterval(sendFlush, 4000);
   // Leaving while an edit is neither acknowledged by the server nor safely in the local draft would lose it: ask the browser to warn.
-  window.addEventListener('beforeunload', (e) => {
-    // (also while stopped: the access-loss / replacement path keeps unprotected text on screen for copying; its own automatic reload
-    // only happens once the edit is protected or acknowledged, so it never triggers this warning)
-    if (ackedSeq < localSeq && !draftProtected()) { e.preventDefault(); e.returnValue = ''; }
-  });
-  window.addEventListener('pagehide', () => { if (ackedSeq < localSeq) { try { draftPut(Y.encodeStateAsUpdate(ydoc)).catch(() => {}); } catch { /* best effort */ } } });
+  // (also while stopped: the access-loss / replacement path keeps unprotected text on screen for copying; its own automatic reload
+  // only happens once the edit is protected or acknowledged, so it never triggers this warning)
+  const unprotected = () => ackedSeq < localSeq && !draftProtected();
+  const onBeforeUnload = (e) => { if (unprotected()) { e.preventDefault(); e.returnValue = ''; } };
+  const onPageHide = () => { if (ackedSeq < localSeq) { try { draftPut(Y.encodeStateAsUpdate(ydoc)).catch(() => {}); } catch { /* best effort */ } } };
+  // a Turbolinks navigation does not unload the window: ask the same question before leaving the task page in-app
+  const onBeforeVisit = (e) => { if (unprotected() && !window.confirm('Your latest changes are not saved yet and not safely stored on this device. Leave this page anyway?')) e.preventDefault(); };
+  window.addEventListener('beforeunload', onBeforeUnload);
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('turbolinks:before-visit', onBeforeVisit);
+  // Teardown on leaving the page in-app (incl. browser Back/Forward, which Turbolinks cannot cancel). The UI is detached at once; the
+  // socket, the flush loop and the leave-page warning stay alive until every edit of this instance is acknowledged by the server or
+  // committed to the local draft - only then is the instance finalized (an unsaved edit is never dropped by navigation).
+  let finalized = false, detached = false, waitTimer = null;
+  const recheckAfterRestore = async (gen = restoreGen) => {   // one loop per restore: a loop of an older restore stops
+    if (gen !== restoreGen || gone() || finalized || root.style.visibility !== 'hidden') return;
+    const st = await accountState();                    // 'other' conceals (the note leaves the pane; recovery only for the original account)
+    if (gone() || finalized || gen !== restoreGen) return;   // the page was cached again meanwhile: only the newest restore's check counts
+    // same account: apply its CURRENT edit permission first (edit access lost -> the usual read-only / stop path, as without a restore)
+    if (st === 'same' && !concealed && !lastTicketCanEdit) { ticketEdit = false; setAccess(false); }
+    if (st === 'same' || concealed) { if (!concealed) withdrawRecovery(); root.style.visibility = ''; return; }
+    if (unprotected()) offerDetachedRecovery('Not saved yet');   // unknown (offline): stays hidden, its edits stay downloadable
+    setTimeout(() => recheckAfterRestore(gen), 5000);
+  };
+  const restoreHook = {
+    unprotected: () => !finalized && unprotected(),
+    restored: () => { if (finalized) return; if (detached) { if (unprotected()) offerDetachedRecovery(stopReason || 'Not saved yet'); } else recheckAfterRestore(restoreGen); },
+  };
+  restoreHooks.add(restoreHook);
+  const paneAC = new AbortController();               // the pane's own listeners (toggle / export / import), removed on teardown
+  const finalize = () => {
+    if (finalized) return; finalized = true;
+    restoreHooks.delete(restoreHook);
+    clearInterval(waitTimer);
+    clearInterval(flushInterval); clearTimeout(flushTimer); clearTimeout(retryTimer);
+    window.removeEventListener('beforeunload', onBeforeUnload); window.removeEventListener('pagehide', onPageHide);
+    stopped = true;
+    try { provider.destroy(); } catch { /* already closed */ }
+  };
+  const teardown = () => {
+    token.cancelled = true;
+    if (!detached) {
+      detached = true;
+      if (ackedSeq < localSeq) saveDraft();             // one more, revision-tracked draft write (a success lets the instance finalize)
+      resolver.stop(); paneAC.abort();
+      document.removeEventListener('turbolinks:before-visit', onBeforeVisit); document.removeEventListener('turbolinks:visit', teardown);
+      try { editor?.destroy(); } catch { /* already destroyed */ }
+      editor = null;                                    // later callbacks of this instance never touch an editor again
+      versionsDlg?.remove(); versionsDlg = null;
+      // reset the pane to its server-rendered state (the page may be cached by Turbolinks and shown again)
+      ['obt-drafts-banner', 'obt-action-banner'].forEach((id) => root.querySelector(`#${id}`)?.remove());
+      root.querySelector('.obt-versions-button')?.remove();
+      const ed = el('obt-editor'), fb = el('obt-fallback');
+      if (ed) { ed.innerHTML = ''; ed.hidden = true; }
+      if (fb) fb.hidden = concealed;                      // after an account switch / access loss the note stays hidden
+      bar.innerHTML = ''; bar.hidden = true;
+      delete root.dataset.mounted;
+      if (window.__obtTeardown === teardown) window.__obtTeardown = null;
+    }
+    if (!unprotected()) { withdrawRecovery(); finalize(); return; }   // (a notice offered earlier, e.g. by a restore, goes too)
+    // already stopped while the page was shown (it can no longer sync): offer the text right away instead of waiting forever.
+    // Either way keep watching: once the edits are protected (the teardown draft write above landed, or an ack) the notice is withdrawn
+    // and the instance finalized; if the latest draft write FAILED or stays pending for 5 s (text only in memory), offer the download.
+    const t0 = Date.now();
+    if (stopped) offerDetachedRecovery(stopReason || 'Saving stopped');
+    waitTimer = setInterval(() => {
+      if (!unprotected()) { withdrawRecovery(); finalize(); return; }
+      if (stopped || draftFailedRev === draftRev || Date.now() - t0 > 5000) offerDetachedRecovery(stopped ? (stopReason || 'Saving stopped') : 'Not saved yet');
+    }, 500);
+  };
+  document.removeEventListener('turbolinks:visit', window.__obtTeardown); // the startup cancel is replaced by the full teardown
+  window.__obtTeardown = teardown;
+  document.addEventListener('turbolinks:visit', teardown);
 
   const friendly = (m) => (/fetch failed|HTTP 5|ECONN|timed? ?out|abort/i.test(m) ? 'storage unavailable, retrying' : m);
   function statusText() {
+    if (concealed) return { t: ackedSeq < localSeq && !draftProtected() ? `${concealReason}. ${HIDDEN_NOTE}` : `${concealReason}. The notes are hidden.`, k: 'error' };   // nothing note-specific once concealed
     if (copyWarning) return { t: copyWarning, k: 'error' };
+    if (liveUnavailable && !everSynced) return { t: 'Live editing unavailable: showing the last saved version; retrying', k: 'error' };
     if (denied) return { t: 'You do not have access to these notes', k: 'error' };
     if (taintStuck) return { t: 'Read only: this page changed the note while displaying it and cannot edit it safely; please report this', k: 'error' };
     if (versionMismatch) return { t: 'Read only: this page and the sync server are on different versions; try reloading later', k: 'error' };
@@ -362,7 +722,7 @@ async function main() {
     if (connected && synced) return { t: 'Saving…', k: 'saving' };
     return { t: draftProtected() ? 'Unsaved changes on this device (offline)' : 'Unsaved changes (offline, not protected on this device)', k: 'error' };
   }
-  function renderStatus() { const s = statusText(); statusEl.textContent = s.t; statusEl.dataset.kind = s.k; }
+  function renderStatus() { const s = statusText(); statusEl.textContent = s.t; statusEl.dataset.kind = s.k; updateActions?.(); }
 
   // ---- editor ---------------------------------------------------------------------------------------------
   // Refuse a single LOCAL change that INSERTS more than ~400 KB of text (UTF-8 bytes of the inserted slices, so CJK text and
@@ -388,23 +748,85 @@ async function main() {
     }
   });
   editor = new Editor({
-    element: document.getElementById('obt-editor'),
+    element: el('obt-editor'),
     editable: false,                                   // enabled only after the sync server grants edit scope
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes' } },
-    extensions: [...schemaExtensions(mention), Collaboration.configure({ document: ydoc }), sizeGuard]
+    extensions: [...schemaExtensions(mention, BrowserImage), Collaboration.configure({ document: ydoc }), sizeGuard]
   });
   {
     [['B', () => editor.chain().focus().toggleBold().run()], ['I', () => editor.chain().focus().toggleItalic().run()],
      ['S', () => editor.chain().focus().toggleStrike().run()], ['H1', () => editor.chain().focus().toggleHeading({ level: 1 }).run()],
      ['H2', () => editor.chain().focus().toggleHeading({ level: 2 }).run()], ['• list', () => editor.chain().focus().toggleBulletList().run()],
-     ['1. list', () => editor.chain().focus().toggleOrderedList().run()], ['quote', () => editor.chain().focus().toggleBlockquote().run()],
+     ['1. list', () => editor.chain().focus().toggleOrderedList().run()], ['☑ list', () => editor.chain().focus().toggleTaskList().run()], ['quote', () => editor.chain().focus().toggleBlockquote().run()],
      ['undo', () => editor.chain().focus().undo().run()], ['redo', () => editor.chain().focus().redo().run()]].forEach(([label, fn]) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); bar.appendChild(b);
     });
     bar.hidden = true;
   }
+  // ---- task-page pane: fallback, collapse toggle, Markdown export / import -----------------------------------------------------
+  // The pane shows the last SAVED note (server-rendered, read-only) until the editor has synced; if live editing stays unavailable the
+  // fallback remains, with a status saying so.
+  function revealEditor() {
+    if (gone() || stopped) return;
+    const fb = el('obt-fallback'), ed = el('obt-editor');
+    if (ed && ed.hidden) { if (fb) fb.hidden = true; ed.hidden = false; }
+  }
+  function wirePane() {
+    setTimeout(() => { if (!everSynced) { liveUnavailable = true; renderStatus(); } }, 8000);
+    const act = (name) => root.querySelector(`[data-obt="${name}"]`);
+    const toggle = act('toggle'), body = el('obt-notes-body');
+    toggle?.addEventListener('click', () => { const open = toggle.getAttribute('aria-expanded') !== 'true'; toggle.setAttribute('aria-expanded', String(open)); if (body) body.hidden = !open; }, { signal: paneAC.signal });
+    const md = () => new MarkdownManager({ extensions: schemaExtensions() });
+    act('export')?.addEventListener('click', async () => {
+      const e = stamp(); if (concealed || !(await sameAccountConfirmed()) || e !== stamp()) { window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
+      if (concealed || gone() || !editor) return;   // an account switch detected while waiting
+      const text = md().serialize(editor.getJSON());     // mentions as SciNote tokens; images as scinote-image:<token> references
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text.endsWith('\n') ? text : `${text}\n`], { type: 'text/markdown' }));
+      a.download = `${root.dataset.filename || 'notes'}.md`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    }, { signal: paneAC.signal });
+    const file = act('file');
+    act('import')?.addEventListener('click', () => file?.click(), { signal: paneAC.signal });
+    file?.addEventListener('change', async () => {
+      const f = file.files?.[0]; file.value = '';
+      if (!f || !canEdit) return;
+      if (f.size > 1024 * 1024) { showNotice('That file is too large to import (1 MB maximum)'); return; }
+      let text;
+      try { text = await f.text(); } catch { showNotice('That file could not be read'); return; }
+      if (gone() || !editor || !canEdit) return;                     // left the page or lost edit access while reading
+      const json = splitTokens(md().parse(text));                    // tokens -> mention nodes (never inside code)
+      const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again
+        if (n.type === 'image' && /^scinote-image:[0-9a-zA-Z]{1,16}$/.test(n.attrs?.src || '')) n.attrs = { ...n.attrs, token: n.attrs.src.slice(14), src: null };
+        (n.content || []).forEach(fixImages); return n;
+      };
+      fixImages(json);
+      // INSERTED at the cursor (an ordinary, undoable edit; the size guard applies)
+      editor.chain().focus().insertContent(json.content || []).run();
+    }, { signal: paneAC.signal });
+  }
+  updateActions = () => {
+    const exp = root.querySelector('[data-obt="export"]'), imp = root.querySelector('[data-obt="import"]');
+    if (exp) exp.disabled = !everSynced || concealed;
+    if (imp) imp.disabled = !canEdit;
+  };
+  wirePane();
   renderStatus();
-  // test hooks for the spike only
-  window.__obt = { ydoc, provider, editor, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor.getText().length }), draftKey };
+  // test hooks: only with ?obt_debug=1
+  if (DEBUG) window.__obt = { ydoc, provider, editor, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor?.getText().length ?? 0 }), draftKey };
 }
-main().catch((e) => { statusEl.textContent = `Error: ${e.message}`; statusEl.dataset.kind = 'error'; });
+function mount() {
+  window.__obtTeardown?.();                            // the previous instance (earlier visit), even if it is still starting
+  const root = document.getElementById('obt-notes-root');
+  if (!root || root.dataset.mounted === '1') return;
+  root.dataset.mounted = '1';
+  const statusEl = root.querySelector('#obt-status');
+  // cancellation registered BEFORE any await: a mount still waiting for its ticket is cancelled by the next visit
+  const token = { cancelled: false };
+  const cancel = () => { token.cancelled = true; delete root.dataset.mounted; document.removeEventListener('turbolinks:visit', cancel); if (window.__obtTeardown === cancel) window.__obtTeardown = null; };
+  window.__obtTeardown = cancel;
+  document.addEventListener('turbolinks:visit', cancel);
+  main(root, statusEl, root.dataset.debug === '1', token).catch((e) => { if (!token.cancelled) { statusEl.textContent = `Error: ${e.message}`; statusEl.dataset.kind = 'error'; } });
+}
+window.ObtNotes = { mount };
+mount();

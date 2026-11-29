@@ -1306,7 +1306,7 @@ var require_linkify = __commonJS({
 // convert.js
 import * as Y2 from "yjs";
 import { createHash as createHash2 } from "node:crypto";
-import { Window as Window2 } from "happy-dom";
+import { Window as Window3 } from "happy-dom";
 
 // node_modules/@tiptap/core/dist/rolldown-runtime-D7D4PA-g.js
 var __defProp2 = Object.defineProperty;
@@ -17209,6 +17209,19 @@ function canInsertNode(state, nodeType) {
 function escapeForRegEx(string) {
   return string.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 }
+function getStyleProperty(element, propertyName) {
+  const styleAttr = element.getAttribute("style");
+  if (!styleAttr) return null;
+  const decls = styleAttr.split(";").map((decl) => decl.trim()).filter(Boolean);
+  const target = propertyName.toLowerCase();
+  for (let i = decls.length - 1; i >= 0; i -= 1) {
+    const decl = decls[i];
+    const colonIndex = decl.indexOf(":");
+    if (colonIndex === -1) continue;
+    if (decl.slice(0, colonIndex).trim().toLowerCase() === target) return decl.slice(colonIndex + 1).trim();
+  }
+  return null;
+}
 function isNumber(value) {
   return typeof value === "number";
 }
@@ -18765,6 +18778,459 @@ function wrappingInputRule(config) {
     undoable: config.undoable
   });
 }
+var isTouchEvent = (e) => {
+  return "touches" in e;
+};
+var ResizableNodeView = class {
+  /**
+  * Creates a new ResizableNodeView instance.
+  *
+  * The constructor sets up the resize handles, applies initial sizing from
+  * node attributes, and configures all resize behavior options.
+  *
+  * @param options - Configuration options for the resizable node view
+  */
+  constructor(options) {
+    var _options$options, _options$options2, _options$options3, _options$options4, _options$options5, _options$options6;
+    this.directions = [
+      "bottom-left",
+      "bottom-right",
+      "top-left",
+      "top-right"
+    ];
+    this.minSize = {
+      height: 8,
+      width: 8
+    };
+    this.preserveAspectRatio = false;
+    this.classNames = {
+      container: "",
+      wrapper: "",
+      handle: "",
+      resizing: ""
+    };
+    this.initialWidth = 0;
+    this.initialHeight = 0;
+    this.aspectRatio = 1;
+    this.isResizing = false;
+    this.activeHandle = null;
+    this.startX = 0;
+    this.startY = 0;
+    this.startWidth = 0;
+    this.startHeight = 0;
+    this.isShiftKeyPressed = false;
+    this.lastEditableState = void 0;
+    this.handleMap = /* @__PURE__ */ new Map();
+    this.handleEditorUpdate = () => {
+      const isEditable = this.editor.isEditable;
+      if (isEditable === this.lastEditableState) return;
+      this.lastEditableState = isEditable;
+      if (!isEditable) this.removeHandles();
+      else if (isEditable && this.handleMap.size === 0) this.attachHandles();
+    };
+    this.handleMouseMove = (event) => {
+      if (!this.isResizing || !this.activeHandle) return;
+      const deltaX = event.clientX - this.startX;
+      const deltaY = event.clientY - this.startY;
+      this.handleResize(deltaX, deltaY);
+    };
+    this.handleTouchMove = (event) => {
+      if (!this.isResizing || !this.activeHandle) return;
+      const touch = event.touches[0];
+      if (!touch) return;
+      const deltaX = touch.clientX - this.startX;
+      const deltaY = touch.clientY - this.startY;
+      this.handleResize(deltaX, deltaY);
+    };
+    this.handleMouseUp = () => {
+      if (!this.isResizing) return;
+      const finalWidth = this.element.offsetWidth;
+      const finalHeight = this.element.offsetHeight;
+      this.onCommit(finalWidth, finalHeight);
+      this.isResizing = false;
+      this.activeHandle = null;
+      this.container.dataset.resizeState = "false";
+      if (this.classNames.resizing) this.container.classList.remove(this.classNames.resizing);
+      document.removeEventListener("mousemove", this.handleMouseMove);
+      document.removeEventListener("mouseup", this.handleMouseUp);
+      document.removeEventListener("keydown", this.handleKeyDown);
+      document.removeEventListener("keyup", this.handleKeyUp);
+    };
+    this.handleKeyDown = (event) => {
+      if (event.key === "Shift") this.isShiftKeyPressed = true;
+    };
+    this.handleKeyUp = (event) => {
+      if (event.key === "Shift") this.isShiftKeyPressed = false;
+    };
+    this.node = options.node;
+    this.editor = options.editor;
+    this.element = options.element;
+    this.element.draggable = false;
+    this.contentElement = options.contentElement;
+    this.getPos = options.getPos;
+    this.onResize = options.onResize;
+    this.onCommit = options.onCommit;
+    this.onUpdate = options.onUpdate;
+    if ((_options$options = options.options) === null || _options$options === void 0 ? void 0 : _options$options.min) this.minSize = {
+      ...this.minSize,
+      ...options.options.min
+    };
+    if ((_options$options2 = options.options) === null || _options$options2 === void 0 ? void 0 : _options$options2.max) this.maxSize = options.options.max;
+    if (options === null || options === void 0 || (_options$options3 = options.options) === null || _options$options3 === void 0 ? void 0 : _options$options3.directions) this.directions = options.options.directions;
+    if ((_options$options4 = options.options) === null || _options$options4 === void 0 ? void 0 : _options$options4.preserveAspectRatio) this.preserveAspectRatio = options.options.preserveAspectRatio;
+    if ((_options$options5 = options.options) === null || _options$options5 === void 0 ? void 0 : _options$options5.className) this.classNames = {
+      container: options.options.className.container || "",
+      wrapper: options.options.className.wrapper || "",
+      handle: options.options.className.handle || "",
+      resizing: options.options.className.resizing || ""
+    };
+    if ((_options$options6 = options.options) === null || _options$options6 === void 0 ? void 0 : _options$options6.createCustomHandle) this.createCustomHandle = options.options.createCustomHandle;
+    this.wrapper = this.createWrapper();
+    this.container = this.createContainer();
+    this.applyInitialSize();
+    this.attachHandles();
+    this.editor.on("update", this.handleEditorUpdate);
+  }
+  /**
+  * Returns the top-level DOM node that should be placed in the editor.
+  *
+  * This is required by the ProseMirror NodeView interface. The container
+  * includes the wrapper, handles, and the actual content element.
+  *
+  * @returns The container element to be inserted into the editor
+  */
+  get dom() {
+    return this.container;
+  }
+  get contentDOM() {
+    var _this$contentElement;
+    return (_this$contentElement = this.contentElement) !== null && _this$contentElement !== void 0 ? _this$contentElement : null;
+  }
+  /**
+  * Called when the node's content or attributes change.
+  *
+  * Updates the internal node reference. If a custom `onUpdate` callback
+  * was provided, it will be called to handle additional update logic.
+  *
+  * @param node - The new/updated node
+  * @param decorations - Node decorations
+  * @param innerDecorations - Inner decorations
+  * @returns `false` if the node type has changed (requires full rebuild), otherwise the result of `onUpdate` or `true`
+  */
+  update(node, decorations, innerDecorations) {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    if (this.onUpdate) return this.onUpdate(node, decorations, innerDecorations);
+    return true;
+  }
+  /**
+  * Cleanup method called when the node view is being removed.
+  *
+  * Removes all event listeners to prevent memory leaks. This is required
+  * by the ProseMirror NodeView interface. If a resize is active when
+  * destroy is called, it will be properly cancelled.
+  */
+  destroy() {
+    if (this.isResizing) {
+      this.container.dataset.resizeState = "false";
+      if (this.classNames.resizing) this.container.classList.remove(this.classNames.resizing);
+      document.removeEventListener("mousemove", this.handleMouseMove);
+      document.removeEventListener("mouseup", this.handleMouseUp);
+      document.removeEventListener("keydown", this.handleKeyDown);
+      document.removeEventListener("keyup", this.handleKeyUp);
+      this.isResizing = false;
+      this.activeHandle = null;
+    }
+    this.editor.off("update", this.handleEditorUpdate);
+    this.container.remove();
+  }
+  /**
+  * Creates the outer container element.
+  *
+  * The container is the top-level element returned by the NodeView and
+  * wraps the entire resizable node. It's set up with flexbox to handle
+  * alignment and includes data attributes for styling and identification.
+  *
+  * @returns The container element
+  */
+  createContainer() {
+    const element = document.createElement("div");
+    element.dataset.resizeContainer = "";
+    element.dataset.node = this.node.type.name;
+    element.style.display = this.node.type.isInline ? "inline-flex" : "flex";
+    if (this.classNames.container) element.className = this.classNames.container;
+    element.appendChild(this.wrapper);
+    return element;
+  }
+  /**
+  * Creates the wrapper element that contains the content and handles.
+  *
+  * The wrapper uses relative positioning so that resize handles can be
+  * positioned absolutely within it. This is the direct parent of the
+  * content element being made resizable.
+  *
+  * @returns The wrapper element
+  */
+  createWrapper() {
+    const element = document.createElement("div");
+    element.style.position = "relative";
+    element.style.display = "block";
+    element.dataset.resizeWrapper = "";
+    if (this.classNames.wrapper) element.className = this.classNames.wrapper;
+    element.appendChild(this.element);
+    return element;
+  }
+  /**
+  * Creates a resize handle element for a specific direction.
+  *
+  * Each handle is absolutely positioned and includes a data attribute
+  * identifying its direction for styling purposes.
+  *
+  * @param direction - The resize direction for this handle
+  * @returns The handle element
+  */
+  createHandle(direction) {
+    const handle = document.createElement("div");
+    handle.dataset.resizeHandle = direction;
+    handle.style.position = "absolute";
+    if (this.classNames.handle) handle.className = this.classNames.handle;
+    return handle;
+  }
+  /**
+  * Positions a handle element according to its direction.
+  *
+  * Corner handles (e.g., 'top-left') are positioned at the intersection
+  * of two edges. Edge handles (e.g., 'top') span the full width or height.
+  *
+  * @param handle - The handle element to position
+  * @param direction - The direction determining the position
+  */
+  positionHandle(handle, direction) {
+    const isTop = direction.includes("top");
+    const isBottom = direction.includes("bottom");
+    const isLeft = direction.includes("left");
+    const isRight = direction.includes("right");
+    if (isTop) handle.style.top = "0";
+    if (isBottom) handle.style.bottom = "0";
+    if (isLeft) handle.style.left = "0";
+    if (isRight) handle.style.right = "0";
+    if (direction === "top" || direction === "bottom") {
+      handle.style.left = "0";
+      handle.style.right = "0";
+    }
+    if (direction === "left" || direction === "right") {
+      handle.style.top = "0";
+      handle.style.bottom = "0";
+    }
+  }
+  /**
+  * Creates and attaches all resize handles to the wrapper.
+  *
+  * Iterates through the configured directions, creates a handle for each,
+  * positions it, attaches the mousedown listener, and appends it to the DOM.
+  */
+  attachHandles() {
+    this.directions.forEach((direction) => {
+      let handle;
+      if (this.createCustomHandle) handle = this.createCustomHandle(direction);
+      else handle = this.createHandle(direction);
+      if (!(handle instanceof HTMLElement)) {
+        console.warn(`[ResizableNodeView] createCustomHandle("${direction}") did not return an HTMLElement. Falling back to default handle.`);
+        handle = this.createHandle(direction);
+      }
+      if (!this.createCustomHandle) this.positionHandle(handle, direction);
+      handle.addEventListener("mousedown", (event) => this.handleResizeStart(event, direction));
+      handle.addEventListener("touchstart", (event) => this.handleResizeStart(event, direction));
+      this.handleMap.set(direction, handle);
+      this.wrapper.appendChild(handle);
+    });
+  }
+  /**
+  * Removes all resize handles from the wrapper.
+  *
+  * Cleans up the handle map and removes each handle element from the DOM.
+  */
+  removeHandles() {
+    this.handleMap.forEach((el) => el.remove());
+    this.handleMap.clear();
+  }
+  /**
+  * Applies initial sizing from node attributes to the element.
+  *
+  * If width/height attributes exist on the node, they're applied to the element.
+  * Otherwise, the element's natural/current dimensions are measured. The aspect
+  * ratio is calculated for later use in aspect-ratio-preserving resizes.
+  */
+  applyInitialSize() {
+    const width = this.node.attrs.width;
+    const height = this.node.attrs.height;
+    if (width) {
+      this.element.style.width = `${width}px`;
+      this.initialWidth = width;
+    } else this.initialWidth = this.element.offsetWidth;
+    if (height) {
+      this.element.style.height = `${height}px`;
+      this.initialHeight = height;
+    } else this.initialHeight = this.element.offsetHeight;
+    if (this.initialWidth > 0 && this.initialHeight > 0) this.aspectRatio = this.initialWidth / this.initialHeight;
+  }
+  /**
+  * Initiates a resize operation when a handle is clicked.
+  *
+  * Captures the starting mouse position and element dimensions, sets up
+  * the resize state, adds the resizing class and state attribute, and
+  * attaches document-level listeners for mouse movement and keyboard input.
+  *
+  * @param event - The mouse down event
+  * @param direction - The direction of the handle being dragged
+  */
+  handleResizeStart(event, direction) {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isResizing = true;
+    this.activeHandle = direction;
+    if (isTouchEvent(event)) {
+      this.startX = event.touches[0].clientX;
+      this.startY = event.touches[0].clientY;
+    } else {
+      this.startX = event.clientX;
+      this.startY = event.clientY;
+    }
+    this.startWidth = this.element.offsetWidth;
+    this.startHeight = this.element.offsetHeight;
+    if (this.startWidth > 0 && this.startHeight > 0) this.aspectRatio = this.startWidth / this.startHeight;
+    if (this.getPos() !== void 0) {
+    }
+    this.container.dataset.resizeState = "true";
+    if (this.classNames.resizing) this.container.classList.add(this.classNames.resizing);
+    document.addEventListener("mousemove", this.handleMouseMove);
+    document.addEventListener("touchmove", this.handleTouchMove);
+    document.addEventListener("mouseup", this.handleMouseUp);
+    document.addEventListener("keydown", this.handleKeyDown);
+    document.addEventListener("keyup", this.handleKeyUp);
+  }
+  handleResize(deltaX, deltaY) {
+    if (!this.activeHandle) return;
+    const shouldPreserveAspectRatio = this.preserveAspectRatio || this.isShiftKeyPressed;
+    const { width, height } = this.calculateNewDimensions(this.activeHandle, deltaX, deltaY);
+    const constrained = this.applyConstraints(width, height, shouldPreserveAspectRatio);
+    this.element.style.width = `${constrained.width}px`;
+    this.element.style.height = `${constrained.height}px`;
+    if (this.onResize) this.onResize(constrained.width, constrained.height);
+  }
+  /**
+  * Calculates new dimensions based on mouse delta and resize direction.
+  *
+  * Takes the starting dimensions and applies the mouse movement delta
+  * according to the handle direction. For corner handles, both dimensions
+  * are affected. For edge handles, only one dimension changes. If aspect
+  * ratio should be preserved, delegates to applyAspectRatio.
+  *
+  * @param direction - The active resize handle direction
+  * @param deltaX - Horizontal mouse movement since resize start
+  * @param deltaY - Vertical mouse movement since resize start
+  * @returns The calculated width and height
+  */
+  calculateNewDimensions(direction, deltaX, deltaY) {
+    let newWidth = this.startWidth;
+    let newHeight = this.startHeight;
+    const isRight = direction.includes("right");
+    const isLeft = direction.includes("left");
+    const isBottom = direction.includes("bottom");
+    const isTop = direction.includes("top");
+    if (isRight) newWidth = this.startWidth + deltaX;
+    else if (isLeft) newWidth = this.startWidth - deltaX;
+    if (isBottom) newHeight = this.startHeight + deltaY;
+    else if (isTop) newHeight = this.startHeight - deltaY;
+    if (direction === "right" || direction === "left") newWidth = this.startWidth + (isRight ? deltaX : -deltaX);
+    if (direction === "top" || direction === "bottom") newHeight = this.startHeight + (isBottom ? deltaY : -deltaY);
+    if (this.preserveAspectRatio || this.isShiftKeyPressed) return this.applyAspectRatio(newWidth, newHeight, direction);
+    return {
+      width: newWidth,
+      height: newHeight
+    };
+  }
+  /**
+  * Applies min/max constraints to dimensions.
+  *
+  * When aspect ratio is NOT preserved, constraints are applied independently
+  * to width and height. When aspect ratio IS preserved, constraints are
+  * applied while maintaining the aspect ratio—if one dimension hits a limit,
+  * the other is recalculated proportionally.
+  *
+  * This ensures that aspect ratio is never broken when constrained.
+  *
+  * @param width - The unconstrained width
+  * @param height - The unconstrained height
+  * @param preserveAspectRatio - Whether to maintain aspect ratio while constraining
+  * @returns The constrained dimensions
+  */
+  applyConstraints(width, height, preserveAspectRatio) {
+    var _this$maxSize3, _this$maxSize4;
+    if (!preserveAspectRatio) {
+      var _this$maxSize, _this$maxSize2;
+      let constrainedWidth2 = Math.max(this.minSize.width, width);
+      let constrainedHeight2 = Math.max(this.minSize.height, height);
+      if ((_this$maxSize = this.maxSize) === null || _this$maxSize === void 0 ? void 0 : _this$maxSize.width) constrainedWidth2 = Math.min(this.maxSize.width, constrainedWidth2);
+      if ((_this$maxSize2 = this.maxSize) === null || _this$maxSize2 === void 0 ? void 0 : _this$maxSize2.height) constrainedHeight2 = Math.min(this.maxSize.height, constrainedHeight2);
+      return {
+        width: constrainedWidth2,
+        height: constrainedHeight2
+      };
+    }
+    let constrainedWidth = width;
+    let constrainedHeight = height;
+    if (constrainedWidth < this.minSize.width) {
+      constrainedWidth = this.minSize.width;
+      constrainedHeight = constrainedWidth / this.aspectRatio;
+    }
+    if (constrainedHeight < this.minSize.height) {
+      constrainedHeight = this.minSize.height;
+      constrainedWidth = constrainedHeight * this.aspectRatio;
+    }
+    if (((_this$maxSize3 = this.maxSize) === null || _this$maxSize3 === void 0 ? void 0 : _this$maxSize3.width) && constrainedWidth > this.maxSize.width) {
+      constrainedWidth = this.maxSize.width;
+      constrainedHeight = constrainedWidth / this.aspectRatio;
+    }
+    if (((_this$maxSize4 = this.maxSize) === null || _this$maxSize4 === void 0 ? void 0 : _this$maxSize4.height) && constrainedHeight > this.maxSize.height) {
+      constrainedHeight = this.maxSize.height;
+      constrainedWidth = constrainedHeight * this.aspectRatio;
+    }
+    return {
+      width: constrainedWidth,
+      height: constrainedHeight
+    };
+  }
+  /**
+  * Adjusts dimensions to maintain the original aspect ratio.
+  *
+  * For horizontal handles (left/right), uses width as the primary dimension
+  * and calculates height from it. For vertical handles (top/bottom), uses
+  * height as primary and calculates width. For corner handles, uses width
+  * as the primary dimension.
+  *
+  * @param width - The new width
+  * @param height - The new height
+  * @param direction - The active resize direction
+  * @returns Dimensions adjusted to preserve aspect ratio
+  */
+  applyAspectRatio(width, height, direction) {
+    const isHorizontal = direction === "left" || direction === "right";
+    const isVertical = direction === "top" || direction === "bottom";
+    if (isHorizontal) return {
+      width,
+      height: width / this.aspectRatio
+    };
+    if (isVertical) return {
+      width: height * this.aspectRatio,
+      height
+    };
+    return {
+      width,
+      height: width / this.aspectRatio
+    };
+  }
+};
 var Node3 = class Node4 extends Extendable {
   constructor(..._args) {
     super(..._args);
@@ -22725,6 +23191,7 @@ var Link = Mark2.create({
     return plugins;
   }
 });
+var src_default = Link;
 
 // node_modules/@tiptap/extension-list/dist/index.js
 var ListItemName$1 = "listItem";
@@ -25134,7 +25601,7 @@ var StarterKit = Extension.create({
     return extensions;
   }
 });
-var src_default = StarterKit;
+var src_default2 = StarterKit;
 
 // node_modules/@tiptap/extension-table/dist/index.js
 function normalizeTableCellAlign(value) {
@@ -25833,6 +26300,387 @@ var TableKit = Extension.create({
     return extensions;
   }
 });
+
+// node_modules/@tiptap/extension-text-align/dist/index.js
+var TextAlign = Extension.create({
+  name: "textAlign",
+  addOptions() {
+    return {
+      types: [],
+      alignments: [
+        "left",
+        "center",
+        "right",
+        "justify"
+      ],
+      defaultAlignment: null
+    };
+  },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: { textAlign: {
+        default: this.options.defaultAlignment,
+        parseHTML: (element) => {
+          const alignment = element.style.textAlign;
+          return this.options.alignments.includes(alignment) ? alignment : this.options.defaultAlignment;
+        },
+        renderHTML: (attributes) => {
+          if (!isValidCSSStyleValue(attributes.textAlign) || !this.options.alignments.includes(attributes.textAlign)) return {};
+          return { style: `text-align: ${attributes.textAlign}` };
+        }
+      } }
+    }];
+  },
+  addCommands() {
+    return {
+      setTextAlign: (alignment) => ({ commands }) => {
+        if (!this.options.alignments.includes(alignment)) return false;
+        return this.options.types.map((type) => commands.updateAttributes(type, { textAlign: alignment })).some((response) => response);
+      },
+      unsetTextAlign: () => ({ commands }) => {
+        return this.options.types.map((type) => commands.resetAttributes(type, "textAlign")).some((response) => response);
+      },
+      toggleTextAlign: (alignment) => ({ editor, commands }) => {
+        if (!this.options.alignments.includes(alignment)) return false;
+        if (editor.isActive({ textAlign: alignment })) return commands.unsetTextAlign();
+        return commands.setTextAlign(alignment);
+      }
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      "Mod-Shift-l": () => this.editor.commands.setTextAlign("left"),
+      "Mod-Shift-e": () => this.editor.commands.setTextAlign("center"),
+      "Mod-Shift-r": () => this.editor.commands.setTextAlign("right"),
+      "Mod-Shift-j": () => this.editor.commands.setTextAlign("justify")
+    };
+  }
+});
+var src_default3 = TextAlign;
+
+// node_modules/@tiptap/extension-text-style/dist/index.js
+var MAX_FIND_CHILD_SPAN_DEPTH = 20;
+var findChildSpans = (element, depth = 0) => {
+  const childSpans = [];
+  if (!element.children.length || depth > MAX_FIND_CHILD_SPAN_DEPTH) return childSpans;
+  Array.from(element.children).forEach((child) => {
+    if (child.tagName === "SPAN") childSpans.push(child);
+    else if (child.children.length) childSpans.push(...findChildSpans(child, depth + 1));
+  });
+  return childSpans;
+};
+var mergeNestedSpanStyles = (element) => {
+  if (!element.children.length) return;
+  const childSpans = findChildSpans(element);
+  if (!childSpans) return;
+  childSpans.forEach((childSpan) => {
+    var _childSpan$parentElem;
+    const childStyle = childSpan.getAttribute("style");
+    const closestParentSpanStyleOfChild = (_childSpan$parentElem = childSpan.parentElement) === null || _childSpan$parentElem === void 0 || (_childSpan$parentElem = _childSpan$parentElem.closest("span")) === null || _childSpan$parentElem === void 0 ? void 0 : _childSpan$parentElem.getAttribute("style");
+    childSpan.setAttribute("style", `${closestParentSpanStyleOfChild};${childStyle}`);
+  });
+};
+var TextStyle = Mark2.create({
+  name: "textStyle",
+  priority: 101,
+  addOptions() {
+    return {
+      HTMLAttributes: {},
+      mergeNestedSpanStyles: true
+    };
+  },
+  parseHTML() {
+    return [{
+      tag: "span",
+      consuming: false,
+      getAttrs: (element) => {
+        if (!element.hasAttribute("style")) return false;
+        if (this.options.mergeNestedSpanStyles) mergeNestedSpanStyles(element);
+        return {};
+      }
+    }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "span",
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes),
+      0
+    ];
+  },
+  addCommands() {
+    return {
+      toggleTextStyle: (attributes) => ({ commands }) => {
+        return commands.toggleMark(this.name, attributes);
+      },
+      removeEmptyTextStyle: () => ({ tr }) => {
+        const { selection } = tr;
+        tr.doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+          if (!node.isInline) return true;
+          if (!node.marks.filter((mark) => mark.type === this.type).some((mark) => Object.values(mark.attrs).some((value) => !!value))) tr.removeMark(pos, pos + node.nodeSize, this.type);
+        });
+        return true;
+      }
+    };
+  }
+});
+var BackgroundColor = Extension.create({
+  name: "backgroundColor",
+  addOptions() {
+    return { types: ["textStyle"] };
+  },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: { backgroundColor: {
+        default: null,
+        parseHTML: (element) => {
+          var _getStyleProperty;
+          const value = (_getStyleProperty = getStyleProperty(element, "background-color")) !== null && _getStyleProperty !== void 0 ? _getStyleProperty : element.style.backgroundColor;
+          return value === null || value === void 0 ? void 0 : value.replace(/['"]+/g, "");
+        },
+        renderHTML: (attributes) => {
+          if (!isValidCSSStyleValue(attributes.backgroundColor)) return {};
+          return { style: `background-color: ${attributes.backgroundColor}` };
+        }
+      } }
+    }];
+  },
+  addCommands() {
+    return {
+      setBackgroundColor: (backgroundColor) => ({ chain }) => {
+        return chain().setMark("textStyle", { backgroundColor }).run();
+      },
+      unsetBackgroundColor: () => ({ chain }) => {
+        return chain().setMark("textStyle", { backgroundColor: null }).removeEmptyTextStyle().run();
+      }
+    };
+  }
+});
+var Color = Extension.create({
+  name: "color",
+  addOptions() {
+    return { types: ["textStyle"] };
+  },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: { color: {
+        default: null,
+        parseHTML: (element) => {
+          var _getStyleProperty;
+          const value = (_getStyleProperty = getStyleProperty(element, "color")) !== null && _getStyleProperty !== void 0 ? _getStyleProperty : element.style.color;
+          return value === null || value === void 0 ? void 0 : value.replace(/['"]+/g, "");
+        },
+        renderHTML: (attributes) => {
+          if (!isValidCSSStyleValue(attributes.color)) return {};
+          return { style: `color: ${attributes.color}` };
+        }
+      } }
+    }];
+  },
+  addCommands() {
+    return {
+      setColor: (color) => ({ chain }) => {
+        return chain().setMark("textStyle", { color }).run();
+      },
+      unsetColor: () => ({ chain }) => {
+        return chain().setMark("textStyle", { color: null }).removeEmptyTextStyle().run();
+      }
+    };
+  }
+});
+var FontFamily = Extension.create({
+  name: "fontFamily",
+  addOptions() {
+    return { types: ["textStyle"] };
+  },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: { fontFamily: {
+        default: null,
+        parseHTML: (element) => {
+          var _getStyleProperty;
+          return (_getStyleProperty = getStyleProperty(element, "font-family")) !== null && _getStyleProperty !== void 0 ? _getStyleProperty : element.style.fontFamily;
+        },
+        renderHTML: (attributes) => {
+          if (!isValidCSSStyleValue(attributes.fontFamily)) return {};
+          return { style: `font-family: ${attributes.fontFamily}` };
+        }
+      } }
+    }];
+  },
+  addCommands() {
+    return {
+      setFontFamily: (fontFamily) => ({ chain }) => {
+        return chain().setMark("textStyle", { fontFamily }).run();
+      },
+      unsetFontFamily: () => ({ chain }) => {
+        return chain().setMark("textStyle", { fontFamily: null }).removeEmptyTextStyle().run();
+      }
+    };
+  }
+});
+var FontSize = Extension.create({
+  name: "fontSize",
+  addOptions() {
+    return { types: ["textStyle"] };
+  },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: { fontSize: {
+        default: null,
+        parseHTML: (element) => {
+          var _getStyleProperty;
+          return (_getStyleProperty = getStyleProperty(element, "font-size")) !== null && _getStyleProperty !== void 0 ? _getStyleProperty : element.style.fontSize;
+        },
+        renderHTML: (attributes) => {
+          if (!isValidCSSStyleValue(attributes.fontSize)) return {};
+          return { style: `font-size: ${attributes.fontSize}` };
+        }
+      } }
+    }];
+  },
+  addCommands() {
+    return {
+      setFontSize: (fontSize) => ({ chain }) => {
+        return chain().setMark("textStyle", { fontSize }).run();
+      },
+      unsetFontSize: () => ({ chain }) => {
+        return chain().setMark("textStyle", { fontSize: null }).removeEmptyTextStyle().run();
+      }
+    };
+  }
+});
+var LineHeight = Extension.create({
+  name: "lineHeight",
+  addOptions() {
+    return { types: ["textStyle"] };
+  },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: { lineHeight: {
+        default: null,
+        parseHTML: (element) => {
+          var _getStyleProperty;
+          return (_getStyleProperty = getStyleProperty(element, "line-height")) !== null && _getStyleProperty !== void 0 ? _getStyleProperty : element.style.lineHeight;
+        },
+        renderHTML: (attributes) => {
+          if (!isValidCSSStyleValue(attributes.lineHeight)) return {};
+          return { style: `line-height: ${attributes.lineHeight}` };
+        }
+      } }
+    }];
+  },
+  addCommands() {
+    return {
+      setLineHeight: (lineHeight) => ({ chain }) => {
+        return chain().setMark("textStyle", { lineHeight }).run();
+      },
+      unsetLineHeight: () => ({ chain }) => {
+        return chain().setMark("textStyle", { lineHeight: null }).removeEmptyTextStyle().run();
+      }
+    };
+  }
+});
+var TextStyleKit = Extension.create({
+  name: "textStyleKit",
+  addExtensions() {
+    const extensions = [];
+    if (this.options.backgroundColor !== false) extensions.push(BackgroundColor.configure(this.options.backgroundColor));
+    if (this.options.color !== false) extensions.push(Color.configure(this.options.color));
+    if (this.options.fontFamily !== false) extensions.push(FontFamily.configure(this.options.fontFamily));
+    if (this.options.fontSize !== false) extensions.push(FontSize.configure(this.options.fontSize));
+    if (this.options.lineHeight !== false) extensions.push(LineHeight.configure(this.options.lineHeight));
+    if (this.options.textStyle !== false) extensions.push(TextStyle.configure(this.options.textStyle));
+    return extensions;
+  }
+});
+
+// node_modules/@tiptap/extension-subscript/dist/index.js
+var Subscript = Mark2.create({
+  name: "subscript",
+  addOptions() {
+    return { HTMLAttributes: {} };
+  },
+  parseHTML() {
+    return [{ tag: "sub" }, {
+      style: "vertical-align",
+      getAttrs(value) {
+        if (value !== "sub") return false;
+        return null;
+      }
+    }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "sub",
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes),
+      0
+    ];
+  },
+  addCommands() {
+    return {
+      setSubscript: () => ({ commands }) => {
+        return commands.setMark(this.name);
+      },
+      toggleSubscript: () => ({ commands }) => {
+        return commands.toggleMark(this.name);
+      },
+      unsetSubscript: () => ({ commands }) => {
+        return commands.unsetMark(this.name);
+      }
+    };
+  },
+  addKeyboardShortcuts() {
+    return { "Mod-,": () => this.editor.commands.toggleSubscript() };
+  }
+});
+var src_default4 = Subscript;
+
+// node_modules/@tiptap/extension-superscript/dist/index.js
+var Superscript = Mark2.create({
+  name: "superscript",
+  addOptions() {
+    return { HTMLAttributes: {} };
+  },
+  parseHTML() {
+    return [{ tag: "sup" }, {
+      style: "vertical-align",
+      getAttrs(value) {
+        if (value !== "super") return false;
+        return null;
+      }
+    }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "sup",
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes),
+      0
+    ];
+  },
+  addCommands() {
+    return {
+      setSuperscript: () => ({ commands }) => {
+        return commands.setMark(this.name);
+      },
+      toggleSuperscript: () => ({ commands }) => {
+        return commands.toggleMark(this.name);
+      },
+      unsetSuperscript: () => ({ commands }) => {
+        return commands.unsetMark(this.name);
+      }
+    };
+  },
+  addKeyboardShortcuts() {
+    return { "Mod-.": () => this.editor.commands.toggleSuperscript() };
+  }
+});
+var src_default5 = Superscript;
 
 // node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs
 var min2 = Math.min;
@@ -27844,14 +28692,14 @@ var Mention = Node3.create({
     return getSuggestions(this).map(Suggestion);
   }
 });
-var src_default2 = Mention;
+var src_default6 = Mention;
 
 // mention-node.js
 var KINDS = ["user", "item"];
 var ID_FORMAT = /^[0-9a-zA-Z]{1,12}$/;
 var validMention = (kind, id) => typeof kind === "string" && KINDS.includes(kind) && typeof id === "string" && ID_FORMAT.test(id);
 var tokenFor = (kind, id) => kind === "user" ? `[@user~${id}]` : `[#item~rep_item~${id}]`;
-var ObtMention = src_default2.extend({
+var ObtMention = src_default6.extend({
   // Markdown (export, draft recovery): SciNote's own token text, so a re-import restores the mention and core can still render it
   renderMarkdown: (node) => validMention(node.attrs?.kind, node.attrs?.id) ? tokenFor(node.attrs.kind, node.attrs.id) : "",
   // replace the parent's id/label/char attributes: no label may ever be stored
@@ -27879,11 +28727,380 @@ var ObtMention = src_default2.extend({
   }
 });
 
+// node_modules/@tiptap/extension-image/dist/index.js
+var inputRegex4 = /(?:^|\s)(!\[(.+|:?)]\((\S+)(?:(?:\s+)["'](\S+)["'])?\))$/;
+var Image = Node3.create({
+  name: "image",
+  addOptions() {
+    return {
+      inline: false,
+      allowBase64: false,
+      HTMLAttributes: {},
+      resize: false
+    };
+  },
+  inline() {
+    return this.options.inline;
+  },
+  group() {
+    return this.options.inline ? "inline" : "block";
+  },
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      title: { default: null },
+      width: { default: null },
+      height: { default: null }
+    };
+  },
+  parseHTML() {
+    return [{ tag: this.options.allowBase64 ? "img[src]" : 'img[src]:not([src^="data:"])' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["img", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)];
+  },
+  parseMarkdown: (token, helpers) => {
+    return helpers.createNode("image", {
+      src: token.href,
+      title: token.title,
+      alt: token.text
+    });
+  },
+  renderMarkdown: (node) => {
+    var _node$attrs$src, _node$attrs, _node$attrs$alt, _node$attrs2, _node$attrs$title, _node$attrs3;
+    const src = (_node$attrs$src = (_node$attrs = node.attrs) === null || _node$attrs === void 0 ? void 0 : _node$attrs.src) !== null && _node$attrs$src !== void 0 ? _node$attrs$src : "";
+    const alt = (_node$attrs$alt = (_node$attrs2 = node.attrs) === null || _node$attrs2 === void 0 ? void 0 : _node$attrs2.alt) !== null && _node$attrs$alt !== void 0 ? _node$attrs$alt : "";
+    const title = (_node$attrs$title = (_node$attrs3 = node.attrs) === null || _node$attrs3 === void 0 ? void 0 : _node$attrs3.title) !== null && _node$attrs$title !== void 0 ? _node$attrs$title : "";
+    return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
+  },
+  addNodeView() {
+    if (!this.options.resize || !this.options.resize.enabled || typeof document === "undefined") return null;
+    const { directions, minWidth, minHeight, alwaysPreserveAspectRatio } = this.options.resize;
+    const resizeManagedAttributes = /* @__PURE__ */ new Set([
+      "src",
+      "width",
+      "height"
+    ]);
+    return ({ node, getPos, HTMLAttributes, editor }) => {
+      const el = document.createElement("img");
+      el.draggable = false;
+      const mergedAttributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes);
+      Object.entries(mergedAttributes).forEach(([key, value]) => {
+        if (value != null) switch (key) {
+          case "src":
+          case "width":
+          case "height":
+            break;
+          default:
+            el.setAttribute(key, value);
+        }
+      });
+      if (mergedAttributes.src !== null) el.src = mergedAttributes.src;
+      let previousHTMLAttributes = { ...HTMLAttributes };
+      const syncImageSource = (src) => {
+        if (typeof src === "string" && src !== "") {
+          if (el.getAttribute("src") !== src) el.src = src;
+          return;
+        }
+        if (el.hasAttribute("src")) el.removeAttribute("src");
+        if (el.src !== "") el.src = "";
+      };
+      syncImageSource(HTMLAttributes.src);
+      const onUpdate = (updatedNode) => {
+        if (updatedNode.type !== node.type) return false;
+        const extensionAttributes = editor.extensionManager.attributes.filter((attribute) => attribute.type === updatedNode.type.name);
+        const newHTMLAttributes = getRenderedAttributes(updatedNode, extensionAttributes);
+        Object.keys(previousHTMLAttributes).forEach((key) => {
+          if (!resizeManagedAttributes.has(key) && !(key in newHTMLAttributes)) el.removeAttribute(key);
+        });
+        Object.entries(newHTMLAttributes).forEach(([key, value]) => {
+          if (resizeManagedAttributes.has(key)) return;
+          if (value != null) el.setAttribute(key, value);
+          else el.removeAttribute(key);
+        });
+        syncImageSource(newHTMLAttributes.src);
+        previousHTMLAttributes = newHTMLAttributes;
+        return true;
+      };
+      const nodeView = new ResizableNodeView({
+        element: el,
+        editor,
+        node,
+        getPos,
+        onResize: (width, height) => {
+          el.style.width = `${width}px`;
+          el.style.height = `${height}px`;
+        },
+        onCommit: (width, height) => {
+          const pos = getPos();
+          if (pos === void 0) return;
+          this.editor.chain().setNodeSelection(pos).updateAttributes(this.name, {
+            width,
+            height
+          }).run();
+        },
+        onUpdate,
+        options: {
+          directions,
+          min: {
+            width: minWidth,
+            height: minHeight
+          },
+          preserveAspectRatio: alwaysPreserveAspectRatio === true
+        }
+      });
+      const dom = nodeView.dom;
+      const showNodeView = () => {
+        dom.style.visibility = "";
+        dom.style.pointerEvents = "";
+      };
+      dom.style.visibility = "hidden";
+      dom.style.pointerEvents = "none";
+      if (el.complete && el.naturalWidth > 0) showNodeView();
+      else {
+        el.onload = showNodeView;
+        el.onerror = showNodeView;
+      }
+      return nodeView;
+    };
+  },
+  addCommands() {
+    return { setImage: (options) => ({ commands }) => {
+      return commands.insertContent({
+        type: this.name,
+        attrs: options
+      });
+    } };
+  },
+  addInputRules() {
+    return [nodeInputRule({
+      find: inputRegex4,
+      type: this.type,
+      getAttributes: (match) => {
+        const [, , alt, src, title] = match;
+        return {
+          src,
+          alt,
+          title
+        };
+      }
+    })];
+  }
+});
+var src_default7 = Image;
+
+// legacy.js
+var PRESERVED_PROPS = /* @__PURE__ */ new Set([
+  "padding-left",
+  "margin-left",
+  "list-style-type",
+  "width",
+  "height",
+  "border",
+  "border-collapse",
+  "border-color",
+  "border-style",
+  "border-width",
+  "background-color",
+  "vertical-align",
+  "text-align"
+]);
+var OWNED_BY_TEXTALIGN = /* @__PURE__ */ new Set(["paragraph", "heading"]);
+function parseDecls(style) {
+  const out = [];
+  for (const part of String(style || "").split(";")) {
+    const i = part.indexOf(":");
+    if (i < 0) continue;
+    const prop = part.slice(0, i).trim().toLowerCase(), value = part.slice(i + 1).trim().replace(/\s+/g, " ");
+    if (prop && value) out.push([prop, value]);
+  }
+  return out;
+}
+var keepStyle = (nodeType) => (el) => {
+  const decls = parseDecls(el.getAttribute("style")).filter(([p]) => PRESERVED_PROPS.has(p) && !(p === "text-align" && OWNED_BY_TEXTALIGN.has(nodeType)));
+  return decls.length ? decls.map(([p, v]) => `${p}: ${v}`).join("; ") : null;
+};
+var BLOCKS = ["paragraph", "heading", "bulletList", "orderedList", "listItem", "taskList", "taskItem", "blockquote", "codeBlock", "table", "tableRow", "tableCell", "tableHeader"];
+var PreservedAttrs = Extension.create({
+  name: "obtPreservedAttrs",
+  addGlobalAttributes() {
+    return [
+      ...BLOCKS.map((type) => ({
+        types: [type],
+        attributes: {
+          preservedStyle: { default: null, parseHTML: keepStyle(type), renderHTML: (a) => a.preservedStyle ? { style: a.preservedStyle } : {} }
+        }
+      })),
+      {
+        types: ["paragraph", "heading", "listItem", "blockquote", "tableCell", "tableHeader", "bulletList", "orderedList"],
+        attributes: { dir: {
+          default: null,
+          parseHTML: (el) => ["rtl", "ltr", "auto"].includes(el.getAttribute("dir")) ? el.getAttribute("dir") : null,
+          renderHTML: (a) => a.dir ? { dir: a.dir } : {}
+        } }
+      },
+      {
+        types: ["table"],
+        attributes: { border: {
+          default: null,
+          parseHTML: (el) => /^\d{1,2}$/.test(el.getAttribute("border") || "") ? el.getAttribute("border") : null,
+          renderHTML: (a) => a.border ? { border: a.border } : {}
+        } }
+      },
+      // TinyMCE code samples carry the language on <pre class="language-x"> (Tiptap reads it from <code>): keep the <pre> class verbatim
+      {
+        types: ["codeBlock"],
+        attributes: { preClass: {
+          default: null,
+          parseHTML: (el) => /^language-[\w+-]{1,30}$/.test(el.getAttribute("class") || "") ? el.getAttribute("class") : null,
+          renderHTML: (a) => a.preClass ? { class: a.preClass } : {}
+        } }
+      }
+    ];
+  }
+});
+var ObtTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      colStyles: {
+        default: null,
+        parseHTML: (el) => {
+          const cols = [...el.querySelectorAll(":scope > colgroup > col")];
+          const widths = cols.map((c) => parseDecls(c.getAttribute("style")).filter(([p]) => p === "width").map(([p, v]) => `${p}: ${v}`).join("; "));
+          return widths.some(Boolean) ? widths.join("|") : null;
+        },
+        renderHTML: () => ({})
+      }
+    };
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const out = this.parent({ node, HTMLAttributes });
+    if (!node.attrs.colStyles) return out;
+    const table = out[0] === "div" ? out[2] : out;
+    const cols = node.attrs.colStyles.split("|").map((st) => ["col", st ? { style: st } : {}]);
+    table[2] = ["colgroup", {}, ...cols];
+    if (!node.attrs.preservedStyle) table[1] = { ...table[1], style: void 0 };
+    return out;
+  }
+});
+var ObtAnchor = Node3.create({
+  name: "obtAnchor",
+  inline: true,
+  group: "inline",
+  atom: true,
+  selectable: false,
+  addAttributes() {
+    return { id: { default: null, parseHTML: (el) => /^[A-Za-z][\w:.-]{0,63}$/.test(el.getAttribute("id") || "") ? el.getAttribute("id") : null } };
+  },
+  parseHTML() {
+    return [{ tag: "a[id]:not([href])", priority: 60 }];
+  },
+  renderHTML({ node }) {
+    return ["a", node.attrs.id ? { id: node.attrs.id } : {}];
+  },
+  renderText() {
+    return "";
+  },
+  renderMarkdown: () => ""
+});
+var IMAGE_PLACEHOLDER_SRC = "";
+var TOKEN_FORMAT = /^[0-9a-zA-Z]{1,16}$/;
+var ObtImage = src_default7.extend({
+  addOptions() {
+    return { ...this.parent?.(), inline: true, allowBase64: false };
+  },
+  // data: images are never kept (see above)
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      src: { default: null, parseHTML: (el) => TOKEN_FORMAT.test(el.getAttribute("data-mce-token") || "") ? null : el.getAttribute("src") },
+      token: {
+        default: null,
+        parseHTML: (el) => TOKEN_FORMAT.test(el.getAttribute("data-mce-token") || "") ? el.getAttribute("data-mce-token") : null,
+        renderHTML: (a) => a.token ? { "data-mce-token": a.token } : {}
+      },
+      sourceType: {
+        default: null,
+        parseHTML: (el) => /^[\w-]{1,30}$/.test(el.getAttribute("data-source-type") || "") ? el.getAttribute("data-source-type") : null,
+        renderHTML: (a) => a.sourceType ? { "data-source-type": a.sourceType } : {}
+      }
+    };
+  },
+  // (case-insensitive: "DATA:" too)
+  parseHTML() {
+    return [{ tag: "img[data-mce-token]" }, { tag: "img[src]", getAttrs: (el) => /^\s*data:/i.test(el.getAttribute("src") || "") ? false : null }];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const attrs = node.attrs.token ? { ...HTMLAttributes, src: IMAGE_PLACEHOLDER_SRC } : HTMLAttributes;
+    return ["img", mergeAttributes(this.options.HTMLAttributes, attrs)];
+  },
+  renderMarkdown: (node) => node.attrs.token ? `![${node.attrs.alt || "image"}](scinote-image:${node.attrs.token})` : `![${node.attrs.alt || ""}](${node.attrs.src || ""})`
+});
+var ObtTextStyle = TextStyle.extend({
+  parseHTML() {
+    return [{ tag: "span", consuming: false, getAttrs: (el) => /(^|;)\s*(color|background-color)\s*:/i.test(el.getAttribute("style") || "") ? {} : false }];
+  }
+});
+var ObtLink = src_default.extend({
+  addAttributes() {
+    return { ...this.parent?.(), id: {
+      default: null,
+      parseHTML: (el) => /^[A-Za-z][\w:.-]{0,63}$/.test(el.getAttribute("id") || "") ? el.getAttribute("id") : null,
+      renderHTML: (a) => a.id ? { id: a.id } : {}
+    } };
+  }
+});
+var ObtTaskList = TaskList.extend({
+  parseHTML() {
+    return [
+      { tag: 'ul[data-type="taskList"]', priority: 60 },
+      { tag: "ul", priority: 60, getAttrs: (el) => el.querySelector(":scope > li.task-list-item") ? {} : false }
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["ul", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
+  }
+});
+var ObtTaskItem = TaskItem.configure({ nested: true }).extend({
+  addAttributes() {
+    return { checked: {
+      default: false,
+      keepOnSplit: false,
+      parseHTML: (el) => el.getAttribute("data-checked") === "true" || el.classList.contains("checked"),
+      renderHTML: () => ({})
+    } };
+  },
+  parseHTML() {
+    return [{ tag: 'li[data-type="taskItem"]', priority: 60 }, { tag: "li.task-list-item", priority: 60 }];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    return ["li", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { class: node.attrs.checked ? "task-list-item checked" : "task-list-item" }), 0];
+  }
+});
+
 // schema.js
-var SCHEMA_VERSION = 1;
-var schemaExtensions = (mention = ObtMention) => [
-  src_default.configure({ undoRedo: false, link: { openOnClick: false, autolink: true } }),
-  TableKit.configure({ table: { resizable: false } }),
+var SCHEMA_VERSION = 2;
+var schemaExtensions = (mention = ObtMention, image = ObtImage) => [
+  src_default2.configure({ undoRedo: false, link: false }),
+  ObtLink.configure({ openOnClick: false, autolink: true }),
+  ObtTaskList,
+  ObtTaskItem,
+  ObtTable.configure({ resizable: false }),
+  TableRow,
+  TableHeader,
+  TableCell,
+  src_default3.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right", "justify"] }),
+  ObtTextStyle,
+  Color,
+  BackgroundColor,
+  src_default4,
+  src_default5,
+  image,
+  ObtAnchor,
+  PreservedAttrs,
   mention
 ];
 var FIELD = "default";
@@ -27908,20 +29125,155 @@ function schemaFingerprint(extensions = schemaExtensions()) {
   return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
 }
 
-// convert.js
-var SCHEMA_FP = schemaFingerprint();
-var COMPATIBLE_SCHEMA_FPS = [];
-var CONVERT_VERSION = 1;
-var MirrorMention = ObtMention.configure({
-  renderHTML: ({ node }) => validMention(node.attrs.kind, node.attrs.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ""
-});
-var editorExtensions = schemaExtensions();
-var mirrorExtensions = schemaExtensions(MirrorMention);
-var schema = getSchema(editorExtensions);
-var seedDigest = (src) => createHash2("sha256").update(src, "utf8").digest("hex");
-var roomIdFor = (digest2) => createHash2("sha256").update(`obt-room|c${CONVERT_VERSION}|s${SCHEMA_VERSION}|f${SCHEMA_FP}|${digest2}`, "utf8").digest("hex");
-var seedClientId = (roomId) => 1 + parseInt(roomId.slice(0, 8), 16) % 2 ** 30;
+// canon.js
+import { Window as Window2 } from "happy-dom";
+var BLOCK = /* @__PURE__ */ new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "li", "table", "tr", "td", "th", "pre", "hr"]);
 var TOKEN = /\[@[^~\]\n]*~([0-9a-zA-Z]{1,12})\]|\[#[^~\]\n]*~rep_item~([0-9a-zA-Z]{1,12})\]/g;
+var IGNORED_DECL = /* @__PURE__ */ new Set(["min-width"]);
+var hex2 = (h2) => parseInt(h2, 16);
+function normColor(v) {
+  const s = v.trim().toLowerCase().replace(/\s+/g, "");
+  let m = /^#([0-9a-f]{3})$/.exec(s);
+  if (m) return `rgb(${[...m[1]].map((c) => hex2(c + c)).join(",")})`;
+  m = /^#([0-9a-f]{6})$/.exec(s);
+  if (m) return `rgb(${hex2(m[1].slice(0, 2))},${hex2(m[1].slice(2, 4))},${hex2(m[1].slice(4))})`;
+  return s;
+}
+var normDecls = (style) => parseDecls(style).filter(([p]) => !IGNORED_DECL.has(p)).map(([p, v]) => [p, /color/.test(p) ? normColor(v) : v.toLowerCase().replace(/\s+/g, " ").replace(/(\d)\.0+%/g, "$1%")]).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([p, v]) => `${p}:${v}`).join(";");
+function marksOf(el, marks) {
+  const t = el.tagName.toLowerCase(), m = new Set(marks);
+  if (t === "strong" || t === "b") m.add("bold");
+  if (t === "em" || t === "i") m.add("italic");
+  if (t === "s" || t === "strike" || t === "del") m.add("strike");
+  if (t === "u") m.add("underline");
+  if (t === "code") m.add("code");
+  if (t === "sub") m.add("sub");
+  if (t === "sup") m.add("sup");
+  if (t === "a" && el.getAttribute("href")) m.add(`link:${el.getAttribute("href")}${el.getAttribute("id") ? `#id=${el.getAttribute("id")}` : ""}`);
+  for (const [p, v] of parseDecls(el.getAttribute("style"))) {
+    if (p === "color") m.add(`color:${normColor(v)}`);
+    else if (p === "background-color" && !BLOCK.has(t)) m.add(`bg:${normColor(v)}`);
+    else if (p === "text-decoration" && /underline/.test(v)) m.add("underline");
+    else if (p === "text-decoration" && /line-through/.test(v)) m.add("strike");
+  }
+  return m;
+}
+function canon(html) {
+  const win = new Window2();
+  const out = [];
+  try {
+    const box = win.document.createElement("div");
+    box.innerHTML = String(html || "");
+    const text = (s, marks, pre) => {
+      if (!pre) s = s.replace(/ /g, " ").replace(/\s+/g, " ");
+      if (!s) return;
+      const key = [...marks].sort().join("+");
+      TOKEN.lastIndex = 0;
+      let last = 0, m;
+      const push = (t) => {
+        if (!t) return;
+        const prev = out[out.length - 1];
+        if (prev && prev.t === "text" && prev.m === key) prev.s += t;
+        else out.push({ t: "text", m: key, s: t });
+      };
+      if (!marks.has("code") && !pre) {
+        while (m = TOKEN.exec(s)) {
+          push(s.slice(last, m.index));
+          out.push({ t: "mention", k: m[1] ? "user" : "item", id: m[1] || m[2] });
+          last = m.index + m[0].length;
+        }
+      }
+      push(s.slice(last));
+    };
+    const walk = (node, marks, pre, parentTag) => {
+      for (const child of [...node.childNodes]) {
+        if (child.nodeType === 3) {
+          text(child.textContent, marks, pre);
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        const tag = child.tagName.toLowerCase();
+        if (tag === "br") {
+          out.push({ t: "br" });
+          continue;
+        }
+        if (tag === "img") {
+          const token = child.getAttribute("data-mce-token");
+          out.push({
+            t: "img",
+            token: token || null,
+            src: token ? null : child.getAttribute("src"),
+            alt: child.getAttribute("alt") || null,
+            w: child.getAttribute("width") || null,
+            h: child.getAttribute("height") || null,
+            st: child.getAttribute("data-source-type") || null
+          });
+          continue;
+        }
+        if (tag === "a" && child.getAttribute("id")) out.push({ t: "anchor", id: child.getAttribute("id") });
+        if (tag === "a" && !child.getAttribute("href")) {
+          walk(child, marks, pre, parentTag);
+          continue;
+        }
+        if (tag === "col") {
+          const st = normDecls(child.getAttribute("style"));
+          if (st) out.push({ t: "col", s: st });
+          continue;
+        }
+        if (tag === "colgroup") {
+          walk(child, marks, pre, parentTag);
+          continue;
+        }
+        if (BLOCK.has(tag)) {
+          const wrapper = tag === "p" && ["li", "td", "th"].includes(parentTag) && !child.getAttribute("style") && !child.getAttribute("dir");
+          if (!wrapper) {
+            const attrs = { s: normDecls(child.getAttribute("style")), dir: child.getAttribute("dir") || "" };
+            if (tag === "ol") attrs.start = child.getAttribute("start") || "1";
+            if (tag === "li") {
+              const c = ` ${child.getAttribute("class") || ""} `;
+              attrs.task = c.includes(" task-list-item ") ? c.includes(" checked ") ? "done" : "open" : "";
+            }
+            if (tag === "td" || tag === "th") {
+              attrs.cs = child.getAttribute("colspan") || "1";
+              attrs.rs = child.getAttribute("rowspan") || "1";
+            }
+            if (tag === "table") attrs.border = child.getAttribute("border") || "";
+            if (tag === "pre") attrs.cls = child.getAttribute("class") || "";
+            out.push({ t: "open", tag, ...attrs });
+          } else if (out.length && out[out.length - 1].t !== "open") out.push({ t: "sep" });
+          walk(child, tag === "pre" ? /* @__PURE__ */ new Set() : marks, pre || tag === "pre", tag === "p" && wrapper ? parentTag : tag);
+          if (!wrapper) out.push({ t: "close", tag });
+          continue;
+        }
+        walk(child, marksOf(child, marks), pre, parentTag);
+      }
+    };
+    walk(box, /* @__PURE__ */ new Set(), false, "");
+  } finally {
+    win.happyDOM.close();
+  }
+  for (let i = 0; i < out.length; i++) {
+    const o = out[i];
+    if (o.t !== "text" || o.m.includes("code")) continue;
+    const prev = out[i - 1], next = out[i + 1];
+    if (!prev || ["open", "close", "sep", "br"].includes(prev.t)) o.s = o.s.replace(/^ +/, "");
+    if (!next || ["open", "close", "sep", "br"].includes(next.t)) o.s = o.s.replace(/ +$/, "");
+  }
+  let res = out.filter((o) => !(o.t === "text" && o.s === ""));
+  res = res.filter((o, i) => !(o.t === "sep" && (res[i + 1]?.t === "close" || res[i + 1]?.t === "sep")));
+  while (res.length >= 2 && res[res.length - 1].t === "close" && res[res.length - 1].tag === "p" && res[res.length - 2].t === "open" && res[res.length - 2].tag === "p") res = res.slice(0, -2);
+  return res;
+}
+function canonDiff(a, b) {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) return { at: i, source: a[i] ?? null, result: b[i] ?? null };
+  }
+  return null;
+}
+
+// tokens.js
+var TOKEN2 = /\[@[^~\]\n]*~([0-9a-zA-Z]{1,12})\]|\[#[^~\]\n]*~rep_item~([0-9a-zA-Z]{1,12})\]/g;
 function splitTokens(node, parentType) {
   if (!node.content) return node;
   const out = [];
@@ -27933,9 +29285,9 @@ function splitTokens(node, parentType) {
     }
     let last = 0;
     const s = child.text;
-    TOKEN.lastIndex = 0;
+    TOKEN2.lastIndex = 0;
     let m;
-    while (m = TOKEN.exec(s)) {
+    while (m = TOKEN2.exec(s)) {
       const [kind, id] = m[1] ? ["user", m[1]] : ["item", m[2]];
       if (m.index > last) out.push({ ...child, text: s.slice(last, m.index) });
       out.push({ type: "mention", attrs: { kind, id } });
@@ -27946,17 +29298,40 @@ function splitTokens(node, parentType) {
   }
   return { ...node, content: out };
 }
-var WIDTH_STYLE = /^\s*((min-)?width:\s*[\d.]+px;?\s*)+$/;
-var CELL = ["colspan", "rowspan", "colwidth", "data-colwidth", "style=width"];
+
+// convert.js
+var SCHEMA_FP = schemaFingerprint();
+var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5"];
+var CONVERT_VERSION = 1;
+var canonApi = { canon, canonDiff };
+var MirrorMention = ObtMention.configure({
+  renderHTML: ({ node }) => validMention(node.attrs.kind, node.attrs.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ""
+});
+var editorExtensions = schemaExtensions();
+var mirrorExtensions = schemaExtensions(MirrorMention);
+var schema = getSchema(editorExtensions);
+var seedDigest = (src) => createHash2("sha256").update(src, "utf8").digest("hex");
+var roomIdFor = (digest2) => createHash2("sha256").update(`obt-room|c${CONVERT_VERSION}|s${SCHEMA_VERSION}|f${SCHEMA_FP}|${digest2}`, "utf8").digest("hex");
+var seedClientId = (roomId) => 1 + parseInt(roomId.slice(0, 8), 16) % 2 ** 30;
+var WIDTH_STYLE = /^\s*(((min-)?width):\s*[\d.]+(px|%);?\s*)+$/;
+var INLINE_STYLE_PROPS = /* @__PURE__ */ new Set(["color", "background-color", "text-decoration"]);
+var BLOCK_ATTRS = ["style=block", "dir"];
+var CELL = ["colspan", "rowspan", "colwidth", "data-colwidth", ...BLOCK_ATTRS];
 var SUPPORTED = {
-  p: [],
+  p: BLOCK_ATTRS,
+  h1: BLOCK_ATTRS,
+  h2: BLOCK_ATTRS,
+  h3: BLOCK_ATTRS,
+  h4: BLOCK_ATTRS,
+  h5: BLOCK_ATTRS,
+  h6: BLOCK_ATTRS,
+  blockquote: BLOCK_ATTRS,
+  ul: BLOCK_ATTRS,
+  ol: ["start", "type", ...BLOCK_ATTRS],
+  li: [...BLOCK_ATTRS, "class=task"],
+  hr: [],
   br: [],
-  h1: [],
-  h2: [],
-  h3: [],
-  h4: [],
-  h5: [],
-  h6: [],
+  div: [],
   strong: [],
   b: [],
   em: [],
@@ -27965,26 +29340,24 @@ var SUPPORTED = {
   strike: [],
   del: [],
   u: [],
+  sub: [],
+  sup: [],
   code: [],
-  pre: [],
-  blockquote: [],
-  ul: [],
-  ol: ["start", "type"],
-  li: [],
-  hr: [],
-  a: ["href", "target", "rel"],
-  div: [],
-  table: ["style=width"],
+  pre: ["class=language"],
+  a: ["href", "target", "rel", "id"],
+  img: ["src", "alt", "title", "width", "height", "data-mce-token", "data-source-type", "class=img-responsive"],
+  table: ["style=block", "border"],
   thead: [],
   tbody: [],
   tfoot: [],
-  tr: [],
+  tr: ["style=block"],
   th: CELL,
   td: CELL,
   colgroup: [],
   col: ["style=width"],
-  span: ["data-type", "data-kind", "data-id", "class=obt-mention"]
+  span: ["data-type", "data-kind", "data-id", "class=obt-mention", "style=inline"]
 };
+var declsOk = (value, pred) => parseDecls(value).every(([prop, v]) => pred(prop, v));
 function conversionIssues(root) {
   const issues = /* @__PURE__ */ new Set();
   for (const el of root.querySelectorAll("*")) {
@@ -27994,8 +29367,9 @@ function conversionIssues(root) {
       continue;
     }
     for (const { name, value } of [...el.attributes]) {
-      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention";
+      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
       if (!ok) issues.add(`${tag}[${name}]`);
+      if (tag === "img" && name === "src" && /^data:/i.test(value)) issues.add("img[src=data:]");
     }
   }
   return [...issues].sort();
@@ -28019,19 +29393,29 @@ function htmlToUpdate(html) {
   prosemirrorJSONToYXmlFragment(schema, json, doc3.getXmlFragment(FIELD));
   const update = Y2.encodeStateAsUpdate(doc3);
   doc3.destroy();
-  const win = new Window2();
+  const win = new Window3();
   let unsupported = [], srcText = "";
   try {
     const box = win.document.createElement("div");
     box.innerHTML = src;
     unsupported = conversionIssues(box);
-    srcText = norm(box.textContent.replace(TOKEN, " "));
+    srcText = norm(box.textContent.replace(TOKEN2, " "));
   } finally {
     win.happyDOM.close();
   }
   const outText = norm(jsonText(json));
   const textLoss = srcText.length ? Math.max(0, 1 - outText.length / srcText.length) : 0;
-  return { update, json, digest: digest2, roomId, clientId: doc3.clientID, report: { unsupported, textLoss, lossy: unsupported.length > 0 || textLoss > 0.02 } };
+  let diff = null;
+  try {
+    const d = new Y2.Doc();
+    Y2.applyUpdate(d, update);
+    diff = canonDiff(canon(src), canon(ydocToHtml(d)));
+    d.destroy();
+  } catch (e) {
+    diff = { error: e.message };
+  }
+  const lossy = unsupported.length > 0 || textLoss > 0.02 || diff !== null;
+  return { update, json, digest: digest2, roomId, clientId: doc3.clientID, report: { unsupported, textLoss, diff, lossy } };
 }
 var baseMark = (k) => k.replace(/--[A-Za-z0-9+/=]+$/, "");
 function schemaIssues(ydoc) {
@@ -28045,6 +29429,7 @@ function schemaIssues(ydoc) {
           continue;
         }
         for (const a of Object.keys(child.getAttributes())) if (!(a in (type.spec.attrs || {}))) issues.add(`${child.nodeName}[${a}]`);
+        if (child.nodeName === "image" && /^\s*data:/i.test(String(child.getAttribute("src") || ""))) issues.add("image[src=data:]");
         walk(child);
       } else if (child instanceof Y2.XmlText) {
         for (const op of child.toDelta()) {
@@ -28070,6 +29455,17 @@ function schemaIssues(ydoc) {
   }
   return [...issues].sort();
 }
+function mentionedUsers(ydoc) {
+  const ids = /* @__PURE__ */ new Set();
+  const walk = (el) => {
+    for (const c of el.toArray()) if (c instanceof Y2.XmlElement) {
+      if (c.nodeName === "mention" && c.getAttribute("kind") === "user" && /^[0-9a-zA-Z]{1,12}$/.test(String(c.getAttribute("id") || ""))) ids.add(String(c.getAttribute("id")));
+      walk(c);
+    }
+  };
+  walk(ydoc.getXmlFragment(FIELD));
+  return [...ids];
+}
 function ydocToHtml(ydoc) {
   return generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions);
 }
@@ -28077,7 +29473,9 @@ export {
   COMPATIBLE_SCHEMA_FPS,
   CONVERT_VERSION,
   SCHEMA_FP,
+  canonApi,
   htmlToUpdate,
+  mentionedUsers,
   roomIdFor,
   schemaIssues,
   seedClientId,

@@ -2,7 +2,7 @@
 // Gate for P1 step 1: shared schema + server conversions on the pinned Node 22 image. Synthetic content only.
 // Run: apptainer exec --bind <addon>/sync:/sync --pwd /sync node22.sif node test/convert_fixtures.mjs
 import * as Y from 'yjs';
-import { htmlToUpdate, ydocToHtml, schemaIssues } from '../convert.bundle.mjs';
+import { htmlToUpdate, ydocToHtml, schemaIssues, mentionedUsers, canonApi as canonMod } from '../convert.bundle.mjs';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, detail = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${detail}`); } };
@@ -36,11 +36,16 @@ const r3 = ydocToHtml(docFrom(c3.update));
 ok('mirror uses core token text', r3.replace(/<[^>]+>/g, '').includes('Ask [@user~a1B] about [#item~rep_item~2jD] today'), r3);
 ok('mirror has no generic chip text', !r3.includes('@person') && !r3.includes('@item<'), r3);
 
-// 4. unsupported content is REPORTED, never silent
+// 4. unsupported content is REPORTED, never silent; images are supported now (token kept, stored src never kept)
 const img = '<p>before</p><p><img src="x.png" data-mce-token="1"></p><iframe src="https://example.org"></iframe><p>after</p>';
 const c4 = htmlToUpdate(img);
-ok('img/iframe flagged', c4.report.lossy && c4.report.unsupported.includes('img') && c4.report.unsupported.includes('iframe'), JSON.stringify(c4.report));
+ok('iframe flagged (image supported)', c4.report.lossy && c4.report.unsupported.includes('iframe') && !c4.report.unsupported.includes('img'), JSON.stringify(c4.report));
 ok('text around unsupported kept', roundTrip(img).includes('before') && roundTrip(img).includes('after'));
+const tokImg = roundTrip('<p><img src="/rails/active_storage/blobs/secret.png" data-mce-token="2jA" alt="gel" width="320"></p>');
+ok('token image keeps its token, never the stored src', tokImg.includes('data-mce-token="2jA"') && !tokImg.includes('secret.png'), tokImg);
+ok('token image written with src="" (as core stores it), never a data: URI', /<img[^>]*src=""/.test(tokImg) && !/data:/.test(tokImg), tokImg);
+ok('a data: image is never kept (core would extract it into a new attachment on every save)', htmlToUpdate('<p><img src="data:image/png;base64,iVBORw0KGgo="></p>').report.lossy && !roundTrip('<p><img src="data:image/png;base64,iVBORw0KGgo="></p>').includes('data:'));
+ok('core-saved token image (src="" + img-responsive) re-seeds lossless', !htmlToUpdate('<p><img src="" data-mce-token="2jA" class="img-responsive" alt="gel"></p>').report.lossy, JSON.stringify(htmlToUpdate('<p><img src="" data-mce-token="2jA" class="img-responsive" alt="gel"></p>').report));
 
 // 5. dangerous markup does not survive into the mirror
 const evil = '<p><a href="javascript:alert(1)">x</a><script>alert(2)</script><span onclick="alert(3)">y</span></p>';
@@ -72,17 +77,46 @@ ok('roomId deterministic', ra.roomId === rb.roomId && /^[0-9a-f]{64}$/.test(ra.r
 ok('roomId is not the raw html digest', ra.roomId !== ra.digest);
 ok('clientId derived from roomId', ra.clientId === 1 + (parseInt(ra.roomId.slice(0, 8), 16) % 2 ** 30));
 
-// 7d. allow-list loss gate: unsupported STRUCTURE is flagged even when all its text survives
-const flagged = (html, issue) => { const r = htmlToUpdate(html).report; return r.lossy && r.textLoss === 0 && r.unsupported.includes(issue); };
-ok('alignment style flagged', flagged('<p style="text-align:right">Result</p>', 'p[style]'), JSON.stringify(htmlToUpdate('<p style="text-align:right">Result</p>').report));
+// 7d. SciNote's own formats are LOSSLESS now; anything else is still flagged even when its text survives
+const lossless = (html) => { const r = htmlToUpdate(html).report; return !r.lossy; };
+const flagged = (html, issue) => { const r = htmlToUpdate(html).report; return r.lossy && r.textLoss === 0 && (!issue || r.unsupported.includes(issue)); };
+ok('alignment lossless', lossless('<p style="text-align: right;">Result</p>'), JSON.stringify(htmlToUpdate('<p style="text-align: right;">Result</p>').report));
+ok('sub/sup lossless', lossless('<p>H<sub>2</sub>O and x<sup>2</sup></p>'));
+ok('text color lossless', lossless('<p><span style="color: rgb(224, 62, 45);">red</span></p>'));
+ok('cell background lossless', lossless('<table><tbody><tr><td style="background-color: #ff0;"><p>x</p></td></tr></tbody></table>'));
 ok('legacy align attribute flagged', flagged('<p align="center">Result</p>', 'p[align]'));
 ok('definition list flagged', flagged('<dl><dt>term</dt><dd>definition</dd></dl>', 'dl'));
-ok('sub/sup flagged', flagged('<p>H<sub>2</sub>O and x<sup>2</sup></p>', 'sub'));
-ok('font/color flagged', flagged('<p><span style="color:red">red</span></p>', 'span[style]'));
+ok('font family flagged', flagged('<p><span style="font-family: Courier;">x</span></p>', 'span[style]'));
 ok('class flagged', flagged('<p class="text-right">x</p>', 'p[class]'));
-ok('cell background flagged', flagged('<table><tbody><tr><td style="background:#ff0"><p>x</p></td></tr></tbody></table>', 'td[style]'));
-ok('supported table attrs not flagged', !htmlToUpdate('<table style="min-width: 50px;"><colgroup><col style="min-width: 25px;"></colgroup><tbody><tr><td colspan="2" rowspan="1"><p>x</p></td></tr></tbody></table>').report.lossy);
-ok('links with target/rel not flagged', !htmlToUpdate('<p><a href="https://example.org" target="_blank" rel="noopener noreferrer nofollow">l</a></p>').report.lossy);
+ok('unknown block style flagged', flagged('<p style="line-height: 3;">x</p>', 'p[style]'));
+ok('supported table attrs not flagged', lossless('<table style="min-width: 50px;"><colgroup><col style="min-width: 25px;"></colgroup><tbody><tr><td colspan="2" rowspan="1"><p>x</p></td></tr></tbody></table>'), JSON.stringify(htmlToUpdate('<table style="min-width: 50px;"><colgroup><col style="min-width: 25px;"></colgroup><tbody><tr><td colspan="2" rowspan="1"><p>x</p></td></tr></tbody></table>').report));
+ok('links with target/rel not flagged', lossless('<p><a href="https://example.org" target="_blank" rel="noopener noreferrer nofollow">l</a></p>'));
+
+// 7d2. REAL TinyMCE output (generated from SciNote's TinyMCE 6.8.6 plugin set): every format converts losslessly
+import { readFileSync } from 'node:fs';
+const tiny = JSON.parse(readFileSync(new URL('./tinymce_fixtures.json', import.meta.url), 'utf8'));
+for (const [name, html] of Object.entries(tiny)) {
+  if (name.startsWith('_')) continue;
+  const r = htmlToUpdate(html).report;
+  ok(`TinyMCE ${name}: lossless`, !r.lossy, JSON.stringify(r));
+  ok(`TinyMCE ${name}: mirror re-seeds lossless + stable`, !htmlToUpdate(roundTrip(html)).report.lossy && roundTrip(roundTrip(html)) === roundTrip(html));
+}
+
+// 7d2b. links that are also fragment targets keep their id; an uppercase DATA: image is not kept; a data: image in Yjs state is rejected
+ok('link id kept (lossless)', !htmlToUpdate('<p><a href="https://example.org" id="ref1">x</a></p>').report.lossy && roundTrip('<p><a href="https://example.org" id="ref1">x</a></p>').includes('id="ref1"'));
+ok('EMPTY linked anchor (href + id, no text) is flagged, never silently dropped', htmlToUpdate('<p><a href="#x" id="t1"></a>text</p>').report.lossy);
+ok('uppercase DATA: image not kept', !roundTrip('<p><img src="DATA:image/png;base64,iVBORw0KGgo="></p>').toLowerCase().includes('data:'));
+{ const d = new Y.Doc(); const f = d.getXmlFragment('default'); const p = new Y.XmlElement('paragraph'); const im = new Y.XmlElement('image'); im.setAttribute('src', 'data:image/png;base64,AAAA'); p.insert(0, [im]); f.insert(0, [p]);
+  ok('data: image in Yjs state is rejected before saving', schemaIssues(d).includes('image[src=data:]'), JSON.stringify(schemaIssues(d))); }
+
+// 7d4. checklists written by the earlier Toast UI pane are lossless; the checked state is meaningful
+const toastChecklist = '<ul><li class="task-list-item checked"><p>Weigh 30 mg tissue</p></li><li class="task-list-item"><p>Record RIN</p></li></ul>';
+ok('Toast UI checklist lossless', !htmlToUpdate(toastChecklist).report.lossy, JSON.stringify(htmlToUpdate(toastChecklist).report));
+ok('Toast UI checklist keeps checked state in the mirror', roundTrip(toastChecklist).includes('class="task-list-item checked"') && roundTrip(toastChecklist).includes('class="task-list-item"'), roundTrip(toastChecklist));
+ok('checked vs unchecked is a meaningful difference', (() => { const { canon: c, canonDiff: d } = canonMod; return d(c('<ul><li class="task-list-item checked"><p>a</p></li></ul>'), c('<ul><li class="task-list-item"><p>a</p></li></ul>')) !== null; })());
+
+// 7d3. the result comparison catches what the allow-list cannot: same tags, different meaning
+ok('reordered/changed content detected by canon', (() => { const { canon: c, canonDiff: d } = canonMod; return d(c('<p>ab</p>'), c('<p>ba</p>')) !== null && d(c('<p>a  b</p>'), c('<p>a b</p>')) === null && d(c('<pre>a  b</pre>'), c('<pre>a b</pre>')) !== null; })());
 
 // 7e. our own mirror (e.g. copied by task duplication) re-seeds WITHOUT needing approval
 const mirror = roundTrip(rich + table + legacy);
@@ -103,6 +137,9 @@ ok('seeded doc is compatible', schemaIssues(docFrom(htmlToUpdate(rich + table + 
   ok('unknown mark is reported', schemaIssues(d).includes('mark:highlight'), JSON.stringify(schemaIssues(d))); }
 { const d = new Y.Doc(); const f = d.getXmlFragment('default'); const li = new Y.XmlElement('listItem'); li.insert(0, [new Y.XmlText('x')]); f.insert(0, [li]);
   ok('content-rule violation is reported', schemaIssues(d).some((i) => i.startsWith('content:')), JSON.stringify(schemaIssues(d))); }
+
+// 7h. mentioned users come from mention NODES only (a token inside code is text)
+ok('mentionedUsers: nodes only, users only, unique', JSON.stringify(mentionedUsers(docFrom(htmlToUpdate('<p>[@A~a1B] and [@A~a1B] and [#I~rep_item~2jD]</p><pre><code>[@B~zz9]</code></pre><p><code>[@C~cc1]</code></p>').update))) === '["a1B"]');
 
 // 8. mirror is a fixed point (html -> doc -> html -> doc -> html)
 const once = roundTrip(rich + table + legacy), twice = roundTrip(once);

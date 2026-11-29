@@ -21,7 +21,7 @@ module OpenbenchTaskLayout
                        schema_fp: doc.schema_fp }
       else
         render json: { generation: 0, seed_html: task.description.to_s,
-                       approved_digests: NoteApproval.where(my_module_id: task.id).pluck(:seed_digest),
+                       approved_room_ids: NoteApproval.where(my_module_id: task.id).where.not(room_id: nil).pluck(:room_id),
                        toast_markdown: TaskNote.exists?(my_module_id: task.id) }
       end
     end
@@ -47,7 +47,7 @@ module OpenbenchTaskLayout
       ::MyModule.transaction do
         task = ::MyModule.lock.find_by(id: params[:id])
         next result = [:not_found] unless task
-        next result = [:readonly] if task.archived_branch?
+        next result = [:readonly] if task.archived_branch? || !OpenbenchTaskLayout.collab_notes_enabled?   # cutover flag off: no writer
 
         doc = NoteDoc.lock.find_by(my_module_id: task.id)
         # a state from ANOTHER history (other seed / conversion) must never be stored over this one, at any generation
@@ -59,10 +59,17 @@ module OpenbenchTaskLayout
         # first commit: the description must still be the exact revision the room was seeded from (a newer revision may need its own
         # conversion approval) -> refuse; the sync server reloads the room from the current description
         next result = [:seed_changed, digest(current)] if doc.nil? && digest(current) != expected
-        # drift: the description changed outside the editor since we last wrote (or since the seed was read) -> keep that version
-        if expected.present? && digest(current) != expected
-          NoteVersion.create!(my_module: task, kind: 'external', content: current, created_at: Time.current)
+        # drift: the description changed outside the editor since we last wrote -> NOTHING is written; an editor must review it
+        # (Versions) and acknowledge it (NoteActionsController#acknowledge_external archives it) before the note may replace it
+        if doc && expected.present? && digest(current) != expected
+          # archived NOW (once per revision) so editors can review exactly this revision under Versions before acknowledging it
+          last_ext = NoteVersion.where(my_module_id: task.id, kind: 'external').order(created_at: :desc).first
+          last_ext = NoteVersion.create!(my_module: task, kind: 'external', content: current, created_at: Time.current) unless last_ext&.content == current
+          next result = [:description_changed, digest(current), last_ext.id]
         end
+        # a seed whose conversion loses content may be committed only with an approval for THIS room identity
+        next result = [:approval_required] if doc.nil? && params[:lossy_seed].to_s == 'true' &&
+                                              !NoteApproval.exists?(my_module_id: task.id, room_id: room_id)
         if doc.nil?
           NoteVersion.create!(my_module: task, kind: 'original_html', content: seed_html, created_at: Time.current) if seed_html
           toast = TaskNote.find_by(my_module_id: task.id)
@@ -71,17 +78,33 @@ module OpenbenchTaskLayout
           end
           doc = NoteDoc.new(my_module_id: task.id, generation: 0, seed_digest: expected, room_id: room_id)
         end
-        task.update!(description: html)
+        # mention notification intents: users mentioned now but not in the previously PUBLISHED note (on the first commit: the description
+        # being replaced, so converting a note never re-notifies its existing mentions); written in this same transaction
+        mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| (Base62.decode(b) rescue nil) }.uniq
+        previous = doc.persisted? && !doc.mentioned_user_ids.nil? ? doc.mentioned_user_ids : current.scan(/\[@[^~\]]*~([0-9a-zA-Z]+)\]/).flatten.filter_map { |b| (Base62.decode(b) rescue nil) }
+        newly = mentioned - previous
+        OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }   # the ONLY allowed description writer
         doc.assign_attributes(ydoc: state, generation: doc.generation + 1, mirrored_digest: digest(task.description.to_s),
-                              schema_fp: params[:schema_fp].to_s.first(32).presence)
+                              schema_fp: params[:schema_fp].to_s.first(32).presence, mentioned_user_ids: mentioned)
         doc.save!
+        if newly.any?
+          now = Time.current
+          NoteNotification.insert_all(newly.map { |uid| { my_module_id: task.id, generation: doc.generation, recipient_id: uid, status: 'pending', created_at: now } },
+                                      unique_by: 'index_obt_note_notifications_once')
+        end
+        @notify_task = task.id if NoteNotification.pending.exists?(my_module_id: task.id)   # also drains intents left by an earlier failure
+        NoteVersion.checkpoint!(task, task.description.to_s, doc.generation)   # periodic snapshot, same transaction
         result = [:ok, doc.generation]
       end
 
+      # delivery AFTER the commit (a rolled-back save never notifies); pending intents of earlier commits are drained too
+      DeliverNoteNotificationsJob.perform_later(@notify_task) if result&.first == :ok && @notify_task
       case result&.first
       when :ok then render json: { generation: result[1] }
       when :conflict then render_conflict(result[1])
       when :seed_changed then render json: { error: 'seed_changed', generation: 0, seed_digest: result[1] }, status: :conflict
+      when :description_changed then render json: { error: 'description_changed', current_digest: result[1], version_id: result[2] }, status: :conflict
+      when :approval_required then render json: { error: 'approval_required' }, status: :conflict
       when :replaced then render json: { error: 'replaced', generation: result[1].generation, room_id: result[1].room_id }, status: :conflict
       when :readonly then render json: { error: 'readonly' }, status: :forbidden
       when :not_found then head :not_found
@@ -91,6 +114,14 @@ module OpenbenchTaskLayout
       render_conflict(NoteDoc.find_by(my_module_id: params[:id]))
     rescue ActiveRecord::RecordInvalid, ArgumentError => e
       render json: { error: e.message }, status: :unprocessable_entity
+    end
+
+    # Independent retry path for mention notifications (called by the sync server every few minutes): re-enqueue delivery for every task
+    # that still has pending intents older than a grace period (e.g. the process died between the commit and the enqueue).
+    def sweep_notifications
+      task_ids = NoteNotification.pending.where(created_at: ...30.seconds.ago).distinct.pluck(:my_module_id)
+      task_ids.each { |id| DeliverNoteNotificationsJob.perform_later(id) }
+      render json: { enqueued: task_ids.size }
     end
 
     # Body: { user_id, my_module_id } -> { can_read, can_edit }. Called by the sync server when a connection opens (fail closed).
@@ -103,7 +134,7 @@ module OpenbenchTaskLayout
       user.current_team_id = task.team.id
       member = can_read_team?(user, task.team)
       render json: { can_read: member && can_read_my_module?(user, task),
-                     can_edit: member && can_update_my_module_description?(user, task) }
+                     can_edit: member && can_update_my_module_description?(user, task) && OpenbenchTaskLayout.collab_notes_enabled? }
     end
 
     private

@@ -1,8 +1,13 @@
 <%# SPDX-License-Identifier: MPL-2.0 %>
 <%# Two-column task layout: Details full width; Notes (left, sticky) beside Protocol (right). %>
 <style>
-  /* SciNote's own TinyMCE Notes is replaced by the markdown panel (#obt-notes). */
+<% if OpenbenchTaskLayout.collab_notes_enabled? %>
+  /* SciNote's own Notes editor is replaced by the collaborative pane (#obt-notes-root) while the cutover flag is on. */
   .obt-task-side-by-side #myModuleShow .task-section:has([data-e2e="e2e-BT-task-notes-visibilityToggle"]) { display: none !important; }
+<% end %>
+  .obt-notes__fallback { color: #374151; }
+  .obt-notes__fallback[hidden], #obt-editor[hidden] { display: none !important; }
+  #obt-editor .ProseMirror { min-height: 12rem; outline: none; }
   .obt-notes { background: #fff; margin: 1rem 0; padding: 0 1rem 1rem; min-width: 0; }
   .obt-notes__header { display: flex; align-items: center; gap: 1rem; padding: 1rem 0; flex-wrap: wrap; }
   .obt-notes__toggle { background: none; border: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0 .25rem; }

@@ -15,11 +15,14 @@ import { schemaExtensions, schemaFingerprint, SCHEMA_VERSION, FIELD } from './sc
 export const SCHEMA_FP = schemaFingerprint();
 // Fingerprints of EARLIER schemas whose stored notes have been VERIFIED to be edited safely by this one (add one only after checking
 // that its attribute semantics are unchanged); any other recorded fingerprint locks the note read-only.
-export const COMPATIBLE_SCHEMA_FPS = [];
+export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5"];   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
 // EXPLICIT conversion version: bump on ANY change to how HTML becomes a document (parse rules, token handling, normalization).
 // It is part of the room identity, so a different conversion of the same HTML is a different note history (never merged).
 export const CONVERT_VERSION = 1;
 import { ObtMention, validMention, tokenFor } from './mention-node.js';
+import { PRESERVED_PROPS, parseDecls } from './legacy.js';
+import { canon, canonDiff } from './canon.js';
+export const canonApi = { canon, canonDiff };
 
 // The mirror writes mentions as SciNote's own token text, which core renders/links with its own permission checks.
 const MirrorMention = ObtMention.configure({
@@ -39,38 +42,24 @@ export const seedDigest = (src) => createHash('sha256').update(src, 'utf8').dige
 export const roomIdFor = (digest) => createHash('sha256').update(`obt-room|c${CONVERT_VERSION}|s${SCHEMA_VERSION}|f${SCHEMA_FP}|${digest}`, 'utf8').digest('hex');
 export const seedClientId = (roomId) => 1 + (parseInt(roomId.slice(0, 8), 16) % 2 ** 30);
 
-// Core tokens (any label, incl. real names in legacy notes) -> mention nodes; the label is dropped (names are never stored).
-const TOKEN = /\[@[^~\]\n]*~([0-9a-zA-Z]{1,12})\]|\[#[^~\]\n]*~rep_item~([0-9a-zA-Z]{1,12})\]/g;
-function splitTokens(node, parentType) {
-  if (!node.content) return node;
-  const out = [];
-  for (const child of node.content) {
-    // code (block or inline-code mark) stays LITERAL: a token there is example text, not a mention
-    const inCode = node.type === 'codeBlock' || parentType === 'codeBlock' || (child.marks || []).some((m) => m.type === 'code');
-    if (child.type !== 'text' || inCode) { out.push(splitTokens(child, node.type)); continue; }
-    let last = 0; const s = child.text; TOKEN.lastIndex = 0; let m;
-    while ((m = TOKEN.exec(s))) {
-      const [kind, id] = m[1] ? ['user', m[1]] : ['item', m[2]];
-      if (m.index > last) out.push({ ...child, text: s.slice(last, m.index) });
-      out.push({ type: 'mention', attrs: { kind, id } });
-      last = m.index + m[0].length;
-    }
-    if (last === 0) out.push(child); else if (last < s.length) out.push({ ...child, text: s.slice(last) });
-  }
-  return { ...node, content: out };
-}
+import { TOKEN, splitTokens } from './tokens.js';
 
-// Legacy HTML the converter keeps faithfully: an ALLOW-LIST of elements and, per element, the attributes that carry no meaning beyond
-// what the schema keeps. ANYTHING else (unknown elements such as img/dl/sub/font, or attributes such as style/align/class) is reported,
-// even when its text survives, so the note stays read-only until an editor approves the conversion.
-const WIDTH_STYLE = /^\s*((min-)?width:\s*[\d.]+px;?\s*)+$/;
-const CELL = ['colspan', 'rowspan', 'colwidth', 'data-colwidth', 'style=width'];
+// FAST FIRST GATE: an allow-list of the elements and attributes SciNote's TinyMCE produces (see legacy.js). Anything outside it is lossy.
+// The AUTHORITY is the result comparison below (canon(source) == canon(mirror)); the allow-list only catches the unknown cheaply.
+const WIDTH_STYLE = /^\s*(((min-)?width):\s*[\d.]+(px|%);?\s*)+$/;
+const INLINE_STYLE_PROPS = new Set(['color', 'background-color', 'text-decoration']);
+const BLOCK_ATTRS = ['style=block', 'dir'];
+const CELL = ['colspan', 'rowspan', 'colwidth', 'data-colwidth', ...BLOCK_ATTRS];
 const SUPPORTED = {
-  p: [], br: [], h1: [], h2: [], h3: [], h4: [], h5: [], h6: [], strong: [], b: [], em: [], i: [], s: [], strike: [], del: [], u: [],
-  code: [], pre: [], blockquote: [], ul: [], ol: ['start', 'type'], li: [], hr: [], a: ['href', 'target', 'rel'], div: [],
-  table: ['style=width'], thead: [], tbody: [], tfoot: [], tr: [], th: CELL, td: CELL, colgroup: [], col: ['style=width'],
-  span: ['data-type', 'data-kind', 'data-id', 'class=obt-mention']
+  p: BLOCK_ATTRS, h1: BLOCK_ATTRS, h2: BLOCK_ATTRS, h3: BLOCK_ATTRS, h4: BLOCK_ATTRS, h5: BLOCK_ATTRS, h6: BLOCK_ATTRS,
+  blockquote: BLOCK_ATTRS, ul: BLOCK_ATTRS, ol: ['start', 'type', ...BLOCK_ATTRS], li: [...BLOCK_ATTRS, 'class=task'], hr: [], br: [], div: [],
+  strong: [], b: [], em: [], i: [], s: [], strike: [], del: [], u: [], sub: [], sup: [], code: [], pre: ['class=language'],
+  a: ['href', 'target', 'rel', 'id'], img: ['src', 'alt', 'title', 'width', 'height', 'data-mce-token', 'data-source-type', 'class=img-responsive'],
+  table: ['style=block', 'border'], thead: [], tbody: [], tfoot: [], tr: ['style=block'], th: CELL, td: CELL,
+  colgroup: [], col: ['style=width'],
+  span: ['data-type', 'data-kind', 'data-id', 'class=obt-mention', 'style=inline']
 };
+const declsOk = (value, pred) => parseDecls(value).every(([prop, v]) => pred(prop, v));
 function conversionIssues(root) {
   const issues = new Set();
   for (const el of root.querySelectorAll('*')) {
@@ -78,9 +67,15 @@ function conversionIssues(root) {
     if (!allowed) { issues.add(tag); continue; }
     for (const { name, value } of [...el.attributes]) {
       const ok = allowed.includes(name)
+        || (name === 'style' && allowed.includes('style=block') && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === 'min-width'))   // min-width: generated by the editor's tables
+        || (name === 'style' && allowed.includes('style=inline') && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== 'text-decoration' || /^(underline|line-through)$/.test(v))))
         || (name === 'style' && allowed.includes('style=width') && (value.trim() === '' || WIDTH_STYLE.test(value)))
-        || (name === 'class' && allowed.includes('class=obt-mention') && value.trim() === 'obt-mention');
+        || (name === 'class' && allowed.includes('class=obt-mention') && value.trim() === 'obt-mention')
+        || (name === 'class' && allowed.includes('class=language') && /^language-[\w+-]{1,30}$/.test(value.trim()))
+        || (name === 'class' && allowed.includes('class=img-responsive') && value.trim() === 'img-responsive')   // added by core on save
+        || (name === 'class' && allowed.includes('class=task') && /^task-list-item( checked)?$/.test(value.trim()));   // checklists
       if (!ok) issues.add(`${tag}[${name}]`);
+      if (tag === 'img' && name === 'src' && /^data:/i.test(value)) issues.add('img[src=data:]');   // never kept (see legacy.js)
     }
   }
   return [...issues].sort();
@@ -118,7 +113,12 @@ export function htmlToUpdate(html) {
   } finally { win.happyDOM.close(); }
   const outText = norm(jsonText(json));
   const textLoss = srcText.length ? Math.max(0, 1 - outText.length / srcText.length) : 0;
-  return { update, json, digest, roomId, clientId: doc.clientID, report: { unsupported, textLoss, lossy: unsupported.length > 0 || textLoss > 0.02 } };
+  // AUTHORITY: compare the result. Our mirror of the converted document must be canonically identical to the source.
+  let diff = null;
+  try { const d = new Y.Doc(); Y.applyUpdate(d, update); diff = canonDiff(canon(src), canon(ydocToHtml(d))); d.destroy(); }
+  catch (e) { diff = { error: e.message }; }
+  const lossy = unsupported.length > 0 || textLoss > 0.02 || diff !== null;
+  return { update, json, digest, roomId, clientId: doc.clientID, report: { unsupported, textLoss, diff, lossy } };
 }
 
 // Can THIS editor schema represent a stored document exactly? (A stored note written by another schema could otherwise be opened by a
@@ -133,6 +133,8 @@ export function schemaIssues(ydoc) {
         const type = schema.nodes[child.nodeName];
         if (!type) { issues.add(`node:${child.nodeName}`); continue; }
         for (const a of Object.keys(child.getAttributes())) if (!(a in (type.spec.attrs || {}))) issues.add(`${child.nodeName}[${a}]`);
+        // never store an inline data: image (core would extract it into a NEW attachment on every save) - whatever the client sent
+        if (child.nodeName === 'image' && /^\s*data:/i.test(String(child.getAttribute('src') || ''))) issues.add('image[src=data:]');
         walk(child);
       } else if (child instanceof Y.XmlText) {
         for (const op of child.toDelta()) {
@@ -150,6 +152,18 @@ export function schemaIssues(ydoc) {
     try { schema.nodeFromJSON(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD))).check(); } catch (e) { issues.add(`content: ${e.message}`); }
   }
   return [...issues].sort();
+}
+
+// User ids (Base62, as in core tokens) of the user MENTION NODES in a document: what was really mentioned (a token typed inside code is
+// text, not a mention node, so it never notifies anyone).
+export function mentionedUsers(ydoc) {
+  const ids = new Set();
+  const walk = (el) => { for (const c of el.toArray()) if (c instanceof Y.XmlElement) {
+    if (c.nodeName === 'mention' && c.getAttribute('kind') === 'user' && /^[0-9a-zA-Z]{1,12}$/.test(String(c.getAttribute('id') || ''))) ids.add(String(c.getAttribute('id')));
+    walk(c);
+  } };
+  walk(ydoc.getXmlFragment(FIELD));
+  return [...ids];
 }
 
 export function ydocToHtml(ydoc) {

@@ -6,7 +6,7 @@ import { Server } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import crypto from 'node:crypto';
 import * as decoding from 'lib0/decoding';
-import { htmlToUpdate, ydocToHtml, schemaIssues, SCHEMA_FP, COMPATIBLE_SCHEMA_FPS } from './convert.bundle.mjs';
+import { htmlToUpdate, ydocToHtml, schemaIssues, mentionedUsers, SCHEMA_FP, COMPATIBLE_SCHEMA_FPS } from './convert.bundle.mjs';
 
 const env = process.env;
 const TICKET_SECRET = env.OBT_TICKET_SECRET || '', INTERNAL_SECRET = env.OBT_INTERNAL_SECRET || '';
@@ -107,7 +107,7 @@ function snapshotContains(a, b) {                  // does snapshot a contain sn
 const rooms = new Map();
 const room = (name) => {
   if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, tooLarge: false, doc: null,
-    seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null });
+    seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null, seedLossy: false, lockInfo: null, drift: false });
   return rooms.get(name);
 };
 function schedule(name, delay = 0) {
@@ -120,6 +120,8 @@ class ReadOnly extends Error {}
 class Replaced extends Error {}
 class RenderFailed extends Error {}
 class InvalidState extends Error {}
+class Drift extends Error {}
+class NeedsApproval extends Error {}
 // the load gate's fingerprint rule, shared with conflict merges: a state last written by another, unlisted schema is never adopted
 const foreignSchema = (fp) => !!fp && fp !== SCHEMA_FP && !COMPATIBLE_SCHEMA_FPS.includes(fp);
 async function commit(name, r) {
@@ -131,16 +133,17 @@ async function commit(name, r) {
     // the SciNote copy is rendered from the EXACT captured state that is posted (re-rendered after every merge)
     // Never persist a state this schema would refuse to load: concurrent edits can merge into a transiently invalid structure (e.g. an
     // empty list) that the connected editors repair immediately; retry instead of storing it.
-    let html;
+    let html, mentioned;
     const d = new Y.Doc();
     try {
       Y.applyUpdate(d, cap.bytes);
       const bad = schemaIssues(d);
       if (bad.length) throw new InvalidState(bad.join(' '));
       try { html = ydocToHtml(d); } catch (e) { throw new RenderFailed(e.message); }
+      mentioned = mentionedUsers(d);                 // from the SAME captured state as the mirror
     } finally { d.destroy(); }
-    const body = { base_generation: r.gen, room_id: r.roomId, schema_fp: SCHEMA_FP, ydoc: b64(cap.bytes), html };
-    if (r.gen === 0) { body.seed_digest = r.seedDigest; if (r.seedHtml !== null) body.seed_html = r.seedHtml; }
+    const body = { base_generation: r.gen, room_id: r.roomId, schema_fp: SCHEMA_FP, ydoc: b64(cap.bytes), html, mentioned_users: mentioned };
+    if (r.gen === 0) { body.seed_digest = r.seedDigest; if (r.seedHtml !== null) body.seed_html = r.seedHtml; if (r.seedLossy) body.lossy_seed = true; }
     if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge('note exceeds the size limit');
     const res = await rails(`/obt/internal/docs/${id}`, body);
     if (res.status === 200) {
@@ -153,6 +156,8 @@ async function commit(name, r) {
     if (res.status === 409) {                       // stale base: merge what Rails has (CRDT) - size-checked BEFORE touching the live room
       // Another history (description changed since the seed, another seed or conversion won, or the doc vanished): NEVER merge two
       // histories - the room is retired; clients reload onto the current note and keep their drafts aside (keyed by room identity).
+      if (res.json?.error === 'description_changed') throw Object.assign(new Drift('description changed outside the editor'), { digest: res.json.current_digest, version: res.json.version_id });
+      if (res.json?.error === 'approval_required') throw new NeedsApproval('conversion not approved');
       if (res.json?.error === 'seed_changed' || res.json?.error === 'replaced') throw new Replaced(res.json.error);
       if (!res.json?.room_id || res.json.room_id !== r.roomId) throw new Replaced('conflict from another history');
       // the committed state was last written by another, unlisted schema (e.g. a newer server): same rule as on load -> retire
@@ -179,6 +184,7 @@ async function commit(name, r) {
   throw new Error('store: too many conflicts');
 }
 const reply = (conn, o) => { try { conn.sendStateless(JSON.stringify(o)); } catch { /* closed */ } };
+const broadcast = (r, o) => { for (const c of r.doc?.getConnections?.() || []) reply(c, o); };
 const kick = (conn) => { reply(conn, { replaced: true }); setTimeout(() => { try { conn.webSocket?.close?.(4001, 'note replaced'); } catch { /* closed */ } }, 50); };
 // TERMINAL for this room instance: its in-memory state is not this note's history (any more). Nothing is stored from it again, every
 // pending save is cancelled, every connection is told to reload, new connections are refused (gate below), and the room may unload so
@@ -200,13 +206,26 @@ async function runSave(name) {
   try {
     const committed = await r.inflight;
     r.backoff = 0;
+    if (r.drift) { r.drift = false; broadcast(r, { drift: false }); }   // Rails accepted the save: the external change was acknowledged
     for (const [sid, w] of r.waiters) {
       if (snapshotContains(committed, w.snap)) { reply(w.conn, { flushed: w.seq }); r.waiters.delete(sid); }
     }
     if (r.waiters.size) r.dirty = true;             // registered after this capture: needs the next store
   } catch (e) {
     if (e instanceof Replaced) retire(name, e.message);
-    else if (e instanceof ReadOnly) {
+    else if (e instanceof Drift) {                   // an editor must review + acknowledge; retried slowly (and at once after acknowledgment)
+      r.dirty = true; r.drift = true; r.backoff = 30_000;
+      for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'this note was changed outside the editor: review it under Versions, then choose Continue editing' });
+      r.waiters.clear();
+      broadcast(r, { drift: { digest: e.digest, version: e.version } });
+      log('save paused (description changed outside the editor)', name);
+    } else if (e instanceof NeedsApproval) {         // never store a lossy conversion without an approval for THIS room identity
+      r.dirty = true; r.locked = r.lockInfo || { reason: 'lossy', unsupported: [] }; r.backoff = 30_000;
+      for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'read-only until the conversion is approved' });
+      r.waiters.clear();
+      broadcast(r, { room: r.roomId, locked: r.locked });
+      log('save refused (conversion not approved)', name);
+    } else if (e instanceof ReadOnly) {
       r.dirty = true; r.backoff = 30_000;
       for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'read-only access: changes cannot be saved (task is archived)' });
       r.waiters.clear();
@@ -231,9 +250,24 @@ async function runSave(name) {
   }
 }
 
+// After an editor approved a lossy conversion or acknowledged an external change (Rails endpoints), re-read the decision and resume.
+async function recheck(name) {
+  const r = rooms.get(name);
+  if (!r || r.replaced) return;
+  if (r.locked?.reason === 'lossy' && r.gen === 0) {
+    const res = await rails(`/obt/internal/docs/${taskIdOf(name)}`, null, 'GET');
+    if (res.status === 200 && !res.json.ydoc && (res.json.approved_room_ids || []).includes(r.roomId)) {
+      r.locked = null; broadcast(r, { room: r.roomId, locked: null }); log('conversion approved', name);
+    }
+  }
+  // drift: retry now; the banner clears only when Rails accepts the save (runSave), never on a client's say-so
+  if (r.dirty) { clearTimeout(r.timer); r.timer = null; r.backoff = 0; schedule(name); }
+}
+
 function handleStateless(payload, connection, documentName, document) {
   const context = connection.context || {};
     let msg; try { msg = JSON.parse(payload); } catch { return; }
+    if (msg.recheck === true) { recheck(documentName).catch((e) => log('recheck failed', documentName, e.message)); return; }
     if (msg.editing === true) {                         // the client's declaration: it edits THIS identity (else: other history)
       const rr = room(documentName);
       if (msg.room !== rr.roomId) { connection.readOnly = true; context.replaced = true; kick(connection); return; }
@@ -321,7 +355,7 @@ const server = new Server({
     const r = room(documentName);
     const res = await rails(`/obt/internal/docs/${taskIdOf(documentName)}`, null, 'GET');
     if (res.status !== 200) throw new Error(`load failed: HTTP ${res.status}`);
-    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null; r.replaced = false;
+    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null; r.replaced = false; r.seedLossy = false; r.drift = false;
     if (res.json.ydoc) {
       Y.applyUpdate(document, fromB64(res.json.ydoc));
       r.seedDigest = res.json.seed_digest || null; r.roomId = res.json.room_id || null;
@@ -342,7 +376,9 @@ const server = new Server({
       Y.applyUpdate(document, conv.update);
       r.seedDigest = conv.digest; r.roomId = conv.roomId; r.committedSnap = null;   // nothing committed yet
       if (seedHtml.trim()) r.seedHtml = seedHtml;   // ALWAYS preserve a non-empty original in the first commit (Rails archives Toast UI markdown itself)
-      if (conv.report.lossy && !(res.json.approved_digests || []).includes(conv.digest)) r.locked = { reason: 'lossy', unsupported: conv.report.unsupported };
+      r.seedLossy = conv.report.lossy;
+      r.lockInfo = { reason: 'lossy', unsupported: conv.report.unsupported.length ? conv.report.unsupported : conv.report.diff ? ['content the editor would change'] : [] };
+      if (conv.report.lossy && !(res.json.approved_room_ids || []).includes(conv.roomId)) r.locked = r.lockInfo;   // approval is bound to the room
     }
     r.stored = Y.encodeStateAsUpdate(document).length;
     log('loaded', documentName, 'gen', r.gen);
@@ -420,6 +456,9 @@ const server = new Server({
     try { handleStateless(payload, connection, documentName, document); } catch (e) { log('stateless handler error', documentName, e.message); }
   }
 });
+
+// independent retry path for mention notifications: Rails re-enqueues delivery of stale pending intents (never blocks anything here)
+setInterval(() => { rails('/obt/internal/notifications/sweep', {}).catch((e) => log('notification sweep failed', e.message)); }, 120_000).unref();
 
 await server.listen();
 log(`obt-sync listening on ${HOST}:${PORT}`);
