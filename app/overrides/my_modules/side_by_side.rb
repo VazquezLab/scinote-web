@@ -33,3 +33,13 @@ Deface::Override.new(
   text: '<button type="button" class="sn-icon sn-icon-navigator sci--layout--navigator-open cursor-pointer p-1.5 border rounded ' \
         'border-sn-light-grey mr-4 bg-transparent" aria-label="Open navigator" title="Open navigator"></button>'
 )
+
+# All pages (the fluid and main layouts render layouts/application; shared links have their own layout): pop-ups fit narrow screens.
+%w(layouts/application layouts/shareable_links).each do |layout|
+  Deface::Override.new(
+    virtual_path: layout,
+    name: "openbench_mobile_modals_#{layout.tr('/', '_')}",
+    insert_bottom: 'head',
+    partial: 'openbench_task_layout/mobile_modals'
+  )
+end

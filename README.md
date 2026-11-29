@@ -17,6 +17,11 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
   persisted description must match the version byte for byte, no @mention notifications are sent, and every open page reloads onto it.
 
+- **Pop-ups on phones** (all pages): below 917 px every modal dialog is capped to the screen width minus a 16 px gutter, a
+  flex-layout dialog's content may shrink with it, and rows of buttons in a dialog body wrap when they do not fit (uses CSS
+  `:has()`: iOS Safari 15.4+, Chrome/Edge 105+, Firefox 121+). Desktop dialog sizes are unchanged. The page itself keeps
+  SciNote's minimum width (it scrolls sideways on phones).
+
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; routes are added by the engine (`config/routes.rb` is untouched). No
 SciNote template, controller or Vue component file is modified. Enable by adding to the Gemfile:
