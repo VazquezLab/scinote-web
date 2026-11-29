@@ -12,8 +12,11 @@ module OpenbenchTaskLayout
 
     def index
       versions = NoteVersion.where(my_module_id: @task.id).order(created_at: :desc, id: :desc)
-                            .select(:id, :kind, :created_at, :generation, Arel.sql('octet_length(content) AS bytes'))
-      list = versions.map { |v| { id: v.id, kind: v.kind, label: v.label, created_at: v.created_at.iso8601, generation: v.generation, bytes: v.bytes } }
+                            .select(:id, :kind, :created_at, :generation, Arel.sql('octet_length(content) AS bytes'), Arel.sql('ydoc IS NOT NULL AS has_state'))
+      list = versions.map do |v|
+        { id: v.id, kind: v.kind, label: v.label, created_at: v.created_at.iso8601, generation: v.generation, bytes: v.bytes,
+          restorable: NoteVersion::RESTORABLE_KINDS.include?(v.kind) && v.has_state }
+      end
       # the earlier Toast UI Markdown note is readable from the cutover on, BEFORE the first collaborative save archives it (id 0)
       legacy = legacy_markdown
       list << { id: 0, kind: 'original_markdown', label: NoteVersion::LABELS['original_markdown'], created_at: legacy.updated_at.iso8601,
@@ -22,7 +25,9 @@ module OpenbenchTaskLayout
     end
 
     def show
-      if params[:version_id].to_i.zero? && (legacy = legacy_markdown)
+      return head :not_found unless params[:version_id].to_s.match?(/\A(0|[1-9][0-9]{0,18})\z/)   # canonical ids only ('0' = legacy)
+
+      if params[:version_id] == '0' && (legacy = legacy_markdown)
         return render json: { id: 0, kind: 'original_markdown', label: NoteVersion::LABELS['original_markdown'], created_at: legacy.updated_at.iso8601,
                               html: "<pre class=\"obt-version-markdown\">#{ERB::Util.html_escape(legacy.markdown)}</pre>", digest: nil }
       end
@@ -35,9 +40,10 @@ module OpenbenchTaskLayout
              else
                NoteRenderer.render(v.content, @task, view_context)
              end
-      # an external revision carries its digest: "Continue editing" binds to exactly the revision on screen
-      digest = v.kind == 'external' ? Digest::SHA256.hexdigest(v.content.to_s) : nil
-      render json: { id: v.id, kind: v.kind, label: v.label, created_at: v.created_at.iso8601, html: body, digest: digest }
+      # the digest binds a decision to exactly the revision on screen: "Continue editing" (external) and "Restore" (restorable)
+      restorable = v.restorable?
+      digest = v.kind == 'external' || restorable ? Digest::SHA256.hexdigest(v.content.to_s) : nil
+      render json: { id: v.id, kind: v.kind, label: v.label, created_at: v.created_at.iso8601, html: body, digest: digest, restorable: restorable }
     end
 
     private

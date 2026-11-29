@@ -29466,6 +29466,23 @@ function mentionedUsers(ydoc) {
   walk(ydoc.getXmlFragment(FIELD));
   return [...ids];
 }
+function restoredState(versionState) {
+  const v = new Y2.Doc(), d = new Y2.Doc();
+  try {
+    Y2.applyUpdate(v, versionState);
+    const issues = schemaIssues(v);
+    if (issues.length) return { issues };
+    prosemirrorJSONToYXmlFragment(schema, yXmlFragmentToProsemirrorJSON(v.getXmlFragment(FIELD)), d.getXmlFragment(FIELD));
+    const more = schemaIssues(d);
+    const html = ydocToHtml(d);
+    if (!more.length && html !== ydocToHtml(v)) more.push("rebuilt document differs from the version");
+    if (more.length) return { issues: more };
+    return { issues: [], state: Y2.encodeStateAsUpdate(d), html, mentioned: mentionedUsers(d) };
+  } finally {
+    v.destroy();
+    d.destroy();
+  }
+}
 function ydocToHtml(ydoc) {
   return generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions);
 }
@@ -29476,6 +29493,7 @@ export {
   canonApi,
   htmlToUpdate,
   mentionedUsers,
+  restoredState,
   roomIdFor,
   schemaIssues,
   seedClientId,

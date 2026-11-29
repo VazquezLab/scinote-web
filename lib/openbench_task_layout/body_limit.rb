@@ -5,7 +5,7 @@ module OpenbenchTaskLayout
   # Rack middleware at the TOP of the stack: caps request bodies of the add-on's POST endpoints by counting actual bytes
   # (works without Content-Length / with chunked bodies) BEFORE Rails logs, instruments or parses parameters.
   class BodyLimit
-    LIMITS = { %r{\A/obt/mentions/resolve\z} => 64 * 1024, %r{\A/obt/images/resolve\z} => 64 * 1024, %r{\A/obt/internal/docs/\d+\z} => 16 * 1024 * 1024 }.freeze
+    LIMITS = { %r{\A/obt/mentions/resolve\z} => 64 * 1024, %r{\A/obt/images/resolve\z} => 64 * 1024, %r{\A/obt/internal/docs/\d+(/restore)?\z} => 16 * 1024 * 1024 }.freeze
 
     def initialize(app) = @app = app
 

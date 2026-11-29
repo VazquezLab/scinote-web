@@ -6,7 +6,7 @@ import { Server } from '@hocuspocus/server';
 import * as Y from 'yjs';
 import crypto from 'node:crypto';
 import * as decoding from 'lib0/decoding';
-import { htmlToUpdate, ydocToHtml, schemaIssues, mentionedUsers, SCHEMA_FP, COMPATIBLE_SCHEMA_FPS } from './convert.bundle.mjs';
+import { htmlToUpdate, ydocToHtml, schemaIssues, mentionedUsers, restoredState, SCHEMA_FP, COMPATIBLE_SCHEMA_FPS } from './convert.bundle.mjs';
 
 const env = process.env;
 const TICKET_SECRET = env.OBT_TICKET_SECRET || '', INTERNAL_SECRET = env.OBT_INTERNAL_SECRET || '';
@@ -107,12 +107,13 @@ function snapshotContains(a, b) {                  // does snapshot a contain sn
 const rooms = new Map();
 const room = (name) => {
   if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, tooLarge: false, doc: null,
-    seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null, seedLossy: false, lockInfo: null, drift: false });
+    seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null, seedLossy: false, lockInfo: null, drift: false,
+    loadToken: null, restoring: false, admitting: 0 });
   return rooms.get(name);
 };
 function schedule(name, delay = 0) {
   const r = room(name);
-  if (r.replaced || r.timer || r.inflight) return;      // a retired room never saves again
+  if (r.replaced || r.timer || r.inflight || r.restoring) return;   // a retired room never saves again; none during a restore
   r.timer = setTimeout(() => { r.timer = null; runSave(name); }, delay);
 }
 class TooLarge extends Error {}
@@ -147,7 +148,7 @@ async function commit(name, r) {
     if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge('note exceeds the size limit');
     const res = await rails(`/obt/internal/docs/${id}`, body);
     if (res.status === 200) {
-      r.gen = res.json.generation; r.seedHtml = null; r.committedSnap = cap.snap;
+      r.gen = res.json.generation; r.seedHtml = null; r.committedSnap = cap.snap; r.loadToken = res.json.load_token || r.loadToken;
       r.stored = Y.encodeStateAsUpdate(r.doc).length; r.pending = 0;   // re-measure the LIVE room (includes edits accepted meanwhile)
       return cap.snap;                                                // acks are still checked against the CAPTURED snapshot
     }
@@ -183,6 +184,20 @@ async function commit(name, r) {
   }
   throw new Error('store: too many conflicts');
 }
+// Near the save cap, decide on a scratch copy: accept if the result stays under the memory ceiling, or if it SHRINKS the note (so the
+// deletion we ask users to make is never refused). Throws to refuse (the connection closes; the client keeps its change as a draft).
+function sizeGate(r, payload, update) {
+  if (r.stored + r.pending + update.length <= MAX_DOC_BYTES) return;          // fast path: the upper bound is still under the SAVE cap
+  if (payload === 'unknown' || !r.doc) {                                       // cannot measure: conservative ceiling check
+    if (r.stored + r.pending + update.length > HARD_DOC_BYTES) throw new Error('note size limit reached');
+    return;
+  }
+  const current = Y.encodeStateAsUpdate(r.doc);
+  const tmp = new Y.Doc(); Y.applyUpdate(tmp, current); Y.applyUpdate(tmp, payload);
+  const after = Y.encodeStateAsUpdate(tmp).length; tmp.destroy();
+  r.stored = current.length; r.pending = 0;
+  if (after > HARD_DOC_BYTES && after > current.length) throw new Error('note size limit reached');
+}
 const reply = (conn, o) => { try { conn.sendStateless(JSON.stringify(o)); } catch { /* closed */ } };
 const broadcast = (r, o) => { for (const c of r.doc?.getConnections?.() || []) reply(c, o); };
 const kick = (conn) => { reply(conn, { replaced: true }); setTimeout(() => { try { conn.webSocket?.close?.(4001, 'note replaced'); } catch { /* closed */ } }, 50); };
@@ -200,7 +215,7 @@ function retire(name, why) {
 }
 async function runSave(name) {
   const r = room(name);
-  if (r.inflight || !r.doc || r.replaced) return;
+  if (r.inflight || !r.doc || r.replaced || r.restoring) return;
   r.dirty = false;
   r.inflight = commit(name, r);
   try {
@@ -264,6 +279,87 @@ async function recheck(name) {
   if (r.dirty) { clearTimeout(r.timer); r.timer = null; r.backoff = 0; schedule(name); }
 }
 
+function grantEditing(connection, rr) {
+  const context = connection.context || {};
+  const deny = context.authReadOnly || context.staleSchema || context.revoked || !!rr.locked;
+  if (!deny) { context.editing = true; connection.readOnly = false; }
+}
+
+// ---- restore an earlier version ---------------------------------------------------------------------------------------------
+// The requester must be the ONLY editor and the room clean (its frozen state committed). Rails commits the version as a FRESH history
+// (new room_id) in one transaction; the room is then retired and every connection reloads onto it. A definite refusal that leaves the
+// room current releases the gate; anything that shows the room is stale, or an unknown outcome, retires it (the reload goes through
+// the LOAD operation, whose token rotation fences a delayed request).
+const CANON_ID = /^[1-9][0-9]{0,18}$/, HEX64_ONLY = /^[0-9a-f]{64}$/;
+// During a restore, a connection that declares editing or sends a document change is CLOSED (never silently ignored): its client's
+// normal reconnect re-authenticates, re-declares and re-sends its state (drafts included) after the restore - or reloads onto the
+// restored note if it committed.
+function restoreBounce(connection) { try { connection.webSocket?.close?.(4005, 'restore in progress'); } catch { /* closed */ } }
+const RESTORE_MESSAGES = {
+  forbidden: 'You cannot restore versions of this note.', readonly: 'This task is read-only.',
+  version_not_found: 'That version no longer exists.', not_restorable: 'This version cannot be restored.',
+  digest_mismatch: 'That version changed; reopen Versions and try again.', description_changed: 'The note was changed outside the editor; review it under Versions first.',
+  restore_mismatch: 'This version cannot be restored exactly.', too_large: 'This version is too large to restore.'
+};
+function startRestore(name, connection, document, req) {
+  const context = connection.context || {};
+  const attempt = typeof req?.attempt === 'string' && /^[0-9a-f]{16}$/.test(req.attempt) ? req.attempt : null;   // echoed: the client matches its own attempt
+  const fail = (message) => reply(connection, { restoreError: String(req?.version ?? ''), attempt, message });
+  if (!attempt) return fail('Bad request.');
+  const r = rooms.get(name);
+  if (!r || r.replaced || r.doc !== document) return fail('Reload the page and try again.');
+  if (typeof req.version !== 'string' || !CANON_ID.test(req.version) || typeof req.digest !== 'string' || !HEX64_ONLY.test(req.digest)
+      || typeof req.snap !== 'string' || req.snap.length > 1_500_000) return fail('Bad request.');
+  if (req.room !== r.roomId) return fail('This page shows an older state of the note; reload and try again.');
+  if (!context.userId || context.taskId !== taskIdOf(name)) return fail('Bad request.');   // actor + task from the authenticated connection
+  if (!context.editing || connection.readOnly || context.authReadOnly || context.staleSchema || context.revoked || r.locked || r.drift || r.tooLarge) {
+    return fail('You cannot edit this note right now.');
+  }
+  if (r.restoring) return fail('A restore is already in progress.');
+  const others = (r.doc.getConnections?.() || []).filter((c) => c !== connection && c.context?.editing);
+  if (others.length) return fail('Someone else is editing this note; try again when you are the only editor.');
+  let snap; try { snap = Y.decodeSnapshot(fromB64(req.snap)); } catch { return fail('Bad request.'); }
+  // the requester's FROZEN state (incl. deletions) and the whole room are committed; nothing applied, admitted, queued or saving
+  const clean = !r.inflight && !r.timer && !r.dirty && !r.waiters.size && !r.admitting && r.committedSnap
+    && snapshotContains(r.committedSnap, Y.snapshot(r.doc)) && snapshotContains(r.committedSnap, snap);
+  if (!clean) return fail('Your latest changes are not saved yet; try again in a moment.');
+  if (!r.loadToken) return fail('Reload the page and try again.');
+  r.restoring = true;                                  // set in the same turn as the checks above
+  runRestore(name, r, connection, context, req).catch((e) => { log('restore failed', name, e.message); endRestore(name, r, connection, req, { error: 'Restore failed.' }); });
+}
+function endRestore(name, r, connection, req, o) {
+  const current = rooms.get(name) === r && !r.replaced;   // bound to THIS room instance (it is pinned while restoring)
+  if (o.ok) { reply(connection, { restored: req.version, attempt: req.attempt }); if (current) retire(name, 'version restored'); log('version restored', name, req.version); return; }
+  if (o.retire) { reply(connection, { restoreError: req.version, attempt: req.attempt, message: o.error }); if (current) retire(name, `restore: ${o.why}`); return; }
+  reply(connection, { restoreError: req.version, attempt: req.attempt, message: o.error });
+  if (!current) return;
+  r.restoring = false;
+  if (r.dirty && !r.tooLarge) schedule(name);
+}
+async function runRestore(name, r, connection, context, req) {
+  const id = taskIdOf(name);
+  const src = await rails(`/obt/internal/docs/${id}/versions/${req.version}?actor_id=${context.userId}`, null, 'GET');
+  if (src.status !== 200) return endRestore(name, r, connection, req, { error: RESTORE_MESSAGES[src.json?.error] || 'Could not read that version.' });
+  if (src.json.digest !== req.digest) return endRestore(name, r, connection, req, { error: RESTORE_MESSAGES.digest_mismatch });
+  const built = restoredState(fromB64(src.json.ydoc));
+  if (built.issues.length) return endRestore(name, r, connection, req, { error: RESTORE_MESSAGES.not_restorable });
+  if (built.state.length > MAX_DOC_BYTES) return endRestore(name, r, connection, req, { error: RESTORE_MESSAGES.too_large });
+  const roomId = crypto.createHash('sha256').update(`obt-restore|${id}|${req.version}|${crypto.randomBytes(16).toString('hex')}`).digest('hex');
+  const body = { base_generation: r.gen, room_id: roomId, ydoc: b64(built.state), html: built.html, schema_fp: SCHEMA_FP, mentioned_users: built.mentioned,
+                 restore: { version_id: req.version, digest: req.digest, actor_id: context.userId, load_token: r.loadToken, old_room_id: r.roomId } };
+  if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) return endRestore(name, r, connection, req, { error: RESTORE_MESSAGES.too_large });
+  let res;
+  try { res = await rails(`/obt/internal/docs/${id}/restore`, body); } catch (e) {
+    return endRestore(name, r, connection, req, { retire: true, why: `outcome unknown (${e.message})`, error: 'Could not confirm the restore; reloading shows the current note.' });
+  }
+  if (res.status === 200) return endRestore(name, r, connection, req, { ok: true });
+  const err = res.json?.error;
+  if (res.status >= 500 || !err) return endRestore(name, r, connection, req, { retire: true, why: `outcome unknown (HTTP ${res.status})`, error: 'Could not confirm the restore; reloading shows the current note.' });
+  // the room's basis changed (another load / history / generation): the live room is stale -> reload everyone
+  if (err === 'restore_fenced' || err === 'conflict') return endRestore(name, r, connection, req, { retire: true, why: err, error: 'The note changed meanwhile; reloading.' });
+  return endRestore(name, r, connection, req, { error: RESTORE_MESSAGES[err] || 'Restore failed.' });
+}
+
 function handleStateless(payload, connection, documentName, document) {
   const context = connection.context || {};
     let msg; try { msg = JSON.parse(payload); } catch { return; }
@@ -271,10 +367,11 @@ function handleStateless(payload, connection, documentName, document) {
     if (msg.editing === true) {                         // the client's declaration: it edits THIS identity (else: other history)
       const rr = room(documentName);
       if (msg.room !== rr.roomId) { connection.readOnly = true; context.replaced = true; kick(connection); return; }
-      const deny = context.authReadOnly || context.staleSchema || context.revoked || !!rr.locked;
-      if (!deny) { context.editing = true; connection.readOnly = false; }
+      if (rr.restoring && !rr.replaced) { restoreBounce(connection); return; }   // nobody starts editing during a restore
+      grantEditing(connection, rr);
       return;
     }
+    if (msg.restore && typeof msg.restore === 'object') { startRestore(documentName, connection, document, msg.restore); return; }
     if (typeof msg.flush !== 'number') return;
     const no = (message) => reply(connection, { flushError: msg.flush, message });
     const rq = room(documentName);
@@ -353,8 +450,10 @@ const server = new Server({
 
   async onLoadDocument({ document, documentName }) {     // no degraded load: if Rails cannot load the room, the connection fails and the client retries
     const r = room(documentName);
-    const res = await rails(`/obt/internal/docs/${taskIdOf(documentName)}`, null, 'GET');
+    // a LOAD (rotates the restore token under the task lock: fences restore requests of any earlier load of this note)
+    const res = await rails(`/obt/internal/docs/${taskIdOf(documentName)}?load=1`, null, 'GET');
     if (res.status !== 200) throw new Error(`load failed: HTTP ${res.status}`);
+    r.loadToken = res.json.load_token || null; r.restoring = false; r.admitting = 0;
     r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null; r.replaced = false; r.seedLossy = false; r.drift = false;
     if (res.json.ydoc) {
       Y.applyUpdate(document, fromB64(res.json.ydoc));
@@ -402,6 +501,9 @@ const server = new Server({
     const deny = context.authReadOnly || context.staleSchema || context.revoked || !!r0.locked;
     connection.readOnly = deny || !context.editing;
     const payload = syncPayload(update);
+    // a WRITABLE connection's document change during a restore: close it (resent after the restore); read-only sync replies follow the
+    // normal read-only path (ignored, never bounced)
+    if (payload !== null && r0.restoring && !r0.replaced && !connection.readOnly) { connection.readOnly = true; restoreBounce(connection); return; }
     // Edit permission is checked for EVERY document-changing message (as SciNote checks per request): a revoked editor's next
     // change is never applied. Checks are coalesced per connection; Rails unreachable -> fail closed (the connection is closed,
     // the client keeps its change as a draft and resends after re-authenticating).
@@ -416,22 +518,18 @@ const server = new Server({
     if (update.length > (payload === null ? MAX_MESSAGE_BYTES : HARD_DOC_BYTES)) throw new Error('message too large');
     if (payload === null) return;
     const r = room(documentName);
-    if (r.stored + r.pending + update.length <= MAX_DOC_BYTES) return;          // fast path: the upper bound is still under the SAVE cap
-    if (payload === 'unknown' || !r.doc) {                                       // cannot measure: conservative ceiling check
-      if (r.stored + r.pending + update.length > HARD_DOC_BYTES) throw new Error('note size limit reached');
-      return;
-    }
-    // Near the cap: decide on a scratch copy. Accept if the result stays under the memory ceiling, or if it SHRINKS the note
-    // (so the deletion we ask users to make is never refused).
-    const current = Y.encodeStateAsUpdate(r.doc);
-    const tmp = new Y.Doc(); Y.applyUpdate(tmp, current); Y.applyUpdate(tmp, payload);
-    const after = Y.encodeStateAsUpdate(tmp).length; tmp.destroy();
-    r.stored = current.length; r.pending = 0;
-    if (after > HARD_DOC_BYTES && after > current.length) throw new Error('note size limit reached');
+    sizeGate(r, payload, update);
+    // re-checked AFTER the awaits above: a restore that started meanwhile refuses this change; otherwise it is counted until applied
+    // (afterHandleMessage), so a restore never starts while an admitted change is still on its way into the document
+    if (connection.readOnly) return;
+    if (r.restoring && !r.replaced) { connection.readOnly = true; restoreBounce(connection); return; }
+    r.admitting += 1; connection.obtAdmitted = (connection.obtAdmitted || 0) + 1;   // released by THIS message's afterHandleMessage
   },
 
-  async afterHandleMessage({ update, documentName }) {   // charge only document-changing messages that were actually handled
-    if (docChanging(update)) room(documentName).pending += update.length;
+  async afterHandleMessage({ update, documentName, connection }) {   // charge only document-changing messages that were actually handled
+    const r = room(documentName);
+    if (connection?.obtAdmitted > 0) { connection.obtAdmitted -= 1; r.admitting = Math.max(0, r.admitting - 1); }
+    if (docChanging(update)) r.pending += update.length;
   },
 
   async onDisconnect({ documentName, socketId }) {        // a disconnected client keeps no flush slot
@@ -446,7 +544,7 @@ const server = new Server({
 
   async beforeUnloadDocument({ documentName }) {         // never drop a room with unsaved state
     const r = rooms.get(documentName);
-    if (r && !r.replaced && (r.dirty || r.inflight || r.waiters.size)) throw new Error('room has unsaved changes');
+    if (r && !r.replaced && (r.dirty || r.inflight || r.waiters.size || r.restoring)) throw new Error('room has unsaved changes or a restore running');
     rooms.delete(documentName);
   },
 

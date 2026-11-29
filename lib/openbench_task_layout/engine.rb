@@ -63,6 +63,9 @@ module OpenbenchTaskLayout
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
           get 'internal/docs/:id', to: 'openbench_task_layout/internal#show', format: false, constraints: { id: /\d+/ }
           post 'internal/docs/:id', to: 'openbench_task_layout/internal#store', format: false, constraints: { id: /\d+/ }
+          get 'internal/docs/:id/versions/:version_id', to: 'openbench_task_layout/internal#version_source', format: false,
+                                                        constraints: { id: /\d+/, version_id: /\d+/ }
+          post 'internal/docs/:id/restore', to: 'openbench_task_layout/internal#restore', format: false, constraints: { id: /\d+/ }
           post 'internal/notifications/sweep', to: 'openbench_task_layout/internal#sweep_notifications', format: false
           post 'internal/authz', to: 'openbench_task_layout/internal#authz', format: false
         end

@@ -11,14 +11,25 @@ module OpenbenchTaskLayout
 
     # Existing doc -> its state and identity. No doc yet -> the seed: the current description (the sync server converts it in memory;
     # nothing is written until the first real edit is committed), plus approvals for lossy conversions and whether a Toast UI note exists.
+    # `?load=1` = a room LOAD (not a plain re-read): under the task row lock (so a restore transaction in progress has finished) the
+    # doc's load_token is rotated, which fences every restore request issued by an earlier load of this note.
     def show
       task = ::MyModule.find_by(id: params[:id])
       return head :not_found unless task
 
-      doc = NoteDoc.find_by(my_module_id: task.id)
+      doc = nil
+      if params[:load] == '1'
+        ::MyModule.transaction do
+          ::MyModule.lock.find_by(id: task.id)
+          doc = NoteDoc.lock.find_by(my_module_id: task.id)
+          doc&.update_columns(load_token: SecureRandom.hex(16))
+        end
+      else
+        doc = NoteDoc.find_by(my_module_id: task.id)
+      end
       if doc
         render json: { generation: doc.generation, ydoc: Base64.strict_encode64(doc.ydoc), seed_digest: doc.seed_digest, room_id: doc.room_id,
-                       schema_fp: doc.schema_fp }
+                       schema_fp: doc.schema_fp, load_token: doc.load_token }
       else
         render json: { generation: 0, seed_html: task.description.to_s,
                        approved_room_ids: NoteApproval.where(my_module_id: task.id).where.not(room_id: nil).pluck(:room_id),
@@ -76,7 +87,7 @@ module OpenbenchTaskLayout
           if toast&.markdown.present?
             NoteVersion.create!(my_module: task, kind: 'original_markdown', content: toast.markdown, created_at: Time.current)
           end
-          doc = NoteDoc.new(my_module_id: task.id, generation: 0, seed_digest: expected, room_id: room_id)
+          doc = NoteDoc.new(my_module_id: task.id, generation: 0, seed_digest: expected, room_id: room_id, load_token: SecureRandom.hex(16))
         end
         # mention notification intents: users mentioned now but not in the previously PUBLISHED note (on the first commit: the description
         # being replaced, so converting a note never re-notifies its existing mentions); written in this same transaction
@@ -93,14 +104,14 @@ module OpenbenchTaskLayout
                                       unique_by: 'index_obt_note_notifications_once')
         end
         @notify_task = task.id if NoteNotification.pending.exists?(my_module_id: task.id)   # also drains intents left by an earlier failure
-        NoteVersion.checkpoint!(task, task.description.to_s, doc.generation)   # periodic snapshot, same transaction
-        result = [:ok, doc.generation]
+        NoteVersion.checkpoint!(task, task.description.to_s, doc.generation, state)   # periodic snapshot (+ state: restorable), same transaction
+        result = [:ok, doc.generation, doc.load_token]
       end
 
       # delivery AFTER the commit (a rolled-back save never notifies); pending intents of earlier commits are drained too
       DeliverNoteNotificationsJob.perform_later(@notify_task) if result&.first == :ok && @notify_task
       case result&.first
-      when :ok then render json: { generation: result[1] }
+      when :ok then render json: { generation: result[1], load_token: result[2] }
       when :conflict then render_conflict(result[1])
       when :seed_changed then render json: { error: 'seed_changed', generation: 0, seed_digest: result[1] }, status: :conflict
       when :description_changed then render json: { error: 'description_changed', current_digest: result[1], version_id: result[2] }, status: :conflict
@@ -137,7 +148,109 @@ module OpenbenchTaskLayout
                      can_edit: member && can_update_my_module_description?(user, task) && OpenbenchTaskLayout.collab_notes_enabled? }
     end
 
+    # Restore source for the sync server: the version's Yjs state (a restore never re-parses HTML). Only for an actor allowed to restore.
+    def version_source
+      task = ::MyModule.find_by(id: params[:id])
+      actor = ::User.find_by(id: params[:actor_id])
+      return head :not_found unless task
+      return render(json: { error: 'forbidden' }, status: :forbidden) unless actor && restore_allowed?(actor, task)
+
+      v = NoteVersion.find_by(my_module_id: task.id, id: params[:version_id])
+      return render(json: { error: 'version_not_found' }, status: :not_found) unless v
+      return render(json: { error: 'not_restorable' }, status: :unprocessable_entity) unless v.restorable?
+
+      render json: { ydoc: Base64.strict_encode64(v.ydoc), digest: digest(v.content), kind: v.kind }
+    end
+
+    class RestoreMismatch < StandardError; end
+
+    # Restore an earlier version as a FRESH note history (new room_id), in ONE transaction under the task row lock:
+    # the replaced mirror + state are archived as `before_restore`; the persisted description must be byte-identical to the version's
+    # content (else everything rolls back); no notification intents (mention baseline = the restored mentions); no periodic checkpoint.
+    # Body: { base_generation, room_id (NEW), ydoc, html, schema_fp, mentioned_users,
+    #         restore: { version_id, digest, actor_id, load_token, old_room_id } }
+    #   200 { generation, load_token } | 403 forbidden/readonly | 404 | 409 conflict/restore_fenced/description_changed |
+    #   413 too_large | 422 bad request/not_restorable/digest_mismatch/restore_mismatch
+    def restore
+      r = params.require(:restore)
+      version_id = r[:version_id].to_s
+      given = r[:digest].to_s
+      room_id = params.require(:room_id).to_s
+      unless version_id.match?(/\A[1-9][0-9]{0,18}\z/) && given.match?(/\A[0-9a-f]{64}\z/) && room_id.match?(/\A[0-9a-f]{64}\z/)
+        return render(json: { error: 'bad request' }, status: :unprocessable_entity)
+      end
+      base = params.require(:base_generation).to_i
+      token = r[:load_token].to_s
+      old_room = r[:old_room_id].to_s
+      actor = ::User.find_by(id: r[:actor_id])
+      state = Base64.strict_decode64(params.require(:ydoc))
+      html = sanitize_input(params.require(:html).to_s).to_str
+      return render(json: { error: 'too_large' }, status: :payload_too_large) if html.length > ::Constants::RICH_TEXT_MAX_LENGTH
+
+      mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| (Base62.decode(b) rescue nil) }.uniq
+      result = nil
+      ::MyModule.transaction do
+        task = ::MyModule.lock.find_by(id: params[:id])
+        next result = [:not_found] unless task
+        next result = [:readonly] if task.archived_branch? || !OpenbenchTaskLayout.collab_notes_enabled?
+        next result = [:forbidden] unless actor && restore_allowed?(actor, task)
+
+        doc = NoteDoc.lock.find_by(my_module_id: task.id)
+        # issued by an earlier load of this note (a restarted / reloaded room), or for another history: can never commit
+        unless doc && doc.load_token.present? && token.present? && ActiveSupport::SecurityUtils.secure_compare(doc.load_token, token) && doc.room_id == old_room
+          next result = [:fenced]
+        end
+        next result = [:conflict, doc] if doc.generation != base
+
+        current = task.description.to_s
+        next result = [:description_changed] if doc.mirrored_digest.present? && digest(current) != doc.mirrored_digest
+
+        v = NoteVersion.find_by(my_module_id: task.id, id: version_id)
+        next result = [:version_not_found] unless v
+        next result = [:not_restorable] unless v.restorable?
+        next result = [:digest_mismatch] unless ActiveSupport::SecurityUtils.secure_compare(digest(v.content), given)
+
+        NoteVersion.create!(my_module: task, kind: 'before_restore', content: current, generation: doc.generation, ydoc: doc.ydoc,
+                            created_at: Time.current)
+        OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }
+        raise RestoreMismatch unless task.reload.description.to_s == v.content   # exact, on the PERSISTED bytes
+
+        doc.assign_attributes(ydoc: state, generation: doc.generation + 1, room_id: room_id, mirrored_digest: digest(task.description.to_s),
+                              schema_fp: params[:schema_fp].to_s.first(32).presence, mentioned_user_ids: mentioned)
+        doc.save!
+        @notify_task = task.id if NoteNotification.pending.exists?(my_module_id: task.id)   # earlier intents still deliver
+        result = [:ok, doc.generation, doc.load_token]
+      end
+
+      DeliverNoteNotificationsJob.perform_later(@notify_task) if result&.first == :ok && @notify_task
+      case result&.first
+      when :ok then render json: { generation: result[1], load_token: result[2] }
+      when :not_found then head :not_found
+      when :readonly then render json: { error: 'readonly' }, status: :forbidden
+      when :forbidden then render json: { error: 'forbidden' }, status: :forbidden
+      when :fenced then render json: { error: 'restore_fenced' }, status: :conflict
+      when :conflict then render json: { error: 'conflict', generation: result[1].generation }, status: :conflict
+      when :description_changed then render json: { error: 'description_changed' }, status: :conflict
+      when :version_not_found then render json: { error: 'version_not_found' }, status: :not_found
+      when :not_restorable then render json: { error: 'not_restorable' }, status: :unprocessable_entity
+      when :digest_mismatch then render json: { error: 'digest_mismatch' }, status: :unprocessable_entity
+      else render json: { error: 'restore failed' }, status: :unprocessable_entity
+      end
+    rescue RestoreMismatch
+      render json: { error: 'restore_mismatch' }, status: :unprocessable_entity
+    rescue ActiveRecord::RecordInvalid, ArgumentError => e
+      render json: { error: e.message }, status: :unprocessable_entity
+    end
+
     private
+
+    # Who may restore: task read + the existing description-write check, evaluated in the TASK's team context (in memory only), with
+    # the cutover flag on and the task writable. Used by the source read AND the commit.
+    def restore_allowed?(user, task)
+      user.current_team_id = task.team.id
+      can_read_team?(user, task.team) && can_read_my_module?(user, task) && can_update_my_module_description?(user, task) &&
+        OpenbenchTaskLayout.collab_notes_enabled? && !task.archived_branch?
+    end
 
     def render_conflict(doc)
       render json: { error: 'conflict', generation: doc&.generation || 0, ydoc: doc && Base64.strict_encode64(doc.ydoc),

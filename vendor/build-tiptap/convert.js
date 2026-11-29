@@ -166,6 +166,25 @@ export function mentionedUsers(ydoc) {
   return [...ids];
 }
 
+// RESTORE: rebuild an earlier version as a FRESH document from the Yjs state stored with that version (never from its mirror HTML:
+// HTML parsing collapses runs of spaces, so a re-parse is not exact). The new document holds exactly the version's ProseMirror JSON.
+// Gates: both documents satisfy this schema, and the new mirror is byte-identical to the version state's own mirror.
+//   -> { state, html, mentioned, issues: [] }   (issues non-empty = refuse; state/html absent then)
+export function restoredState(versionState) {
+  const v = new Y.Doc(), d = new Y.Doc();
+  try {
+    Y.applyUpdate(v, versionState);
+    const issues = schemaIssues(v);
+    if (issues.length) return { issues };
+    prosemirrorJSONToYXmlFragment(schema, yXmlFragmentToProsemirrorJSON(v.getXmlFragment(FIELD)), d.getXmlFragment(FIELD));
+    const more = schemaIssues(d);
+    const html = ydocToHtml(d);
+    if (!more.length && html !== ydocToHtml(v)) more.push('rebuilt document differs from the version');
+    if (more.length) return { issues: more };
+    return { issues: [], state: Y.encodeStateAsUpdate(d), html, mentioned: mentionedUsers(d) };
+  } finally { v.destroy(); d.destroy(); }
+}
+
 export function ydocToHtml(ydoc) {
   return generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions);
 }

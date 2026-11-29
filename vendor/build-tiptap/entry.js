@@ -235,6 +235,11 @@ async function main(root, statusEl, DEBUG, token) {
                 });
                 view.prepend(go);
               }
+              if (j.restorable && j.digest && canEdit && synced && !stopped && !concealed && !restoring) {
+                const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'obt-versions__restore'; rb.textContent = 'Restore this version';
+                rb.addEventListener('click', () => restoreVersion(j, dlg));
+                view.prepend(rb);
+              }
             } catch (e) { if (sel === versionsSeq && opening === openingSeq) view.textContent = `Could not load this version (${e.message}).`; }
           });
           li.append(b); list.append(li);
@@ -249,6 +254,45 @@ async function main(root, statusEl, DEBUG, token) {
     statusEl.insertAdjacentElement('beforebegin', vb);
   }
 
+  // ---- restore an earlier version ------------------------------------------------------------------------------------------------
+  // The editor is frozen, this page's own edits must be COMMITTED (acked), then the sync server commits the version as a fresh note
+  // history (the requester must be the only editor) and reloads every open page onto it. Any refusal unfreezes the editor.
+  const unfreeze = () => {
+    if (!restoring) return;
+    clearTimeout(restoring.timer); restoring = null;
+    if (editor && !stopped) editor.setEditable(canEdit);
+    bar.hidden = !canEdit || stopped; renderStatus();
+  };
+  async function restoreVersion(j, dlg) {
+    if (restoring || !canEdit || stopped || concealed || !synced || !roomId || !editor) return;
+    const when = new Date(j.created_at).toLocaleString();
+    if (!window.confirm(`Restore the version of ${when}?\n\nThe note becomes exactly that version for everyone (open pages reload). The current note is kept under Versions as "Before restoring a version".`)) return;
+    const s0 = stamp();
+    // THIS attempt (id echoed by the server): an attempt interrupted by a reconnect can never act on a later one
+    const attempt = restoring = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => x.toString(16).padStart(2, '0')).join(''),
+                                  version: String(j.id), timer: null };
+    closeMentionPicker(editor); editor.setEditable(false); bar.hidden = true; renderStatus();
+    sendFlush();
+    const t0 = Date.now();
+    while (ackedSeq < localSeq && Date.now() - t0 < 10_000) {
+      await new Promise((res) => { setTimeout(res, 100); });
+      if (restoring !== attempt || stopped || gone()) return;
+    }
+    if (restoring !== attempt) return;
+    if (ackedSeq < localSeq) { unfreeze(); window.alert('Your latest changes are not saved yet; try again in a moment.'); return; }
+    // LAST step before sending: a fresh, positive check that THIS browser session is still the pane's account and may still edit (a
+    // stale tab must never restore over the previous account's connection), then everything re-validated with no await in between
+    const sameNow = await sameAccountConfirmed();
+    if (restoring !== attempt || gone()) return;
+    if (!sameNow || s0 !== stamp()) { unfreeze(); window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
+    if (!lastTicketCanEdit) { unfreeze(); window.alert('You no longer have edit access to this note.'); return; }
+    if (stopped || concealed || !canEdit || !synced || !roomId || ackedSeq < localSeq) { unfreeze(); return; }
+    attempt.timer = setTimeout(() => {
+      if (restoring === attempt) { unfreeze(); window.alert('No answer from the server yet. Reload the page to see the current note.'); }
+    }, 60_000);
+    provider.sendStateless(JSON.stringify({ restore: { attempt: attempt.id, version: attempt.version, digest: j.digest, room: roomId, snap: b64(Y.encodeSnapshot(Y.snapshot(ydoc))) } }));
+    try { dlg.close(); } catch { /* closed */ }
+  }
   // ---- editor decisions: "Convert anyway" (lossy conversion) and "Continue editing" (changed outside the editor) ---------------
   const postAction = async (url, body) => {
     const sent = stamp();
@@ -362,6 +406,7 @@ async function main(root, statusEl, DEBUG, token) {
   let readOnlyRefused = false;                        // the server refused our flush as read-only: never retry until edit access is re-granted
   let flushTimer = null, denied = false, editor = null, authRetryMs = 3000, retryTimer = null;
   let canEdit = false, ticketEdit = false, grantPending = false, accessEpoch = 0, stopped = false;
+  let restoring = null, restoredOk = false;   // a restore request of THIS page is pending: the editor stays frozen until it ends
   let lastScope = null, locked = null, versionMismatch = false;
   let announced = false;
   let drift = false;       // the description changed outside the editor: saving paused until an editor acknowledges it
@@ -481,7 +526,7 @@ async function main(root, statusEl, DEBUG, token) {
     if (!edit && canEdit && ackedSeq < localSeq) { stopAndReload('You no longer have edit access'); return; }
     canEdit = edit;
     if (edit) readOnlyRefused = false;
-    const apply = () => { if (editor) { if (!edit) closeMentionPicker(editor); editor.setEditable(edit); } bar.hidden = !edit; renderStatus(); };
+    const apply = () => { if (editor) { if (!edit) closeMentionPicker(editor); editor.setEditable(edit && !restoring); } bar.hidden = !edit || !!restoring; renderStatus(); };
     // declare editing to the server (it then accepts our changes) and push whatever it lacks (offline edits, the draft)
     const declare = () => { if (!editingDeclared) { provider.sendStateless(JSON.stringify({ editing: true, room: roomId })); editingDeclared = true; } };
     const pushState = () => { try { provider.forceSync(); } catch { /* next sync */ } };
@@ -537,7 +582,16 @@ async function main(root, statusEl, DEBUG, token) {
   const reconnect = (force = false) => { if (stopped || (denied && !force)) return; try { provider.configuration.websocketProvider.webSocket?.close(); } catch { /* next failure retries */ } };
   const provider = new HocuspocusProvider({
     url: cfg.ws_url, name: cfg.doc, document: ydoc, token: tokenFn,
-    onStatus: ({ status }) => { connected = status === 'connected'; if (!connected) { synced = false; lastScope = null; announced = false; editingDeclared = false; voidPendingRestore(); } renderStatus(); },
+    onStatus: ({ status }) => {
+      connected = status === 'connected';
+      if (!connected) {
+        synced = false; lastScope = null; announced = false; editingDeclared = false; voidPendingRestore();
+        // the restore's answer may be lost with this connection: unfreeze; if it committed, the reconnect finds the restored note's new
+        // identity and reloads (anything typed meanwhile stays in this history's local draft, offered under earlier drafts)
+        if (restoring && !restoredOk) { unfreeze(); showNotice('The connection dropped during the restore; if it was applied, this page reloads when it reconnects.'); }
+      }
+      renderStatus();
+    },
     // edit is enabled only when the sync server granted read-write scope to THIS (fresh-ticket) session
     // edit needs: read-write scope for THIS connection, the room identity (drafts are keyed by it), and no pending conversion lock
     onAuthenticated: ({ scope }) => { lastScope = scope; reevaluate(); },
@@ -571,7 +625,15 @@ async function main(root, statusEl, DEBUG, token) {
         if (!reloadAllowed('obt-schema-reload')) { versionMismatch = true; setAccess(false); renderStatus(); return; }
         stopAndReload('This page was updated'); return;
       }
-      if (m.replaced) { stopAndReload('This note was replaced by a newer version', 1500); return; } // never merge into another history
+      if ('restored' in m) {                              // our restore committed; the server reloads every page onto the restored note
+        if (restoring && m.attempt === restoring.id) { clearTimeout(restoring.timer); restoredOk = true; renderStatus(); }
+        return;
+      }
+      if ('restoreError' in m) {
+        if (restoring && m.attempt === restoring.id) { unfreeze(); window.alert(m.message || 'The version could not be restored.'); }
+        return;
+      }
+      if (m.replaced) { stopAndReload(restoredOk ? 'Version restored' : 'This note was replaced by a newer version', restoredOk ? 200 : 1500); return; } // never merge into another history
       if ('drift' in m) { drift = m.drift || false; renderActionBanner(); renderStatus(); return; }   // the digest of the revision shown
       if ('room' in m) {
         if (roomId && m.room && m.room !== roomId) { stopAndReload('This note was replaced by a newer version', 1500); return; }
@@ -655,6 +717,9 @@ async function main(root, statusEl, DEBUG, token) {
   };
   restoreHooks.add(restoreHook);
   const paneAC = new AbortController();               // the pane's own listeners (toggle / export / import), removed on teardown
+  // entering the back/forward cache: the Versions dialog lives under <body>, outside the hidden pane -> remove it and void its pending
+  // responses (notes-boot.js removes it too, even before the bundle has run)
+  window.addEventListener('pagehide', (e) => { if (e.persisted) { ++openingSeq; ++versionsSeq; versionsDlg?.remove(); versionsDlg = null; } }, { signal: paneAC.signal });
   const finalize = () => {
     if (finalized) return; finalized = true;
     restoreHooks.delete(restoreHook);
@@ -673,7 +738,7 @@ async function main(root, statusEl, DEBUG, token) {
       document.removeEventListener('turbolinks:before-visit', onBeforeVisit); document.removeEventListener('turbolinks:visit', teardown);
       try { editor?.destroy(); } catch { /* already destroyed */ }
       editor = null;                                    // later callbacks of this instance never touch an editor again
-      versionsDlg?.remove(); versionsDlg = null;
+      ++openingSeq; ++versionsSeq; versionsDlg?.remove(); versionsDlg = null;   // pending version requests are void too
       // reset the pane to its server-rendered state (the page may be cached by Turbolinks and shown again)
       ['obt-drafts-banner', 'obt-action-banner'].forEach((id) => root.querySelector(`#${id}`)?.remove());
       root.querySelector('.obt-versions-button')?.remove();
@@ -703,6 +768,8 @@ async function main(root, statusEl, DEBUG, token) {
   function statusText() {
     if (concealed) return { t: ackedSeq < localSeq && !draftProtected() ? `${concealReason}. ${HIDDEN_NOTE}` : `${concealReason}. The notes are hidden.`, k: 'error' };   // nothing note-specific once concealed
     if (copyWarning) return { t: copyWarning, k: 'error' };
+    if (restoredOk) return { t: 'Version restored; reloading…', k: 'saved' };
+    if (restoring) return { t: 'Restoring the version… (editing is paused)', k: 'saving' };
     if (liveUnavailable && !everSynced) return { t: 'Live editing unavailable: showing the last saved version; retrying', k: 'error' };
     if (denied) return { t: 'You do not have access to these notes', k: 'error' };
     if (taintStuck) return { t: 'Read only: this page changed the note while displaying it and cannot edit it safely; please report this', k: 'error' };
@@ -790,11 +857,11 @@ async function main(root, statusEl, DEBUG, token) {
     act('import')?.addEventListener('click', () => file?.click(), { signal: paneAC.signal });
     file?.addEventListener('change', async () => {
       const f = file.files?.[0]; file.value = '';
-      if (!f || !canEdit) return;
+      if (!f || !canEdit || restoring) return;
       if (f.size > 1024 * 1024) { showNotice('That file is too large to import (1 MB maximum)'); return; }
       let text;
       try { text = await f.text(); } catch { showNotice('That file could not be read'); return; }
-      if (gone() || !editor || !canEdit) return;                     // left the page or lost edit access while reading
+      if (gone() || !editor || !canEdit || restoring) return;        // left the page, lost edit access or a restore started while reading
       const json = splitTokens(md().parse(text));                    // tokens -> mention nodes (never inside code)
       const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again
         if (n.type === 'image' && /^scinote-image:[0-9a-zA-Z]{1,16}$/.test(n.attrs?.src || '')) n.attrs = { ...n.attrs, token: n.attrs.src.slice(14), src: null };
@@ -808,7 +875,7 @@ async function main(root, statusEl, DEBUG, token) {
   updateActions = () => {
     const exp = root.querySelector('[data-obt="export"]'), imp = root.querySelector('[data-obt="import"]');
     if (exp) exp.disabled = !everSynced || concealed;
-    if (imp) imp.disabled = !canEdit;
+    if (imp) imp.disabled = !canEdit || !!restoring;   // no programmatic edit while a restore is pending
   };
   wirePane();
   renderStatus();

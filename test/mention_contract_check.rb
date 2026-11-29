@@ -81,6 +81,9 @@ begin
   png = Base64.decode64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
   mkimg = ->(owner) { a = TinyMceAsset.create!(team: team, object: owner, saved: true, estimated_size: png.bytesize); a.image.attach(io: StringIO.new(png), filename: 'obt.png', content_type: 'image/png'); a }
   own_img = mkimg.(task); foreign_img = mkimg.(private_task)
+  # restore an earlier version: one task per scenario group (created BEFORE any session)
+  tr = mk_task.('OBT restore', '<p>restore seed</p>')
+  tr_drift = mk_task.('OBT restore drift', '<p>drift seed</p>')
   check 'fixtures: private task + second team + personas + crowding tasks', true
 rescue StandardError => e
   check 'fixtures: private task + second team + personas + crowding tasks', false, "#{e.class}: #{e.message.lines.first&.strip}"
@@ -431,4 +434,95 @@ st, j = api.("/obt/internal/docs/#{t4.id}", internal, method: :post, params: { r
 check 'p1 archived task -> 403 readonly, nothing written', st == 403 && j['error'] == 'readonly' && OpenbenchTaskLayout::NoteDoc.where(my_module_id: t4.id).none?, "#{st} #{j}"
 st, _ = api.('/obt/internal/docs/999999999', internal, method: :post, params: { room_id: rid, base_generation: 0, ydoc: ydoc_b64, html: '<p>c</p>', seed_digest: 'x' })
 check 'p1 unknown task -> 404', st == 404, st.to_s
+
+# ---------- restore an earlier version (fresh history, one transaction) ----------
+NV = OpenbenchTaskLayout::NoteVersion; ND = OpenbenchTaskLayout::NoteDoc; NN = OpenbenchTaskLayout::NoteNotification
+s1 = Base64.strict_encode64("S1-state".b); s2 = Base64.strict_encode64("S2-state".b); s3 = Base64.strict_encode64("S3-restored".b)
+ridr = '1' * 64; ridn = '2' * 64
+h1 = "<p>first   version [@M~#{b62.(member_before)}]</p>"; h2 = '<p>second version</p>'
+st, j = api.("/obt/internal/docs/#{tr.id}", internal, method: :post, params: { room_id: ridr, base_generation: 0, ydoc: s1, html: h1, seed_digest: sha.(tr.description), seed_html: tr.description, mentioned_users: [b62.(member_before)] })
+st2, j2 = api.("/obt/internal/docs/#{tr.id}", internal, method: :post, params: { room_id: ridr, base_generation: 1, ydoc: s2, html: h2, mentioned_users: [] })
+v1 = NV.find_by(my_module_id: tr.id, kind: 'checkpoint')
+check 'restore: a checkpoint stores the committed state (restorable)', st == 200 && st2 == 200 && v1&.ydoc == "S1-state".b && v1.restorable? && j['load_token'].to_s.match?(/\A\h{32}\z/), "#{st} #{st2} #{j}"
+orig = NV.find_by(my_module_id: tr.id, kind: 'original_html')
+check 'restore: originals are not restorable', orig && !orig.restorable?
+
+# load vs read
+_, ra = api.("/obt/internal/docs/#{tr.id}", internal); _, rb = api.("/obt/internal/docs/#{tr.id}", internal)
+_, la = api.("/obt/internal/docs/#{tr.id}?load=1", internal); _, lb = api.("/obt/internal/docs/#{tr.id}?load=1", internal)
+check 'restore: a plain read keeps the token, every LOAD rotates it', ra['load_token'] == rb['load_token'] && la['load_token'] != ra['load_token'] && lb['load_token'] != la['load_token'] && ND.find_by(my_module_id: tr.id).load_token == lb['load_token']
+token = lb['load_token']
+
+# source read
+st, j = api.("/obt/internal/docs/#{tr.id}/versions/#{v1.id}?actor_id=#{admin.id}", internal)
+check 'restore source: editor gets the state + digest of the stored content', st == 200 && Base64.strict_decode64(j['ydoc']) == "S1-state".b && j['digest'] == sha.(v1.content), "#{st}"
+st, _ = api.("/obt/internal/docs/#{tr.id}/versions/#{v1.id}?actor_id=#{outsider.id}", internal)
+check 'restore source: non-member -> 403', st == 403, st.to_s
+st, j = api.("/obt/internal/docs/#{tr.id}/versions/#{orig.id}?actor_id=#{admin.id}", internal)
+check 'restore source: original_html -> 422 not_restorable', st == 422 && j['error'] == 'not_restorable', "#{st} #{j}"
+st, _ = api.("/obt/internal/docs/#{task.id}/versions/#{v1.id}?actor_id=#{admin.id}", internal)
+check 'restore source: a version of ANOTHER task -> 404', st == 404, st.to_s
+st, _ = api.("/obt/internal/docs/#{tr.id}/versions/#{v1.id}?actor_id=#{admin.id}", ticket_secret)
+check 'restore source: needs the internal secret', st == 403, st.to_s
+
+restore = ->(over = {}, rover = {}) {
+  body = { base_generation: 2, room_id: ridn, ydoc: s3, html: h1, schema_fp: 'fp', mentioned_users: [b62.(member_before)],
+           restore: { version_id: v1.id.to_s, digest: sha.(v1.content), actor_id: admin.id, load_token: token, old_room_id: ridr }.merge(rover) }.merge(over)
+  api.("/obt/internal/docs/#{tr.id}/restore", internal, method: :post, params: body)
+}
+unchanged = -> { d = ND.find_by(my_module_id: tr.id); d.generation == 2 && d.room_id == ridr && tr.reload.description == MyModule.find(tr.id).description && NV.where(my_module_id: tr.id, kind: 'before_restore').none? }
+desc_before = tr.reload.description
+st, j = restore.({}, load_token: 'f' * 32)
+check 'restore: a stale load token -> 409 restore_fenced, nothing written', st == 409 && j['error'] == 'restore_fenced' && unchanged.() && tr.reload.description == desc_before, "#{st} #{j}"
+st, j = restore.({}, old_room_id: '9' * 64)
+check 'restore: another history -> 409 restore_fenced', st == 409 && j['error'] == 'restore_fenced' && unchanged.(), "#{st} #{j}"
+st, j = restore.(base_generation: 1)
+check 'restore: stale base -> 409 conflict', st == 409 && j['error'] == 'conflict' && unchanged.(), "#{st} #{j}"
+st, j = restore.({}, digest: 'e' * 64)
+check 'restore: wrong digest -> 422, nothing written', st == 422 && j['error'] == 'digest_mismatch' && unchanged.(), "#{st} #{j}"
+st, j = restore.({}, actor_id: outsider.id)
+check 'restore: actor without edit permission -> 403', st == 403 && j['error'] == 'forbidden' && unchanged.(), "#{st} #{j}"
+st, j = restore.({}, version_id: orig.id.to_s, digest: sha.(orig.content))
+check 'restore: non-restorable kind -> 422', st == 422 && j['error'] == 'not_restorable' && unchanged.(), "#{st} #{j}"
+st, j = restore.({}, version_id: '0012')
+check 'restore: non-canonical version id -> 422', st == 422 && unchanged.(), "#{st} #{j}"
+st, j = restore.(html: '<p>not the version</p>')
+check 'restore: persisted bytes differ from the version -> 422 restore_mismatch, ROLLED BACK (no before_restore, note unchanged)', st == 422 && j['error'] == 'restore_mismatch' && unchanged.() && tr.reload.description == desc_before, "#{st} #{j}"
+cps = NV.where(my_module_id: tr.id, kind: 'checkpoint').count
+intents_before = NN.where(my_module_id: tr.id).count
+st, j = restore.()
+d = ND.find_by(my_module_id: tr.id); br = NV.find_by(my_module_id: tr.id, kind: 'before_restore')
+check 'restore: commits the version as a fresh history (description == version, new room, gen+1, state)', st == 200 && j['generation'] == 3 && tr.reload.description == v1.content && d.room_id == ridn && d.ydoc == "S3-restored".b && d.generation == 3, "#{st} #{j}"
+check 'restore: the replaced note is archived (content + state) as before_restore', br && br.content == desc_before && br.ydoc == "S2-state".b && br.restorable?
+check 'restore: no notification intents (restored mention stays quiet), baseline updated, no periodic checkpoint', NN.where(my_module_id: tr.id).count == intents_before && d.mentioned_user_ids == [member_before.id] && NV.where(my_module_id: tr.id, kind: 'checkpoint').count == cps, "#{NN.where(my_module_id: tr.id).count} #{d.mentioned_user_ids} #{cps}"
+st, j = api.("/obt/internal/docs/#{tr.id}", internal, method: :post, params: { room_id: ridr, base_generation: 3, ydoc: s2, html: '<p>old room</p>', mentioned_users: [] })
+check 'restore: the OLD history can no longer commit (409 replaced)', st == 409 && j['error'] == 'replaced', "#{st} #{j}"
+st, j = api.("/obt/internal/docs/#{tr.id}", internal, method: :post, params: { room_id: ridn, base_generation: 3, ydoc: s3, html: "#{v1.content}<p>more</p>", mentioned_users: [b62.(member_before)] })
+check 'restore: the first ordinary save afterwards keeps the restored mention quiet', st == 200 && NN.where(my_module_id: tr.id).count == intents_before, "#{st} #{j}"
+# undo: restore the before_restore entry (the room reloaded -> new token)
+_, l2 = api.("/obt/internal/docs/#{tr.id}?load=1", internal)
+st, j = api.("/obt/internal/docs/#{tr.id}/restore", internal, method: :post, params: { base_generation: 4, room_id: '3' * 64, ydoc: s2, html: h2, schema_fp: 'fp', mentioned_users: [],
+  restore: { version_id: br.id.to_s, digest: sha.(br.content), actor_id: admin.id, load_token: l2['load_token'], old_room_id: ridn } })
+check 'restore: undo (restore the before_restore entry) round trip', st == 200 && tr.reload.description == desc_before && NV.where(my_module_id: tr.id, kind: 'before_restore').count == 2, "#{st} #{j}"
+
+# drift and read-only
+st, _ = api.("/obt/internal/docs/#{tr_drift.id}", internal, method: :post, params: { room_id: '4' * 64, base_generation: 0, ydoc: s1, html: h2, seed_digest: sha.(tr_drift.description), mentioned_users: [] })
+vd = NV.find_by(my_module_id: tr_drift.id, kind: 'checkpoint'); _, ld = api.("/obt/internal/docs/#{tr_drift.id}?load=1", internal)
+MyModule.where(id: tr_drift.id).update_all(description: '<p>changed outside</p>')
+st, j = api.("/obt/internal/docs/#{tr_drift.id}/restore", internal, method: :post, params: { base_generation: 1, room_id: '5' * 64, ydoc: s1, html: h2, mentioned_users: [],
+  restore: { version_id: vd.id.to_s, digest: sha.(vd.content), actor_id: admin.id, load_token: ld['load_token'], old_room_id: '4' * 64 } })
+check 'restore: description changed outside the editor -> 409 description_changed, nothing written', st == 409 && j['error'] == 'description_changed' && MyModule.find(tr_drift.id).description == '<p>changed outside</p>' && NV.where(my_module_id: tr_drift.id, kind: 'before_restore').none?, "#{st} #{j}"
+MyModule.where(id: tr_drift.id).update_all(archived: true)
+st, j = api.("/obt/internal/docs/#{tr_drift.id}/restore", internal, method: :post, params: { base_generation: 1, room_id: '5' * 64, ydoc: s1, html: h2, mentioned_users: [],
+  restore: { version_id: vd.id.to_s, digest: sha.(vd.content), actor_id: admin.id, load_token: ld['load_token'], old_room_id: '4' * 64 } })
+check 'restore: archived task -> 403 readonly', st == 403 && j['error'] == 'readonly', "#{st} #{j}"
+
+# user-facing Versions API: restorable flag + digest; canonical ids
+sv = session_for(admin); sv.get "/obt/tasks/#{tr.id}/notes/versions"
+lst = json(sv.response.body)&.dig('versions') || []
+check 'versions list: restorable only for kinds with a stored state', lst.any? { |x| x['kind'] == 'before_restore' && x['restorable'] } && lst.select { |x| x['kind'] == 'original_html' }.all? { |x| !x['restorable'] }, lst.map { |x| [x['kind'], x['restorable']] }.inspect
+sv = session_for(admin); sv.get "/obt/tasks/#{tr.id}/notes/versions/#{br.id}"; jj = json(sv.response.body)
+check 'version detail: restorable + digest of the stored content', jj && jj['restorable'] == true && jj['digest'] == sha.(br.content)
+sv = session_for(admin); sv.get "/obt/tasks/#{tr.id}/notes/versions/00"
+check "version detail: non-canonical id ('00') -> 404", sv.response.status == 404, sv.response.status.to_s
 finish!

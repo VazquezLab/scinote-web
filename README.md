@@ -12,6 +12,10 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
 - **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
   (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See
   `vendor/assets/obt/VENDORED.md` for the bundled libraries.
+- **Restore an earlier version** (Versions -> "Restore this version"): periodic snapshots taken since the feature exists and every
+  "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
+  the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
+  persisted description must match the version byte for byte, no @mention notifications are sent, and every open page reloads onto it.
 
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; routes are added by the engine (`config/routes.rb` is untouched). No
