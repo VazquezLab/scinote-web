@@ -22,8 +22,29 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   `:has()`: iOS Safari 15.4+, Chrome/Edge 105+, Firefox 121+). Desktop dialog sizes are unchanged. The page itself keeps
   SciNote's minimum width (it scrolls sideways on phones).
 
+- **Closed comments sidebar out of the tab order** (all pages, shared task links included): while the comments sidebar is
+  closed its panel is hidden (`visibility: hidden`, applied after the 0.3 s slide-out), so Tab and Shift+Tab never land on the
+  off-screen "Add a new comment..." field (for example after "Forgot your password?" on the sign-in page) and screen readers
+  do not read the closed panel. Opening it, also from the keyboard with Enter on a comment button, still moves focus into the
+  comment field. `app/overrides/layouts/comments_sidebar_closed.rb` adds the styles and a small inlined script to
+  `layouts/application` and `layouts/shareable_links`.
+
+- **Password visibility toggles** (sign-in, simple sign-in, password reset, invitation, settings, 2FA disable): the eye icon
+  after each password field is a native button named "Show password", reached with Tab right after the field, operated with
+  Enter or Space, with a visible focus ring and `aria-pressed` reporting whether the password is shown. Look and position are
+  unchanged.
+
+- **Dashboard "New task" by keyboard**: the quick action is a native button (Tab reaches it, Enter or Space opens the
+  create-task dialog, core's `.btn:focus` ring shows), and focus returns to it when the dialog closes without creating a task
+  (Escape, X, backdrop, Cancel). The quick-start icons are `aria-hidden`. `app/overrides/dashboards/quick_start_new_task.rb`
+  replaces the button and hides the icons; `app/overrides/layouts/dashboard_new_task_focus.rb` adds the inlined focus-return
+  script to `layouts/application` and `layouts/shareable_links`.
+
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
-the Notes pane and the native opener button; routes are added by the engine (`config/routes.rb` is untouched). No
+the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the
+inlined `vendor/assets/obt/password-toggle.js` to `layouts/application` (script also on `layouts/shareable_links`) and, for the
+simple sign-in, to `users/sessions/new` (`layouts/sign_in_halt` starts with ERB before `<!DOCTYPE>`, which Deface cannot parse
+as a document); routes are added by the engine (`config/routes.rb` is untouched). No
 SciNote template, controller or Vue component file is modified. Enable by adding to the Gemfile:
 
     gem 'openbench_task_layout', path: 'addons/openbench_task_layout'
@@ -43,3 +64,20 @@ The floating Navigator relies on these core layout hooks; a redesign of them bre
 - Markup: the opener `<i class="... sci--layout--navigator-open ...">` in `app/views/my_modules/_header.html.erb`
   (replaced by a button) and the pane `div.sci--layout-navigation-navigator` in `app/views/layouts/application.html.erb`.
 - The task page's `div.my-module-position-container` and `#myModuleShow` (side-by-side grid).
+
+The password toggles rely on: the global `initShowPassword()` (`app/assets/javascripts/sitewide/show_password.js`; if it
+disappears, a document MutationObserver takes over), the classes `show-password`, `sn-icon-visibility-show` and
+`sn-icon-visibility-hide`, the delegated click handler on `.show-password`, and `@simple_sign_in` choosing `layouts/sign_in_halt`
+in `Users::SessionsController`.
+
+The closed comments sidebar relies on: the markup `.comments-sidebar > .sidebar-content` and the `open` class on
+`.comments-sidebar` (`app/views/shared/comments/_comments_sidebar.html.erb` and the shared-link step and result sidebars), the
+0.3 s `width` transition on `.comments-sidebar` (`app/assets/stylesheets/shared/comments_sidebar.scss`; the hide delay matches
+it), the class `comment-input-field`, and the global `CommentsSidebar.open` (`app/assets/javascripts/sitewide/comments_sidebar.js`),
+which focuses the field before it adds `open`. If `CommentsSidebar.open` disappears, the closed sidebar still leaves the tab
+order, but opening it no longer moves focus into the field.
+
+The Dashboard "New task" button relies on: the core line `<div class="new-task btn btn-secondary">` in
+`app/views/dashboards/_quick_start.html.erb` (matched by Deface `original:`), the click handler on `.quick-start-buttons .new-task`
+(`app/assets/javascripts/dashboard/quick_start.js`), the dialog id `#create-task-modal` and Bootstrap 3's `hidden.bs.modal`
+event. If these change, the button may lose its handler or focus return does nothing (it never throws).
