@@ -1,0 +1,23 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Core's CommentsSidebar.open focuses the comment field before it adds .open, while the closed panel is still hidden (see
+    _comments_sidebar_closed_styles), so the focus is lost; focus the field again once the sidebar is open. Does nothing if the
+    global CommentsSidebar.open is missing, and wraps it only once. Inlined with the CSP nonce at the end of <body>, marked
+    data-turbolinks-eval="false" so it runs once per full page load. Rendered at most once per page. %>
+<% unless @obt_comments_sidebar_focus_script %>
+<% @obt_comments_sidebar_focus_script = true %>
+<%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false' })
+  (function () {
+    var cs = window.CommentsSidebar;
+    if (!cs || typeof cs.open !== 'function' || cs.__obtFocusOnOpen) return;
+    cs.__obtFocusOnOpen = true;
+    var open = cs.open;
+    cs.open = function () {
+      var result = open.apply(this, arguments);
+      var field = document.querySelector('.comments-sidebar.open .comment-input-field');
+      if (field) field.focus();
+      return result;
+    };
+  })();
+JS
+%>
+<% end %>
