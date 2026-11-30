@@ -15,10 +15,15 @@
   .obt-notes__status { color: #6b7280; font-size: .875rem; flex: 1 1 auto; }
   .obt-notes__status[data-kind="error"] { color: #b91c1c; }
   .obt-notes__status[data-kind="saved"] { color: #047857; }
-  .obt-notes__actions { display: flex; gap: .5rem; }
+  .obt-notes__actions { display: flex; gap: .5rem; flex-wrap: wrap; }
   .obt-notes__banner { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 4px; padding: .5rem .75rem; margin-bottom: .75rem; font-size: .875rem; }
   .obt-notes__banner .btn { margin-left: .25rem; }
   .obt-notes__body[hidden], .obt-notes input[type="file"][hidden] { display: none !important; }
+  /* Below 900 px (core keeps a 900 px document): the pane fits the visible width, so Export/Import .md need no sideways pan.
+     See app/overrides/layouts/narrow_viewports.rb. */
+  @media (max-width: 899.98px) {
+    .obt-task-side-by-side .obt-notes { max-width: calc(100vw - var(--left-navigation-width, 52px) - 2rem); }
+  }
 </style>
 <style>
   /* Task page only: the Navigator floats over the content instead of taking a grid column, so Notes + Protocol keep the full width.
