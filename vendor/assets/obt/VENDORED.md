@@ -12,7 +12,7 @@ pinned Apptainer image (`.trial/node22.sif`):
 
 Main inputs (all MIT, actively released): Tiptap 3.35.1 (core, pm, starter-kit, extension-collaboration, -mention, suggestion, -table,
 -text-align, -text-style, -subscript, -superscript, -image, -link, html, markdown), @tiptap/y-tiptap 3.3.1, yjs 13.6.33,
-@hocuspocus/provider 4.9.0, happy-dom 21.0.4 (server conversion only). `notes.css` is hand-written. The bundles make no network requests
+@hocuspocus/provider 4.9.0, happy-dom 21.0.4 (server conversion only). `notes.css`, `float-nav.js` and `password-toggle.js` are hand-written (no build step). The bundles make no network requests
 except to this SciNote instance and its sync server.
 
 Replaced: the earlier Toast UI Editor bundle (deprecated upstream; removed at the collaborative-Notes cutover, still in git history).
