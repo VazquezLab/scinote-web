@@ -77,14 +77,26 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
   (prepended to `RepositoryImportParser::Importer`); check: `test/inventory_import_preview_check.rb` (rails runner).
 
-- **Inventory import rejects malformed stock values** (core fix): a stock cell is imported only if SciNote's own split (amount,
-  then a unit without digits) consumes the whole cell. Before, the rest was silently dropped: `1.2.3 mL` became 1.2 with a new
-  unit ".", `1,5 mL` 1 with unit ",", `5 cm2` 5 with a new unit "cm". Such rows are now "invalid" (incorrect format) in the
-  preview and not imported. Also rejected: decimal commas, exponents (`1e3`), units with digits, units starting with "." or ","
-  (even a configured `.foo`), XLSX numbers formatted with thousands separators or exponents. Unchanged: `0.75 mL`,
-  `2 QA vials`, `5`, `.5`, `5.`, `-3 mL`, XLSX numeric cells; XLSX percent cells still arrive as e.g. "150%" (amount 150,
-  unit "%"). `StrictStockText` in `lib/openbench_task_layout/inventory_import.rb` (prepended to `RepositoryStockValue`'s
-  class methods); check: `test/inventory_import_stock_text_check.rb` (rails runner).
+- **Inventory import reads stock values strictly** (core fix): SciNote took the longest number-looking prefix and the following
+  run of non-digits as the unit and silently dropped the rest (`1.2.3 mL` -> 1.2 with a new unit ".", `5 cm2` -> 5 with a new
+  unit "cm"). Now the amount must be one whole number: `5`, `.5`, `5.`, `-3`, exponents (`1e3`, `1.5E-3`), thousands
+  separators (`1,234.5`, `1,234,567`) or a decimal comma (`1,5`, `0,750`); `1,234` is rejected as ambiguous (SciNote has no
+  number locale), as are `1.234,5`, `01,234`, `1e`, `5.mL` (write `5 mL` or `5. mL`) and amounts of 1e100 or more. The rest
+  of the cell is the unit, matched EXACTLY (case-sensitive) against the column's configured units, so units with digits work
+  when configured (`5 cm2`, `2 x10^6 cells`, `10 µL/well`; a configured unit that starts with a digit, ".", "," or an
+  exponent-like "e" needs a space before it). An unknown unit is still created on import unless it contains a digit or
+  starts with `.` `,` `-` `+` (then the cell is invalid: add the unit to the column first); a unit that cannot be created
+  (50 units per column) makes the cell invalid instead of importing the amount without its unit. Tabs/line breaks inside a
+  cell and control characters are rejected. Excel number cells in a stock column use the cell's stored value, not its
+  display text (`#,##0` "1,234" -> 1234, `0.00E+00` "1.23E+03" -> 1234.5) for plain number formats (General, `0`, `0.00`,
+  `#,##0(.00)`, scientific, `@`, negatives in parentheses/red); percent, currency, accounting-with-symbol, custom-literal,
+  date/time formats and error cells (`#DIV/0!`, imported by core as 0) are invalid: type quantities with units as text
+  (`5 mL`). Other columns, the column-mapping step and the storage-location import are unchanged. The preview also rolls back
+  the labels created by each row that ends invalid, so near the unit cap it shows what the confirmed import will do.
+  Rejected cells show "incorrect format" in the preview and are not imported. Not covered (core/Roo, see docs/minor-bugs.md):
+  workbooks Roo cannot read (formula with an empty cached value, `#SPILL!`, a first data row whose format crashes Roo's
+  formatter). `StockImportText`, `StockText`, `XlsxStockCells` in `lib/openbench_task_layout/inventory_import.rb`; check:
+  `test/inventory_import_stock_text_check.rb` (rails runner).
 
 - **Stale Consume dialogs re-checked** (core fix): on a task's Assigned Items, a Consume dialog opened before someone else changed
   the item's stock (another tab, another person, an inventory edit) can no longer drive the stock negative without SciNote's
