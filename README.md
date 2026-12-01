@@ -87,6 +87,22 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   `app/overrides/my_modules/stock_conflict.rb` (message script); check: `test/stock_consumption_check.rb` (rails runner, HTTP
   against the running app).
 
+- **One item per storage grid slot, also under concurrency** (core fix): two people placing different items into the same empty
+  box position at the same moment could both succeed (core only runs an `exists?` check). An add-on migration adds the partial
+  unique index `obt_storage_slot_unique` (kept placements, per location and `metadata->'position'`, any non-null position); the
+  losing placement waits for the winner and then gets SciNote's own "Position already taken" (assign/move modal flash, import
+  modal message; nothing saved). Also: replacing an occupied slot re-checks the occupant under a lock (changed meanwhile -> "The
+  item in this position changed since you selected it ... Refresh and try again." instead of a 500), `move` and `update` re-read
+  their placement under a lock (two moves of the same item no longer both succeed), `update` saves once, and a database deadlock
+  between two such requests returns 409 "Someone else changed this box at the same time ..." instead of a 500; digit-string
+  coordinates from form-encoded requests are stored as integers and a grid position must be exactly two positive integers
+  ("Invalid position: a box position is a column and a row.") so one slot has one stored form. Tightening: a
+  placement in a container without a grid can no longer be given the same position as another one through the (UI-unused)
+  placement `update` route. `lib/openbench_task_layout/storage_slots.rb` (prepended to `StorageLocationRepositoryRow`,
+  `StorageLocations::ImportService`, `StorageLocationRepositoryRowsController`, `StorageLocationsController`) and
+  `db/migrate/20261130120000_obt_unique_storage_slot.rb`; check: `test/storage_slot_race_check.rb` (rails runner, in-process
+  requests + live HTTP smoke).
+
 - **Notes "Import .md" takes text only**: the file is decoded strictly as UTF-8 (BOM optional) or UTF-16 with a BOM; a file
   with undecodable bytes or control characters (other than tab / line breaks / form feed), i.e. a binary or mislabeled file,
   or an empty file, is refused with a status notice and the note is left untouched (same UX as the 1 MB limit).
@@ -163,3 +179,16 @@ takes the same locks in the same order). The message script (`_stock_conflict_sc
 using the XHR adapter, on the POST path `/modules/<id>/repositories/<id>/update_consumption`, and on the global
 `HelperModule.flashAlertMsg`. If the script stops matching, a refused save shows core's generic "Something went wrong." and still
 saves nothing. Run `test/stock_consumption_check.rb` after an upgrade.
+
+The storage slot guard (`storage_slots.rb` + the `obt_storage_slot_unique` index) relies on core's
+`storage_location_repository_rows` table (`storage_location_id`, `metadata` jsonb with `position` = `[column, row]`,
+`discarded_at` from `Discard::Model`), the grid-only validator `StorageLocationRepositoryRow#position_must_be_present` (extended
+with the [column, row] shape check), the error key `activerecord.errors.models.storage_location.not_uniq_position`, every
+placement write going through `save`/`save!` (create, move, update, import; no `insert_all`), `StorageLocations::ImportService`
+rescuing `RecordInvalid` in `import_items` and reporting `@error_message` (filled by the add-on from `import_row!`),
+`StorageLocationRepositoryRowsController#create` (grid branch) calling the private `discard_storage_location_repository_rows` with
+`find_by(id: position[2][:id])` for `occupied` positions and rescuing `RecordInvalid` into `{errors: [...]}` 422, and on the Vue
+modals showing `errors.join(', ')` (`storage_locations/modals/assign.vue`) and `message` (`modals/import.vue`). `move` and `update`
+of that controller are re-implemented in the add-on (copies of core's actions plus the locked re-read): diff them against core on
+every upgrade. If an upgrade ever stores positions in another shape or on non-grid placements, revisit the index predicate. Run
+`test/storage_slot_race_check.rb` after an upgrade.

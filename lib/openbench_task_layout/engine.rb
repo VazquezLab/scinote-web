@@ -38,6 +38,12 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::StockConsumption.install!
     end
 
+    # One kept item per storage grid slot under concurrency (see storage_slots.rb; index from the add-on migration).
+    config.to_prepare do
+      require_relative 'storage_slots'
+      OpenbenchTaskLayout::StorageSlots.install!
+    end
+
     # Refuse to boot with missing, short or shared credentials.
     config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
 
