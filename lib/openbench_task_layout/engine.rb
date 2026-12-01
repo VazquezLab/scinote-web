@@ -32,6 +32,12 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::InventoryImport.install!
     end
 
+    # Stale Consume dialogs on Assigned Items re-checked against the locked balance (see stock_consumption.rb).
+    config.to_prepare do
+      require_relative 'stock_consumption'
+      OpenbenchTaskLayout::StockConsumption.install!
+    end
+
     # Refuse to boot with missing, short or shared credentials.
     config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
 

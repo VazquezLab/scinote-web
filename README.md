@@ -58,6 +58,17 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   unit "%"). `StrictStockText` in `lib/openbench_task_layout/inventory_import.rb` (prepended to `RepositoryStockValue`'s
   class methods); check: `test/inventory_import_stock_text_check.rb` (rails runner).
 
+- **Stale Consume dialogs re-checked** (core fix): on a task's Assigned Items, a Consume dialog opened before someone else changed
+  the item's stock (another tab, another person, an inventory edit) can no longer drive the stock negative without SciNote's
+  "Out of stock!" confirmation. The save is refused (nothing saved) with a clear message ("The stock of ... changed since you opened
+  this form: it is now ... Open Consume again ...") when, against the locked current balance, it would take more stock, leave it
+  negative, and the dialog was computed from a different balance or consumption. Reopening the dialog shows the current stock and
+  core's confirmation as usual. Truly concurrent saves are serialized by the stock row lock (the second one is re-checked).
+  Unchanged: fresh dialogs (core's own warning), saves that stay non-negative or do not take more stock, the REST API.
+  `lib/openbench_task_layout/stock_consumption.rb` (prepended to `MyModuleRepositoriesController`) and
+  `app/overrides/my_modules/stock_conflict.rb` (message script); check: `test/stock_consumption_check.rb` (rails runner, HTTP
+  against the running app).
+
 - **Notes "Import .md" takes text only**: the file is decoded strictly as UTF-8 (BOM optional) or UTF-16 with a BOM; a file
   with undecodable bytes or control characters (other than tab / line breaks / form feed), i.e. a binary or mislabeled file,
   or an empty file, is refused with a status notice and the note is left untouched (same UX as the 1 MB limit).
@@ -118,3 +129,16 @@ returning nil when it rolled its row back, and `@columns` holding the mapped col
 The malformed-stock check copies core's split pattern `/(^-?\d*\.?\d*)(\D*)/` from `RepositoryStockValue.import_from_text`
 (`app/models/repository_stock_value.rb`) and relies on the importer turning a nil value into an invalid row; if core changes
 that grammar, update `StrictStockText` and re-run `test/inventory_import_stock_text_check.rb`.
+
+The stale Consume dialog check (`stock_consumption.rb`) relies on core `MyModuleRepositoriesController#consume_modal` setting
+`@module_repository_row` and `@stock_value` and rendering `my_modules/repositories/consume_modal.json.jbuilder`, whose `update_url`
+the Vue dialog (`app/javascript/vue/my_module/assigned_items/repository.vue#updateConsume`) posts to verbatim (the add-on appends
+`obt_seen_stock` / `obt_seen_consumption` to it); on `#update_consumption` loading the row with
+`@my_module.my_module_repository_rows.find_by(id: params[:module_row_id])` after its permission before_actions and saving through
+`MyModuleRepositoryRow#consume_stock` (`lock!` on the row, then `repository_stock_value.lock!` in `deduct_stock_balance`; the add-on
+takes the same locks in the same order). The message script (`_stock_conflict_script.html.erb`, inserted after
+`div.my-module-header` of `my_modules/_header` and rendered only for `my_module_repositories#index`; NOT a Deface override of
+`my_module_repositories/index` itself, which mangles its `:can-assign="<%= ... %>"` Vue binding) relies on the dialog's axios
+using the XHR adapter, on the POST path `/modules/<id>/repositories/<id>/update_consumption`, and on the global
+`HelperModule.flashAlertMsg`. If the script stops matching, a refused save shows core's generic "Something went wrong." and still
+saves nothing. Run `test/stock_consumption_check.rb` after an upgrade.
