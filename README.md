@@ -38,6 +38,16 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
   persisted description must match the version byte for byte, no @mention notifications are sent, and every open page reloads onto it.
+- **Known limitation: simultaneous structural edits of one block.** A structural change (• list, 1. list, ☑ list, quote, H1/H2, code
+  block) replaces the block in the shared Yjs document. If two people make one to the SAME block before either sees the other's (within
+  a network round trip, or while one of them is offline), both results are kept: the text then appears twice (e.g. two adjacent
+  "Convert me" lists), and a formatting or text change made to that block at the same moment by the other person can be lost. This is a
+  limit of the Yjs/ProseMirror binding (`@tiptap/y-tiptap`, y-prosemirror; no upstream fix). It is deliberately not resolved
+  automatically (removing one copy would race with edits made in it). Nothing is hidden: all sessions converge on the same note, and
+  each person whose edit collided gets the notice "Edited at the same moment as someone else: nearby blocks now contain the same text
+  (...). Review both before making changes." (best effort, 6 s in the status line; not shown if one copy was already changed before
+  the other arrived). Compare both blocks and delete the unwanted one by hand. Detector: `vendor/build-tiptap/concurrent-dupes.js`
+  (read-only); checks: `test/notes_concurrent_dupes_unit.mjs` (node) and `test/notes_concurrent_dupes_check.js` (Playwright, forced race).
 
 - **Pop-ups on phones** (all pages): below 917 px every modal dialog is capped to the screen width minus a 16 px gutter, a
   flex-layout dialog's content may shrink with it, and rows of buttons in a dialog body wrap when they do not fit (uses CSS

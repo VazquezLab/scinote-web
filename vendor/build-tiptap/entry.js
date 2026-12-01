@@ -12,6 +12,7 @@ import { splitTokens } from './tokens.js';
 import { markdown } from './markdown.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { watchConcurrentDuplicates } from './concurrent-dupes.js';
 import { mentionExtension, createNameStore, createResolver, closeMentionPicker } from './mention-ui.js';
 
 // The task page's Notes pane. The bundle is loaded ONCE per window (notes-boot.js); every page visit (incl. Turbolinks) calls
@@ -839,6 +840,9 @@ async function main(root, statusEl, DEBUG, token) {
   const MAX_CHANGE = 400_000;
   const utf8 = new TextEncoder();
   const showNotice = (t) => { notice = t; renderStatus(); setTimeout(() => { notice = null; renderStatus(); }, 6000); };
+  // Two people making the same structural change to one block at the same moment (e.g. both "• list") leave two blocks: a CRDT limit,
+  // deliberately not resolved automatically (see concurrent-dupes.js); the people involved are told (best effort).
+  watchConcurrentDuplicates(ydoc, (t) => showNotice(`Edited at the same moment as someone else: nearby blocks now contain the same text ("${t.length > 40 ? `${t.slice(0, 40)}…` : t}"). Review both before making changes.`));
   const sizeGuard = Extension.create({
     name: 'obtSizeGuard',
     addProseMirrorPlugins() {
