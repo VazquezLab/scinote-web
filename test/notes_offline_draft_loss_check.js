@@ -8,7 +8,7 @@
 // the note of TASK, so point it at a disposable task the admin can edit. Returns a JSON report whose `failures` array must be empty.
 // Sign-in as in narrow_viewports_check.js: PASSWORD_FILE is served to the page by route.fulfill, never shown in the report.
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'admin@example.org';
   const PASSWORD_FILE = null;               // set to the local admin password file
   const TASK = null;                        // a DISPOSABLE task the admin can edit, e.g. '/modules/<id>/protocols'

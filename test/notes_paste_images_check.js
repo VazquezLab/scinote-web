@@ -19,7 +19,7 @@
 // Run with the Playwright MCP: browser_run_code_unsafe with this file as `filename` (set PASSWORD_FILE, TASK, TOKEN). It opens and closes
 // its own browser contexts and returns a JSON report whose `failures` array must be empty. REPRO=true only records (pre-fix run).
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'admin@example.org';
   const PASSWORD_FILE = null;               // set to the local admin password file
   const TASK = null;                        // e.g. '/modules/<disposable task id>/protocols'

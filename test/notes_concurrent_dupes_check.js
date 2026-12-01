@@ -8,7 +8,7 @@
 // TASK: point it at a DISPOSABLE task whose description is <p>Convert me</p><p>Second block</p> (never opened before). Returns a JSON
 // report whose `failures` array must be empty. Sign-in as in narrow_viewports_check.js: PASSWORD_FILE is served by route.fulfill.
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'admin@example.org';
   const PASSWORD_FILE = null;               // set to the local admin password file
   const TASK = null;                        // a DISPOSABLE task, e.g. '/modules/<id>/protocols'

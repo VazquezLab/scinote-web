@@ -8,7 +8,7 @@
 // narrow_viewports_check.js; PASSWORD_FILE is served by route.fulfill, never shown in the report). Requires collaborative Notes on.
 // If the task has a read-only description, its section must stay visible too.
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'obt-hastest@example.invalid';   // disposable synthetic user
   const PASSWORD_FILE = null;                     // set to the local file with that user's password
   const TASK = '/modules/266';                    // a task that user can view

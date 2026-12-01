@@ -11,7 +11,7 @@
 // delete afterwards with OBT_CLEANUP=<project id>). Set TASK_ID / FIGURE / BROKEN below.
 // Run with the Playwright MCP: browser_run_code_unsafe with this file as `filename`; own contexts only; returns { failures, report }.
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'admin@example.org';
   const PASSWORD_FILE = null;               // set to the local admin password file
   const TASK_ID = null;                     // e.g. 123

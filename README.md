@@ -196,6 +196,13 @@ SciNote template, controller or Vue component file is modified. Enable by adding
 Run `rake db:migrate` after enabling (the engine adds its migration path). It also rewrites core
 `db/structure.sql`; revert that file to keep core unchanged. Restart the app after a migration.
 
+Checks (`test/`, `sync/test/`; each file's header says how to run it and what it needs). Playwright checks (`test/*_check.js`) run
+through the Playwright MCP `browser_run_code_unsafe` with the file as `filename` and cannot read environment variables: set the
+constants at the top of the file (`BASE`, the app under test, default `http://127.0.0.1:3000`; `narrow_viewports_check.js` targets a
+separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run with `bin/rails runner`; the live-HTTP parts of
+`notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set, and
+`stock_consumption_check.rb` needs `OBT_PASSWORD_FILE` and talks to `OBT_BASE` (default `http://127.0.0.1:3000`).
+
 ## Upstream dependencies (check on every SciNote upgrade)
 
 The floating Navigator relies on these core layout hooks; a redesign of them breaks it silently:

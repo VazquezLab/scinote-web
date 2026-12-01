@@ -8,7 +8,7 @@
 // page HTML with route.fulfill instead does not work: Chromium then blocks the page's own assets as a private-network request.)
 // Sign-in as in narrow_viewports_check.js (PASSWORD_FILE is served by route.fulfill, never shown in the report).
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'obt-navtest@example.invalid';   // disposable synthetic user
   const PASSWORD_FILE = null;               // set to the local file with that user's password
   const TASK = '/modules/233';              // a task that user can view

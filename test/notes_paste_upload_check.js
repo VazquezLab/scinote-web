@@ -12,7 +12,7 @@
 // own browser contexts and returns { failures, report }; `failures` must be empty. It REWRITES that task's note. Remove the task after
 // with OBT_CLEANUP=<project id> (same runner command).
 async (page) => {
-  const BASE = 'http://127.0.0.1:3000';
+  const BASE = 'http://127.0.0.1:3000';   // SciNote app under test: edit for your instance (this MCP script cannot read env vars)
   const EMAIL = 'admin@example.org';
   const PASSWORD_FILE = null;               // set to the local admin password file
   const TASK = null;                        // e.g. '/modules/<disposable task id>/protocols'
