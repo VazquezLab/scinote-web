@@ -9,7 +9,8 @@
 
 # Ignore addons
 
-/addons
+/addons/*
+!/addons/openbench_task_layout/
 
 # Ignore the default SQLite database.
 /db/*.sqlite3
