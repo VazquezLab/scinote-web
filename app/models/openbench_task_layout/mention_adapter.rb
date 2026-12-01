@@ -36,8 +36,10 @@ module OpenbenchTaskLayout
       end
 
       def search_people(team, query)
-        team.search_users(query).order(:full_name).limit(LIMIT).map do |u|
-          { id: u.id.base62_encode, name: u.full_name }
+        # email: the secondary identifier core's own @-picker (AtWhoController#users, same team scope + can_read_team?) shows every
+        # team reader, so same-name accounts can be told apart. Picker only: resolve (chips), tokens and exports stay name/id-only.
+        team.search_users(query).order(:full_name, :id).limit(LIMIT).map do |u|
+          { id: u.id.base62_encode, name: u.full_name, email: u.email }
         end
       end
 

@@ -131,7 +131,7 @@ export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegio
           if (!r.ok) return [{ error: `Search failed (HTTP ${r.status})` }];
           const j = await r.json();
           return [
-            ...(j.people || []).map((p) => ({ group: 'People', kind: 'user', id: p.id, name: p.name, query })),
+            ...(j.people || []).map((p) => ({ group: 'People', kind: 'user', id: p.id, name: p.name, email: typeof p.email === 'string' ? p.email : '', query })),
             ...(j.inventory || []).map((i) => ({ group: 'Inventory', kind: 'item', id: i.id, name: i.name, code: i.code, inventory: i.inventory, query }))
           ];
         } catch (e) {
@@ -191,6 +191,10 @@ function popupRenderer(liveRegion) {
       const o = document.createElement('div');
       o.id = optId(i); o.setAttribute('role', 'option'); o.className = 'obt-moption';
       const main = document.createElement('span'); main.textContent = it.name; o.appendChild(main);
+      if (it.kind === 'user') {                    // same-name people: email on a second line, as core's @-picker shows it to team readers
+        o.classList.add('obt-mperson'); main.dir = 'auto';        // isolate RTL / emoji names from the email
+        if (it.email) { const sub = document.createElement('span'); sub.className = 'obt-msub obt-memail'; sub.dir = 'ltr'; sub.textContent = ` ${it.email}`; o.appendChild(sub); }
+      }
       if (it.kind === 'item') { const sub = document.createElement('span'); sub.className = 'obt-msub'; sub.textContent = ` ${it.code || ''} · ${it.inventory || ''}`; o.appendChild(sub); }
       o.addEventListener('mousedown', (e) => { e.preventDefault(); select(i); });
       groupEl.appendChild(o);

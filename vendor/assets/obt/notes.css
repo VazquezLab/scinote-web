@@ -16,6 +16,8 @@ body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7f8; }
 .obt-moption { padding: .3rem .75rem; cursor: pointer; }
 .obt-moption[aria-selected="true"] { background: #eef2ff; }
 .obt-msub { color: #6b7280; font-size: .8rem; }
+.obt-mperson { overflow-wrap: anywhere; }
+.obt-memail { display: block; overflow-wrap: anywhere; }
 .obt-mstate { padding: .5rem .75rem; color: #6b7280; }
 .obt-merror { color: #b91c1c; }
 #obt-toolbar[hidden] { display: none; }

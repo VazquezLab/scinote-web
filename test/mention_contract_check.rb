@@ -57,6 +57,9 @@ begin
   team2 = Team.create!(name: 'OBT second team', created_by: admin)
   multi = mkuser('multi-team'); join(multi, team, 'User', admin); join(multi, team2, 'Owner', admin)   # selected team = team2
   outsider = mkuser('outsider')
+  # same-name team members (bugs-codex/notes-mention-picker-indistinguishable-people.md) + a confirmed match who is only in team2
+  twins = %w(twin-a twin-b).map { |t| u = mkuser(t); u.update_columns(full_name: 'OBT check twin'); join(u, team, 'User', admin); u }
+  twin_other = mkuser('twin-other-team'); twin_other.update_columns(full_name: 'OBT check twin'); join(twin_other, team2, 'User', admin)
   # crowding premise made explicit: many team-visible tasks that match "p" and will be fresher than any inventory row
   crowd_exp = task.experiment
   25.times { |i| MyModule.create!(name: "p-crowd task #{i}", experiment: crowd_exp, created_by: admin, last_modified_by: admin, x: 100 + i, y: 100) }
@@ -148,6 +151,17 @@ check 'archived rows are not suggested', st == 200 && shape_search?(j) && j['inv
 st, j, = search.(admin, task.id, 'OBT check')
 people = st == 200 && shape_search?(j) ? j['people'].map { |p| p['name'] } : []
 check 'people: team members found, non-members absent', people.include?('OBT check member-before') && people.include?('OBT check multi-team') && !people.include?('OBT check outsider'), people.join(', ')
+check 'people: every suggestion carries the member\'s email (core\'s @-picker shows it to team readers)',
+      st == 200 && j['people'].any? && j['people'].all? { |p| p['email'].is_a?(String) && p['email'] == User.find(p['id'].base62_decode).email }
+st, j, body = search.(member_before, task.id, 'OBT check twin')
+tw = st == 200 && shape_search?(j) ? j['people'] : []
+check 'same-name people: both twins listed, distinguishable by email, in id order', tw.map { |p| p['id'] } == twins.map { |u| u.id.base62_encode } &&
+      tw.map { |p| p['name'] }.uniq == ['OBT check twin'] && tw.map { |p| p['email'] } == twins.map(&:email), tw.inspect
+check 'same-name people: a user only in another team is absent and their email never sent', !body.to_s.include?(twin_other.email) && !body.to_s.include?(outsider.email)
+st, j, = search.(member_before, task.id, twins[1].email.split('@').first)
+check 'email fragment finds exactly that twin', st == 200 && j['people'].map { |p| p['id'] } == [twins[1].id.base62_encode], j.inspect
+st, j, = resolve.(member_before, task.id, twins.map { |u| { kind: 'user', id: u.id.base62_encode } })
+check 'resolve (chips) stays name-only: no email', st == 200 && j['tags'].size == 2 && j['tags'].all? { |t| t['state'] == 'ok' && !t.key?('email') }, j.inspect
 
 # ---------- access control ----------
 check 'non-member: search 403', search.(outsider, task.id, 'plasmid').first == 403
