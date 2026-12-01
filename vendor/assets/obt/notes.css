@@ -34,14 +34,20 @@ img[src^="/obt/tasks/"][src$="/svg"] { max-width: 100%; max-height: 80vh; height
 .obt-versions__head { display: flex; justify-content: space-between; align-items: center; padding: .5rem 1rem; border-bottom: 1px solid #e5e7eb; }
 .obt-versions__head h2 { margin: 0; font-size: 1.1rem; }
 .obt-versions__body { display: grid; grid-template-columns: minmax(14rem, 1fr) 3fr; height: calc(100% - 3rem); }
-.obt-versions__list { margin: 0; padding: .5rem; overflow: auto; list-style: none; border-right: 1px solid #e5e7eb; }
+.obt-versions__side { display: flex; flex-direction: column; min-height: 0; overflow: auto; border-right: 1px solid #e5e7eb; }
+.obt-versions__list { margin: 0; padding: .5rem; list-style: none; }
+.obt-versions__removed { margin: .5rem; padding-top: .5rem; border-top: 1px solid #e5e7eb; font-size: .9rem; }
+.obt-removed__note { color: #6b7280; font-size: .85rem; margin: .25rem 0; }
+.obt-removed__item { margin: .25rem 0; }
+.obt-removed__thumb { max-height: 3rem; max-width: 6rem; vertical-align: middle; }
+.obt-removed__item ul { list-style: none; padding-left: .5rem; margin: .25rem 0; }
 .obt-versions__list button { display: block; width: 100%; text-align: left; padding: .35rem .5rem; margin-bottom: .25rem; }
 .obt-versions__list button[aria-current="true"] { background: #e0f2fe; }
 .obt-versions__view { padding: 1rem; overflow: auto; }
 .obt-versions__meta { color: #6b7280; font-size: .85rem; }
 .obt-version-markdown { white-space: pre-wrap; }
 .obt-versions-button { margin-right: .5rem; }
-@media (max-width: 700px) { .obt-versions__body { grid-template-columns: 1fr; } .obt-versions__list { border-right: 0; border-bottom: 1px solid #e5e7eb; max-height: 30vh; } }
+@media (max-width: 700px) { .obt-versions__body { grid-template-columns: 1fr; } .obt-versions__side { border-right: 0; border-bottom: 1px solid #e5e7eb; max-height: 30vh; } }
 /* checklists: the list renders as a plain <ul> (Toast UI / SciNote markup); its items carry data-checked in the editor */
 #obt-editor ul:has(> li[data-checked]) { list-style: none; padding-left: .25rem; }
 #obt-editor li[data-checked] { display: flex; gap: .5rem; align-items: flex-start; }

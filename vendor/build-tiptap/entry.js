@@ -10,7 +10,8 @@ import { ObtImage } from './legacy.js';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { splitTokens } from './tokens.js';
 import { markdown } from './markdown.js';
-import { REFUSED, LEFT_OUT, stripDroppedImages, refuseOutright, lostFiles, sliceIsEmpty } from './paste-guard.js';
+import { REFUSED, LEFT_OUT, MARKED, stripDroppedImages, classify, lostFiles, sliceIsEmpty } from './paste-guard.js';
+import { precheck, uploadImage, anchorAt, insertImages, placement } from './upload.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { watchConcurrentDuplicates } from './concurrent-dupes.js';
@@ -88,15 +89,18 @@ async function main(root, statusEl, DEBUG, token) {
       imageUrls.set(token, new Promise((resolve) => { imageQueue.add({ token, resolve }); }));
       clearTimeout(imageTimer);
       imageTimer = setTimeout(async () => {
-        const batch = [...imageQueue]; imageQueue = new Set();
-        let images = {};
-        try {
-          const r = await fetch(root.dataset.imageResolveUrl, { method: 'POST', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-            body: JSON.stringify({ task_id: root.dataset.taskId, tokens: batch.map((b) => b.token) }), signal: AbortSignal.timeout(10_000) });
-          if (r.ok) images = (await r.json()).images || {};
-        } catch { /* unavailable */ }
-        for (const b of batch) { const url = images[b.token]; if (!url) imageUrls.delete(b.token); b.resolve(url || null); }   // failures retry on next mount
+        const all = [...imageQueue]; imageQueue = new Set();
+        for (let i = 0; i < all.length; i += 200) {          // the endpoint takes at most 200 tokens per request
+          const batch = all.slice(i, i + 200);
+          let images = {};
+          try {
+            const r = await fetch(root.dataset.imageResolveUrl, { method: 'POST', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+              body: JSON.stringify({ task_id: root.dataset.taskId, tokens: batch.map((b) => b.token) }), signal: AbortSignal.timeout(10_000) });
+            if (r.ok) images = (await r.json()).images || {};
+          } catch { /* unavailable */ }
+          for (const b of batch) { const url = images[b.token]; if (!url) imageUrls.delete(b.token); b.resolve(url || null); }   // failures retry on next mount
+        }
       }, 30);
     }
     return imageUrls.get(token);
@@ -237,13 +241,81 @@ async function main(root, statusEl, DEBUG, token) {
       document.getElementById('obt-versions')?.remove();   // a leftover of an earlier instance
       dlg = versionsDlg = document.createElement('dialog'); dlg.id = 'obt-versions'; dlg.className = 'obt-versions'; dlg.setAttribute('aria-label', 'Earlier versions');
       dlg.innerHTML = '<div class="obt-versions__head"><h2>Earlier versions</h2><button type="button" data-close>Close</button></div>'
-        + '<div class="obt-versions__body"><ol class="obt-versions__list" aria-label="Versions"></ol><div class="obt-versions__view" tabindex="0" aria-live="polite"><p>Select a version.</p></div></div>';
+        + '<div class="obt-versions__body"><div class="obt-versions__side"><ol class="obt-versions__list" aria-label="Versions"></ol>'
+        + '<details class="obt-versions__removed"><summary>Images removed from the note</summary><div class="obt-removed"></div></details></div>'
+        + '<div class="obt-versions__view" tabindex="0" aria-live="polite"><p>Select a version.</p></div></div>';
       dlg.querySelector('[data-close]').addEventListener('click', () => dlg.close());
       document.body.appendChild(dlg);
     }
     const list = dlg.querySelector('.obt-versions__list'), view = dlg.querySelector('.obt-versions__view');
     const opening = ++openingSeq;                       // list callbacks of an older opening never touch a newer one
     list.textContent = 'Loading…'; view.innerHTML = '<p>Select a version.</p>';
+    const versionButtons = new Map(), versionInfo = new Map(), versionWaiters = [];
+    let versionsState = 'loading';                      // loading | loaded | failed (removed-image entries re-render when it changes)
+    const versionsSettled = (st) => { versionsState = st; versionWaiters.forEach((f) => f()); };
+    // D8: images the note no longer shows but the task keeps (earlier versions may show them); loaded only when the section is opened
+    const removed = dlg.querySelector('.obt-versions__removed'), removedBox = removed.querySelector('.obt-removed');
+    removed.open = false; removedBox.textContent = ''; removed.dataset.loaded = '';
+    const loadRemoved = (before) => {
+      const status = document.createElement('p'); status.className = 'obt-removed__note'; status.textContent = 'Loading…'; removedBox.append(status);
+      fetch(before ? `${root.dataset.removedImagesUrl}?before=${before}` : root.dataset.removedImagesUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((j) => {
+          if (opening !== openingSeq) return;
+          status.remove();
+          const note = (t) => { const p = document.createElement('p'); p.className = 'obt-removed__note'; p.textContent = t; removedBox.append(p); };
+          if (!before) {
+            if (!j.images.length) { note('None: every image of this task is in the current note.'); return; }
+            note('Kept with the task because earlier versions may show them.');
+          }
+          for (const im of j.images) {
+            const d = document.createElement('details'); d.className = 'obt-removed__item';
+            const sum = document.createElement('summary'); const img = document.createElement('img'); img.className = 'obt-removed__thumb'; img.alt = 'Removed image';
+            img.loading = 'lazy'; img.decoding = 'async';      // only thumbnails scrolled into view are downloaded
+            sum.append(img, document.createTextNode(` in ${im.versions.length} version${im.versions.length === 1 ? '' : 's'}`)); d.append(sum);
+            resolveImage(im.token).then((url) => { if (url) { img.src = url; guardImage(img); } else img.replaceWith(unavailableBox('')); });
+            // the version links are rendered only when the entry is expanded, and again once the version list has arrived
+            const renderLinks = () => {
+              if (!d.open) return;
+              d.querySelector('.obt-removed__links')?.remove();
+              const box = document.createElement('div'); box.className = 'obt-removed__links'; d.append(box);
+              if (!im.versions.length) { box.textContent = 'No references found in the versions searched.'; return; }
+              if (versionsState === 'loading') { box.textContent = 'Loading the version list…'; return; }
+              const ul = document.createElement('ul');
+              for (const vid of im.versions) {
+                const v = versionInfo.get(vid);
+                const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
+                if (v) { b.textContent = `${new Date(v.created_at).toLocaleString()} · ${v.label}`; b.addEventListener('click', () => versionButtons.get(vid)?.click()); }
+                else { b.textContent = versionsState === 'failed' ? `Version ${vid} (reloads the list and opens it)` : 'A newer version (reloads the list and opens it)'; b.addEventListener('click', () => openVersions(vid)); }
+                li.append(b); ul.append(li);
+              }
+              box.append(ul);
+            };
+            d.addEventListener('toggle', renderLinks);
+            versionWaiters.push(renderLinks);
+            removedBox.append(d);
+          }
+          if (j.scan_truncated) note(`Only the ${j.searched} most recent versions were searched.`);
+          if (j.next_before) {
+            const more = document.createElement('button'); more.type = 'button'; more.textContent = 'Show more removed images';
+            more.addEventListener('click', () => { more.remove(); loadRemoved(j.next_before); });
+            removedBox.append(more);
+          }
+        })
+        .catch((e) => {
+          if (opening !== openingSeq) return;
+          status.textContent = `Could not load the removed images (${e.message}).`;
+          if (!before) { removed.dataset.loaded = ''; return; }        // the section loads again when re-opened
+          const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Try again';
+          retry.addEventListener('click', () => { status.remove(); retry.remove(); loadRemoved(before); });
+          removedBox.append(retry);
+        });
+    };
+    removed.ontoggle = () => {
+      if (!removed.open || removed.dataset.loaded) return;
+      removed.dataset.loaded = '1'; removedBox.textContent = '';
+      loadRemoved(null);
+    };
     dlg.showModal();
     const sent = stamp();
     fetch(root.dataset.versionsUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
@@ -251,7 +323,7 @@ async function main(root, statusEl, DEBUG, token) {
       .then(({ versions }) => {
         if (opening !== openingSeq) return;
         list.textContent = '';
-        if (!versions.length) { list.textContent = 'No earlier versions yet.'; return; }
+        if (!versions.length) { list.textContent = 'No earlier versions yet.'; versionsSettled('loaded'); return; }
         for (const v of versions) {
           const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
           b.textContent = `${new Date(v.created_at).toLocaleString()} · ${v.label}`;
@@ -285,11 +357,12 @@ async function main(root, statusEl, DEBUG, token) {
               }
             } catch (e) { if (sel === versionsSeq && opening === openingSeq) view.textContent = `Could not load this version (${e.message}).`; }
           });
-          li.append(b); list.append(li);
+          li.append(b); list.append(li); versionButtons.set(v.id, b); versionInfo.set(v.id, v);
           if (focusVersionId && v.id === focusVersionId) b.click();
         }
+        versionsSettled('loaded');
       })
-      .catch((e) => { if (opening === openingSeq) list.textContent = `Could not load versions (${e.message}).`; });
+      .catch((e) => { if (opening === openingSeq) { list.textContent = `Could not load versions (${e.message}).`; versionsSettled('failed'); } });
   }
   {
     const vb = document.createElement('button'); vb.type = 'button'; vb.textContent = 'Versions'; vb.className = 'obt-versions-button';
@@ -862,21 +935,59 @@ async function main(root, statusEl, DEBUG, token) {
       } })];
     }
   });
-  // Pasted / dropped images the note cannot keep (screenshots, image files, inline data: images, inline <svg>; see paste-guard.js): refused
-  // with a notice when nothing else would be inserted (A: before ProseMirror, on every paste / drop path; B: after parsing, when only the
-  // filtered images made the slice empty), otherwise the rest is inserted and the notice says images were left out. Edits only.
-  let droppedImages = 0;                               // images removed by transformPastedHTML from the clipboard being handled now
-  const refuse = (view, dt, event, skipped) => {
-    droppedImages = 0;
-    if (!view.editable || !refuseOutright(dt, skipped)) return false;
-    event.preventDefault(); showNotice(REFUSED); return true;
+  // Pasted / dropped images (paste-guard.js, upload.js). A clipboard / drag that is only image files is uploaded as task images and inserted
+  // once every file is stored; images inside pasted web content (data: / inline svg) are replaced by a visible text marker; files next to
+  // other content are left out with a notice; on the paths ProseMirror skips, anything that would be lost refuses the whole action.
+  let droppedImages = 0;                               // images marked by transformPastedHTML in the clipboard being handled now
+  let currentUpload = null;                            // the one upload of this editor in flight (its own insertion compares itself)
+  const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const mayAddImages = () => navigator.onLine && !stopped && !concealed && connected && synced && canEdit && editingDeclared && !readOnlyRefused && !!editor?.isEditable;
+  const uploadImages = async (view, files, pos) => {
+    const problem = currentUpload ? 'Wait until the current image upload finishes; nothing was inserted.' : precheck(files);
+    if (problem) { showNotice(problem); return; }
+    if (!mayAddImages()) { showNotice('Images can be added only while Notes is connected; nothing was inserted.'); return; }
+    if (!placement(view.state, pos)) { showNotice('Images cannot be placed there (for example inside a code block); nothing was inserted.'); return; }
+    const anchor = anchorAt(view.state, pos);
+    if (!anchor) { showNotice('Images can be added only while Notes is connected; nothing was inserted.'); return; }
+    const op = currentUpload = {};
+    try {
+      notice = 'Uploading image…'; clearTimeout(noticeTimer); renderStatus();
+      const token = await uploadImage(files[0], { url: root.dataset.imageUploadUrl, csrf, signal: paneAC.signal });
+      if (currentUpload !== op || stopped) return;
+      if (!mayAddImages()) { showNotice('The image was stored, but the note can no longer be edited here; nothing was inserted.'); return; }
+      if (editor.view.composing) { showNotice('The image was not inserted because text was being composed there; paste it again.'); return; }
+      const r = insertImages(editor.view, anchor, [token]);
+      showNotice(r === 'ok' ? 'Image added.'
+        : r === 'gone' ? 'The place where the image was pasted no longer exists; nothing was inserted.'
+          : 'The image could not be placed there; nothing was inserted.');
+    } catch (e) {
+      if (!stopped) showNotice(`The image could not be added (${e.message}). The note was not changed.`);
+    } finally { if (currentUpload === op) currentUpload = null; }
+  };
+  let htmlLost = 0;                                    // images in the HTML flavour the editor cannot keep (classification)
+  const route = (view, dt, event, skipped, pos) => {
+    droppedImages = 0; htmlLost = 0;
+    if (!view.editable) return false;
+    // ONE early paste decision: an explicit plain-text paste (Shift held, as ProseMirror tracks it) or a paste into a code block stays
+    // plain text - never an upload, never HTML (drops are classified independently of it)
+    // (ProseMirror's own rule: Shift+Insert is an ordinary paste, keyCode 45)
+    const plain = event.type === 'paste' && ((!!view.input?.shiftKey && view.input?.lastKeyCode !== 45) || !!view.state.selection.$from.parent.type.spec.code);
+    const { kind, lost } = classify(dt, skipped, plain);
+    if (kind === 'default') { htmlLost = lost; return false; }
+    event.preventDefault();
+    if (kind === 'refuse') showNotice(REFUSED);
+    else if (kind === 'noText') showNotice('Nothing was inserted: there is no plain text to paste.');
+    else uploadImages(view, [...dt.files], pos());
+    return true;
   };
   const leftOut = (dt, slice) => {
-    const lost = droppedImages + lostFiles(dt);
-    droppedImages = 0;
-    if (!lost) return false;
+    // (marked: the HTML flavour was pasted and its images became markers; otherwise ProseMirror pasted the text/plain flavour - a code
+    // block, a plain-text paste - and the images were simply not part of it)
+    const marked = droppedImages, files = lostFiles(dt) + (marked ? 0 : htmlLost);
+    droppedImages = 0; htmlLost = 0;
+    if (!marked && !files) return false;
     if (sliceIsEmpty(slice)) { showNotice(REFUSED); return true; }   // true: no transaction, a selection is not replaced by nothing
-    showNotice(LEFT_OUT); return false;
+    showNotice(marked ? MARKED : LEFT_OUT); return false;
   };
   editor = new Editor({
     element: el('obt-editor'),
@@ -884,8 +995,9 @@ async function main(root, statusEl, DEBUG, token) {
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes' },
       // (skipped: ProseMirror leaves a composition paste to the browser and ignores a drop it cannot place)
-      handleDOMEvents: { paste: (view, e) => refuse(view, e.clipboardData, e, view.composing),
-                         drop: (view, e) => refuse(view, e.dataTransfer, e, !view.posAtCoords({ left: e.clientX, top: e.clientY })) },
+      // (paste: the images go right AFTER a selection, which is never deleted; drop: where the pointer is)
+      handleDOMEvents: { paste: (view, e) => route(view, e.clipboardData, e, view.composing, () => view.state.selection.to),
+                         drop: (view, e) => { const at = view.posAtCoords({ left: e.clientX, top: e.clientY }); return route(view, e.dataTransfer, e, !at, () => at.pos); } },
       transformPastedHTML: (html) => { const r = stripDroppedImages(html); droppedImages = r.count; return r.html; },
       handlePaste: (view, e, slice) => leftOut(e.clipboardData, slice),
       handleDrop: (view, e, slice) => leftOut(e.dataTransfer, slice)

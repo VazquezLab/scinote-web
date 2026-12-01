@@ -141,14 +141,31 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   (exports escape it); URL text directly before a token, bare or in `<...>`, becomes a link whose address includes the token text
   (the chip is kept). `vendor/build-tiptap/mention-node.js` (Markdown tokenizer), `markdown.js` (the page's Markdown converter);
   checks: `test/notes_markdown_mentions_unit.mjs` (node), `test/notes_markdown_mentions_check.js` (Playwright, disposable task).
-- **Notes say when pasted / dropped images cannot be inserted**: Notes keep only task images (by token), so a screenshot or image
-  file from the clipboard or a drop, an inline `data:` image or an inline `<svg>` is never inserted (never stored inline). When
-  nothing else would be inserted the paste / drop is refused and the status chip says so ("Images and files cannot be pasted or
-  dropped into Notes; nothing was inserted ..."; note and selection untouched); otherwise the text / table goes in and the chip says
-  "Images or files were left out". A spreadsheet range (HTML table + its PNG rendering) and task images copied inside Notes paste as before; read-only
-  panes ignore pastes. `vendor/build-tiptap/paste-guard.js` (+ editorProps in `entry.js`); check: `test/notes_paste_images_check.js`
-  (Playwright; fixture `test/notes_paste_images_check.rb`). Uploading pasted images as task attachments was considered and not done
-  (asset lifecycle, quotas, insertion position).
+- **Pasted / dropped images in Notes** (owner decisions 2026-12-01): a screenshot or image file pasted or dropped ON ITS OWN
+  (also "Copy image" from a browser) is stored as a task image (core's `TinyMceAsset`, owned by the task, in the task's team) and
+  inserted where it was pasted / dropped, for every collaborator. One image at a time; PNG, JPEG or WebP, static only (GIF, animated
+  PNG / WebP, SVG, TIFF refused), at most 10 MB, 16384 px per side and 25 megapixels, checked by content with a full libvips decode
+  BEFORE anything is stored (compressed PNG metadata inflated under a 1 MiB budget, at most 16 such chunks). Who: whoever may edit the
+  task's Notes (`POST /obt/tasks/:id/notes/images`; viewers 403). The note is not changed until the image is stored: the spot is a
+  Yjs relative position (survives collaborators' edits), the insertion is one undoable insert-only step right AFTER a selection (the
+  selected text is kept), and a failed upload, a removed spot, a code block, a composition in progress or a lost connection insert
+  nothing (status chip notice). Offline, or with Shift held (plain-text paste), or into a code block, nothing is uploaded.
+  Lifecycle (core's `saved` column): an upload is `saved: false` until a committed note (store or restore) references it, then
+  `true` for good; core's own 1-day `delete_unsaved_image` job (made row-lock-safe) removes uploads no committed note ever showed. An
+  image inserted while connected whose note is not committed before that job runs (e.g. a long offline period) shows "Image
+  unavailable" (the note still saves). Until claimed, a stored image can be seen by the task's readers (owner decision). Images
+  removed from the note are KEPT (earlier versions may show them) and listed in Versions -> "Images removed from the note", with the
+  versions that still show them (paged, newest first; the 500 most recent versions / 20 MB are searched). Task copies keep only the
+  images their notes reference. Limits per upload admission: 20 unclaimed images per task, 200 per team, all task images of a team
+  <= `OBT_NOTE_IMAGES_TEAM_BYTES` (default 5 GiB; copies and core uploads are not capped), 60 uploads / 10 min per user, one upload
+  decoding at a time per process (busy -> retry), 5 s lock wait. Storage: the Disk service (writes are synchronous; a process killed
+  in the millisecond between the write and the commit can leave one unreferenced file); object stores are out of scope.
+  Images inside pasted WEB CONTENT (`data:` images, inline `<svg>`) are never stored: each becomes the text "[Image not pasted]" and
+  the chip says so; files next to text (a caption) are left out with a notice; a spreadsheet range (table + its PNG rendering) pastes
+  as before. `lib/openbench_task_layout/note_images.rb`, `app/controllers/openbench_task_layout/note_images_controller.rb`,
+  `vendor/build-tiptap/upload.js` + `paste-guard.js` + `entry.js`; checks: `test/notes_image_upload_check.rb` (rails runner, incl.
+  live HTTP), `test/notes_paste_upload_check.js` and `test/notes_paste_images_check.js` (Playwright; fixture
+  `test/notes_paste_images_check.rb`).
 - **SVG figures in Notes, sanitized**: a task's SVG image (TinyMceAsset) renders in the editor, the version viewer and the saved-note
   fallback from the task-bound route `GET /obt/tasks/:task_id/images/:token/svg` (`ImagesController#svg`, same read permission as
   the image resolver) instead of the "Image unavailable" box. Each request re-sanitizes the stored file (`SvgSanitizer`: a new

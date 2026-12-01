@@ -44,6 +44,13 @@ module OpenbenchTaskLayout
       render json: { id: v.id, kind: v.kind, label: v.label, created_at: v.created_at.iso8601, html: body, digest: digest, restorable: restorable }
     end
 
+    # Images the note no longer shows but the task keeps (D8: earlier versions may show them), with the versions that reference them.
+    # Loaded on demand by the versions dialog; bounded (note_images.rb).
+    def removed_images
+      before = params[:before].to_s.match?(/\A[1-9][0-9]{0,18}\z/) ? params[:before].to_i : nil
+      render json: NoteImages.removed_images(@task.id, before: before)
+    end
+
     private
 
     # a Toast UI note not yet archived as a version (no collaborative commit yet)

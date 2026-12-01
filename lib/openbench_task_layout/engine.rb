@@ -26,6 +26,12 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::TaskCopy.install!
     end
 
+    # Notes images: pasted / dropped images stored as task images; core's cleanup of never-saved ones made lock-safe (note_images.rb).
+    config.to_prepare do
+      require_relative 'note_images'
+      OpenbenchTaskLayout::NoteImages.install!
+    end
+
     # Inventory import fixes (see inventory_import.rb). Prepended on every code reload.
     config.to_prepare do
       require_relative 'inventory_import'
@@ -85,6 +91,8 @@ module OpenbenchTaskLayout
                                            constraints: { id: /\d+/ }
           get 'tasks/:id/notes/versions/:version_id', to: 'openbench_task_layout/versions#show', format: false, as: :obt_note_version,
                                                       constraints: { id: /\d+/, version_id: /\d+/ }
+          get 'tasks/:id/notes/removed_images', to: 'openbench_task_layout/versions#removed_images', format: false,
+                                                as: :obt_note_removed_images, constraints: { id: /\d+/ }
           post 'tasks/:id/notes/approve', to: 'openbench_task_layout/note_actions#approve', format: false, as: :obt_note_approve,
                                           constraints: { id: /\d+/ }
           post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
@@ -92,6 +100,9 @@ module OpenbenchTaskLayout
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
+          # images pasted / dropped into Notes become task images (note_images.rb)
+          post 'tasks/:id/notes/images', to: 'openbench_task_layout/note_images#create', format: false, as: :obt_note_images,
+                                         constraints: { id: /\d+/ }
           get 'tasks/:task_id/images/:token/svg', to: 'openbench_task_layout/images#svg', format: false, as: :obt_image_svg,
                                                   constraints: { task_id: /\d+/, token: /[0-9a-zA-Z]{1,16}/ }
           get 'internal/docs/:id', to: 'openbench_task_layout/internal#show', format: false, constraints: { id: /\d+/ }

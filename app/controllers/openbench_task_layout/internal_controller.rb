@@ -104,6 +104,7 @@ module OpenbenchTaskLayout
         previous = doc.persisted? && !doc.mentioned_user_ids.nil? ? doc.mentioned_user_ids : current.scan(/\[@[^~\]]*~([0-9a-zA-Z]+)\]/).flatten.filter_map { |b| (Base62.decode(b) rescue nil) }
         newly = mentioned - previous
         OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }   # the ONLY allowed description writer
+        NoteImages.claim!(task, task.description.to_s)   # images this note shows are kept for good (note_images.rb)
         doc.assign_attributes(ydoc: state, generation: doc.generation + 1, mirrored_digest: digest(task.description.to_s),
                               schema_fp: params[:schema_fp].to_s.first(32).presence, mentioned_user_ids: mentioned)
         doc.save!
@@ -224,6 +225,7 @@ module OpenbenchTaskLayout
                             created_at: Time.current)
         OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }
         raise RestoreMismatch unless task.reload.description.to_s == v.content   # exact, on the PERSISTED bytes
+        NoteImages.claim!(task, task.description.to_s)
 
         doc.assign_attributes(ydoc: state, generation: doc.generation + 1, room_id: room_id, mirrored_digest: digest(task.description.to_s),
                               schema_fp: params[:schema_fp].to_s.first(32).presence, mentioned_user_ids: mentioned)

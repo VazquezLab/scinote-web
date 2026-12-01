@@ -17,6 +17,8 @@
      data-approve-url="<%= main_app.obt_note_approve_path(@my_module) %>"
      data-acknowledge-url="<%= main_app.obt_note_acknowledge_external_path(@my_module) %>"
      data-versions-url="<%= main_app.obt_note_versions_path(@my_module) %>"
+     data-removed-images-url="<%= main_app.obt_note_removed_images_path(@my_module) %>"
+     data-image-upload-url="<%= main_app.obt_note_images_path(@my_module) %>"
      data-filename="<%= "#{@my_module.code}-#{@my_module.name}".parameterize.presence || 'task' %>-notes"
      data-debug="<%= params[:obt_debug] == '1' ? '1' : '0' %>">
   <div class="obt-notes__header">

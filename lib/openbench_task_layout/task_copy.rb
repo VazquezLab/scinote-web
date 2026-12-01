@@ -24,7 +24,10 @@ module OpenbenchTaskLayout
       def clone_tinymce_assets(target, team)
         return super unless OpenbenchTaskLayout.collab_notes_enabled?
 
-        result = OpenbenchTaskLayout.with_note_writer { super }
+        # only the claimed images the copy's notes show are cloned, and every spelling of their tokens is re-pointed (note_images.rb;
+        # core's own loop would also clone never-saved uploads and miss alias spellings)
+        require_relative 'note_images'
+        result = OpenbenchTaskLayout.with_note_writer { NoteImages.clone_referenced(self, target, team) }
         raise RemapRejected, "task #{target.id}: #{target.errors.full_messages.to_sentence}" if result == false
 
         result

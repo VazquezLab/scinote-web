@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
-// Notes paste / drop of images (bugs-codex/notes-silently-discards-pasted-screenshots.md). Notes keep only task images referenced by token,
-// so a screenshot / image file, an inline data: image or an inline <svg> from the clipboard or a drop cannot be inserted. Checked with
-// synthetic clipboard / drag events on the editor:
-// - refused outright (status notice "Images and files cannot be pasted ... nothing was inserted ...", document, selection and saved note
-//   unchanged): image-only paste, HTML-only data: image / inline svg (also a labelled svg), SVG file, PNG file drop, HTML-only data: image
-//   drop, the same on the paths ProseMirror skips (IME composition paste, drop without a resolvable position), and while offline;
-// - partly inserted with the notice "Images or files were left out ...": text + data: image, malformed token + data: image, caption (plain
-//   or HTML) + PNG file, text + PDF file, an empty table + data: image, a URL image + data: image, a task image token + PNG file;
-//   on the skipped paths any lost image refuses the whole action;
+// Notes paste / drop of images and files that are NOT uploaded (bugs-codex/notes-silently-discards-pasted-screenshots.md, then the
+// owner's decisions of 2026-12-01: an image alone on the clipboard / in a drop is uploaded as a task image - see
+// notes_paste_upload_check.js - and data: / inline-svg images in pasted web content are replaced by the text marker "[Image not pasted]").
+// Checked with synthetic clipboard / drag events on the editor:
+// - refused outright (document, selection and saved note unchanged): an SVG file ("Only PNG, JPEG or WebP ..."), and on the paths
+//   ProseMirror skips (IME composition paste, drop without a resolvable position) anything that would be lost ("Nothing was inserted ...");
+//   offline an image paste is refused ("... only while Notes is connected");
+// - marked: HTML-only data: image / inline svg (also a labelled svg) pasted or dropped, a token image next to a data: image (the token
+//   image is kept) -> "[Image not pasted]" text + notice "Some images were not pasted ...";
+// - partly inserted: text + data: image, malformed token + data: image, an empty table + data: image, a URL image + data: image -> marker
+//   + "Some images were not pasted"; caption (plain or HTML) + PNG file, text + PDF file, a task image token + PNG file -> "Images or
+//   files were left out";
 // - unchanged (no notice): a spreadsheet range (HTML table + its PNG rendering; also an empty range), a task image token copied from the
 //   editor, an internal drag of text; a read-only editor ignores the paste; a second notice gets its full 6 s and the status returns.
 // Never a data: URL in the document. Prepare a disposable task first:
@@ -23,8 +26,12 @@ async (page) => {
   const TOKEN = null;                       // the task image token printed by the fixture
   const REPRO = false;                      // true: observe only (no assertions)
   if (!PASSWORD_FILE || !TASK || !TOKEN) return { failures: ['PASSWORD_FILE / TASK / TOKEN not set'] };
-  const REFUSED = /^Images and files cannot be pasted or dropped into Notes; nothing was inserted/;
+  const REFUSED = /^Nothing was inserted: images and files cannot be added this way/;
+  const UNSUPPORTED = /^Only PNG, JPEG or WebP images can be pasted or dropped into Notes; nothing was inserted/;
+  const OFFLINE = /^Images can be added only while Notes is connected; nothing was inserted/;
   const LEFT_OUT = /^Images or files were left out/;
+  const MARKED = /^Some images were not pasted: they are marked \[Image not pasted\]/;
+  const MARKER = '[Image not pasted]';
   const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const DATA_IMG = `<img src="data:image/png;base64,${PNG_B64}" alt="gel">`;
   const START = '<p>Synthetic gel notes.</p>';
@@ -90,14 +97,7 @@ async (page) => {
 
     // ---- refusals: document, selection and saved note unchanged ----
     const REFUSALS = [
-      ['image-only paste', 'paste', { files: [{ name: 'image.png', type: 'image/png' }] }],
-      ['chrome copy image (html img + file)', 'paste', { files: [{ name: 'image.png', type: 'image/png' }], data: { 'text/html': '<meta charset="utf-8"><img src="https://example.invalid/gel.png">' } }],
-      ['html-only data: image paste', 'paste', { data: { 'text/html': `<meta charset="utf-8">${DATA_IMG}` } }],
-      ['html-only inline svg paste', 'paste', { data: { 'text/html': '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>' } }],
-      ['html-only labelled svg paste', 'paste', { data: { 'text/html': '<svg xmlns="http://www.w3.org/2000/svg"><text x="0" y="10">Scale</text></svg>' } }],
-      ['svg file paste', 'paste', { files: [{ name: 'figure.svg', type: 'image/svg+xml', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' }] }],
-      ['png file drop', 'drop', { files: [{ name: 'gel-scan.png', type: 'image/png' }] }],
-      ['html-only data: image drop', 'drop', { data: { 'text/html': DATA_IMG } }],
+      ['svg file paste', 'paste', { files: [{ name: 'figure.svg', type: 'image/svg+xml', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' }] }, UNSUPPORTED],
       ['composition paste: html-only data: image', 'paste', { compose: true, data: { 'text/html': DATA_IMG } }],
       ['composition paste: labelled svg', 'paste', { compose: true, data: { 'text/html': '<svg><text>Scale</text></svg>' } }],
       ['drop without position: png file', 'drop', { outside: true, files: [{ name: 'gel-scan.png', type: 'image/png' }] }],
@@ -106,7 +106,7 @@ async (page) => {
       ['composition paste: text + data: image', 'paste', { compose: true, data: { 'text/html': `<p>Lane ${DATA_IMG} notes</p>`, 'text/plain': 'Lane  notes' } }],
     ];
     report.refusals = {};
-    for (const [label, kind, spec] of REFUSALS) {
+    for (const [label, kind, spec, notice = REFUSED] of REFUSALS) {
       await selectGel();
       const before = await state();
       await watch();
@@ -116,7 +116,7 @@ async (page) => {
       report.refusals[label] = { ev, seen: s, changed: after.json !== before.json, sel: after.selText };
       if (after.json !== before.json) fail(`${label}: document changed`);
       if (after.selText !== 'gel') fail(`${label}: selection not kept (${JSON.stringify(after.selText)})`);
-      if (!s.some((t) => REFUSED.test(t))) fail(`${label}: no refusal notice (${JSON.stringify(s)})`);
+      if (!s.some((t) => notice.test(t))) fail(`${label}: no refusal notice (${JSON.stringify(s)})`);
       if (!ev.defaultPrevented) fail(`${label}: event not cancelled`);
       if (spec.compose && !ev.composing) fail(`${label}: the composition path was not exercised`);
       if (spec.outside && ev.posAtCoords) fail(`${label}: the drop position resolved (unresolved path not exercised)`);
@@ -135,15 +135,16 @@ async (page) => {
     // a second notice gets its full 6 s; afterwards the status returns
     {
       await watch();
-      await fire('paste', { files: [{ name: 'image.png', type: 'image/png' }] });
+      const svgFile = { files: [{ name: 'figure.svg', type: 'image/svg+xml', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' }] };
+      await fire('paste', svgFile);
       await p.waitForTimeout(4000);
-      await fire('paste', { files: [{ name: 'image.png', type: 'image/png' }] });
+      await fire('paste', svgFile);
       await p.waitForTimeout(4000);
       const mid = await p.evaluate(() => document.querySelector('#obt-status').textContent);
       await p.waitForTimeout(2500);
       const end = await p.evaluate(() => document.querySelector('#obt-status').textContent);
       report.timer = { mid, end };
-      if (!REFUSED.test(mid)) fail(`timer: the second notice was cleared early (${mid})`);
+      if (!UNSUPPORTED.test(mid)) fail(`timer: the second notice was cleared early (${mid})`);
       if (!/^(Saved|Synced)$/.test(end)) fail(`timer: status not restored (${end})`);
     }
     // read-only editor: the paste is ignored (no notice, no change)
@@ -154,7 +155,7 @@ async (page) => {
       await p.waitForTimeout(300);
       const after = await state(); const s = await seen();
       report.readOnly = { ev, seen: s };
-      if (after.json !== before.json || s.some((t) => REFUSED.test(t))) fail(`read-only: reacted (${JSON.stringify(s)})`);
+      if (after.json !== before.json || s.some((t) => REFUSED.test(t) || OFFLINE.test(t) || UNSUPPORTED.test(t))) fail(`read-only: reacted (${JSON.stringify(s)})`);
       await p.evaluate(() => window.__obt.editor.setEditable(true));
     }
     // offline: refused locally, nothing changes; back online it settles
@@ -170,35 +171,62 @@ async (page) => {
       const back = await settled();
       report.offline = { seen: s, changed: after.json !== before.json, back };
       if (after.json !== before.json) fail('offline: document changed');
-      if (!s.some((t) => REFUSED.test(t))) fail(`offline: no notice (${JSON.stringify(s)})`);
+      if (!s.some((t) => OFFLINE.test(t))) fail(`offline: no notice (${JSON.stringify(s)})`);
       if (!back) fail('offline: did not settle after reconnecting');
     }
 
-    // ---- partial inserts: the rest goes in, the notice says images were left out ----
+    // ---- partial inserts: the rest goes in; data: / inline-svg images become the text marker, files are left out ----
+    const SVG_RECT = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
     const PARTIAL = [
-      ['text + data: image', { data: { 'text/html': `<p>Lane notes ${DATA_IMG} after</p>`, 'text/plain': 'Lane notes  after' } }, /Lane notes/],
-      ['malformed token + data: image + text', { data: { 'text/html': `<p>Ladder <img data-mce-token="bad!" src="data:image/png;base64,${PNG_B64}"> marker</p>` } }, /Ladder/],
+      ['html-only data: image paste', { data: { 'text/html': `<meta charset="utf-8">${DATA_IMG}` } }, null, 0, 0, MARKED, 1],
+      ['html-only inline svg paste', { data: { 'text/html': SVG_RECT } }, null, 0, 0, MARKED, 1],
+      ['html-only labelled svg paste', { data: { 'text/html': '<svg xmlns="http://www.w3.org/2000/svg"><text x="0" y="10">Scale</text></svg>' } }, null, 0, 0, MARKED, 1],
+      ['html-only data: image drop', { drop: true, data: { 'text/html': DATA_IMG } }, null, 0, 0, MARKED, 1],
+      ['data: src with a newline inside the scheme (browsers strip it)', { data: { 'text/html': `<p>Nl <img src="da&#10;ta:image/png;base64,${PNG_B64}"> end</p>` } }, /Nl/, 0, 0, MARKED, 1],
+      ['task image token WITH a data: src (token kept, src dropped, no marker)', { data: { 'text/html': `<p>Tok <img data-mce-token="${TOKEN}" src="data:image/png;base64,${PNG_B64}"> end</p>` } }, /Tok/, 1, 0, null, 0],
+      ['task image token + data: image (token kept)', { data: { 'text/html': `<p><img data-mce-token="${TOKEN}" alt="qa token">${DATA_IMG}</p>` } }, null, 1, 0, MARKED, 1],
+      ['text + data: image', { data: { 'text/html': `<p>Lane notes ${DATA_IMG} after</p>`, 'text/plain': 'Lane notes  after' } }, /Lane notes/, 0, 0, MARKED, 1],
+      ['malformed token + data: image + text', { data: { 'text/html': `<p>Ladder <img data-mce-token="bad!" src="data:image/png;base64,${PNG_B64}"> marker</p>` } }, /Ladder/, 0, 0, MARKED, 1],
       ['caption + png file', { files: [{ name: 'image.png', type: 'image/png' }], data: { 'text/plain': 'Figure 1 caption' } }, /Figure 1 caption/],
       ['html caption + png file', { files: [{ name: 'image.png', type: 'image/png' }], data: { 'text/html': '<p>Figure 2 caption</p>', 'text/plain': 'Figure 2 caption' } }, /Figure 2 caption/],
       ['text + pdf file', { files: [{ name: 'report.pdf', type: 'application/pdf' }], data: { 'text/html': '<p>Run notes</p>', 'text/plain': 'Run notes' } }, /Run notes/],
-      ['empty table + data: image (no files)', { data: { 'text/html': `<table><tr><td><p><br></p></td><td><p><br></p></td></tr></table>${DATA_IMG}` } }, null, 0, 1],
-      ['url image + data: image (no files)', { data: { 'text/html': `<p><img src="${BASE}/obt-qa-missing.png" alt="url figure">${DATA_IMG}</p>` } }, null, 1],
+      ['empty table + data: image (no files)', { data: { 'text/html': `<table><tr><td><p><br></p></td><td><p><br></p></td></tr></table>${DATA_IMG}` } }, null, 0, 1, MARKED, 1],
+      ['url image + data: image (no files)', { data: { 'text/html': `<p><img src="${BASE}/obt-qa-missing.png" alt="url figure">${DATA_IMG}</p>` } }, null, 1, 0, MARKED, 1],
       ['task image token + png file', { files: [{ name: 'image.png', type: 'image/png' }], data: { 'text/html': `<p><img data-mce-token="${TOKEN}" alt="qa token"></p>` } }, null, 1],
     ];
     report.partial = {};
-    for (const [label, spec, expectText, addedImages = 0, addedTables = 0] of PARTIAL) {
+    const markers = (t) => t.split(MARKER).length - 1;
+    for (const [label, spec, expectText, addedImages = 0, addedTables = 0, notice = LEFT_OUT, addedMarkers = 0] of PARTIAL) {
       if (!(await settled())) fail(`${label}: earlier notice / save did not settle`);   // no earlier notice still showing
+      // (a drop lands at the start of the first paragraph: give it plain text, so it never splits an earlier marker)
+      if (spec.drop) { await p.evaluate(() => window.__obt.editor.commands.insertContentAt(0, '<p>Drop target line</p>')); await settled(); }
       await p.evaluate(() => window.__obt.editor.commands.focus('end'));
       const before = await state(); await watch();
-      await fire('paste', spec);
+      await fire(spec.drop ? 'drop' : 'paste', spec);
       await p.waitForTimeout(300);
       const after = await state(); const s = await seen();
-      report.partial[label] = { seen: s, images: after.images, dataUrl: after.dataUrl };
+      report.partial[label] = { seen: s, images: after.images, dataUrl: after.dataUrl, markers: markers(after.text) - markers(before.text) };
+      if (markers(after.text) !== markers(before.text) + addedMarkers) fail(`${label}: markers ${markers(before.text)} -> ${markers(after.text)} (expected +${addedMarkers})`);
       if (expectText && !expectText.test(after.text)) fail(`${label}: text not inserted`);
       if (after.images !== before.images + addedImages || after.dataUrl) fail(`${label}: images ${before.images} -> ${after.images} (expected +${addedImages}), data: ${after.dataUrl}`);
-      if (!s.some((t) => LEFT_OUT.test(t))) fail(`${label}: no "left out" notice (${JSON.stringify(s)})`);
+      if (notice && !s.some((t) => notice.test(t))) fail(`${label}: notice ${notice} not shown (${JSON.stringify(s)})`);
+      if (!notice && s.some((t) => MARKED.test(t) || LEFT_OUT.test(t) || REFUSED.test(t))) fail(`${label}: unexpected notice (${JSON.stringify(s)})`);
       const tables = (j) => (j.match(/"type":"table"/g) || []).length;
       if (tables(after.json) !== tables(before.json) + addedTables) fail(`${label}: tables ${tables(before.json)} -> ${tables(after.json)} (expected +${addedTables})`);
+    }
+    // ---- a paste ProseMirror takes as PLAIN TEXT (into a code block): no marker, but the notice says images were left out ----
+    {
+      await p.evaluate(() => window.__obt.editor.commands.setContent('<pre><code>code line</code></pre>', true));
+      await settled();
+      await p.evaluate(() => { const e = window.__obt.editor; /* inside "code line": a trailing empty paragraph follows the block */ e.commands.setTextSelection(3); e.commands.focus(); });
+      const before = await state(); await watch();
+      await fire('paste', { data: { 'text/html': `<p>Gel ${DATA_IMG} lane</p>`, 'text/plain': 'Gel  lane' } });
+      await p.waitForTimeout(300);
+      const after = await state(); const s = await seen();
+      report.plainTextPaste = { text: after.text, seen: s };
+      if (!/Gel\s+lane/.test(after.text) || after.text.includes(MARKER) || after.dataUrl) fail(`plain-text paste: ${JSON.stringify(after.text)}`);
+      if (!s.some((t) => LEFT_OUT.test(t))) fail(`plain-text paste: no "left out" notice (${JSON.stringify(s)})`);
+      if (before.json === after.json) fail('plain-text paste: nothing inserted');
     }
     // ---- unchanged behaviour: no notice ----
     const NORMAL = [
