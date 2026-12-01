@@ -20,11 +20,13 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 const FP = execFileSync(process.execPath, ['-e', "import('/sync/convert.bundle.mjs').then((m) => process.stdout.write(m.SCHEMA_FP))"]).toString().trim();
 const MSG_B = "this note is too large to save (the stored note would exceed the server's size limit); remove content";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// elapsed time and deadlines: monotonic clock (the wall clock can be stepped, e.g. by WSL2 time sync: ~2.9 s every ~35 s observed)
+const now = () => performance.now();
 const b64 = (u8) => Buffer.from(u8).toString('base64');
 const cps = (s) => { let n = 0; for (const _ of s) n++; return n; };
 let pass = 0; const failures = [];
 const ok = (name, cond, detail = '') => { if (cond) pass++; else failures.push(`${name} ${detail}`); console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${cond ? '' : ` ${detail}`}`); };
-async function waitFor(fn, ms = 10_000, step = 25) { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return null; await sleep(step); } }
+async function waitFor(fn, ms = 10_000, step = 25) { const end = now() + ms; for (;;) { const v = await fn(); if (v) return v; if (now() > end) return null; await sleep(step); } }
 const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 
 // ---- fake Rails ------------------------------------------------------------------------------------------------------------------
@@ -43,7 +45,7 @@ const fake = http.createServer((req, res) => {
   const chunks = []; req.on('data', (c) => chunks.push(c));
   req.on('end', async () => {
     const text = Buffer.concat(chunks).toString(); let body = null; try { body = text ? JSON.parse(text) : null; } catch { /* */ }
-    const q = { method: req.method, path: req.url, body, t: Date.now() }; rails.reqs.push(q);
+    const q = { method: req.method, path: req.url, body, t: now() }; rails.reqs.push(q);
     const send = (status, payload) => {
       if (typeof payload === 'string') { res.writeHead(status, { 'content-type': 'text/plain' }); res.end(payload); return; }
       const s = JSON.stringify(payload ?? {}); res.writeHead(status, { 'content-type': 'application/json' }); res.end(s);
@@ -58,7 +60,7 @@ const fake = http.createServer((req, res) => {
     if (m && req.method === 'POST') {
       const task = Number(m[1]); const h = rails.handlers.get(task);
       const [status, payload] = h ? await h(body, q) : await defaultStore(task, body);
-      q.status = status; q.done = Date.now();
+      q.status = status; q.done = now();
       return send(status, payload);
     }
     return send(200, {});
@@ -98,7 +100,7 @@ async function client(s, task) {
     url: `ws://127.0.0.1:${s.port}`, name: `note:${task}`, document: doc, token: `${ticket(s, task)}|${FP}|`,
     onStateless: ({ payload }) => {
       let m; try { m = JSON.parse(payload); } catch { return; }
-      c.replies.push({ ...m, t: Date.now() });
+      c.replies.push({ ...m, t: now() });
       if ('room' in m && m.room && !c.declared) { c.room = m.room; c.declared = true; c.provider.sendStateless(JSON.stringify({ editing: true, room: m.room })); }
     }
   });
@@ -194,10 +196,10 @@ try {
     const autosave = await S.waitLog(/debug autosave note:103/, from, 5000);
     const declined = autosave && await S.waitLog(/debug schedule declined note:103 \(save in flight\)/, autosave - 1, 5000);
     ok('d: barrier - autosave ran during the held save and was declined (no timer armed)', !!declined);
-    const tRelease = Date.now(); release();
+    const tRelease = now(); release();
     const next = await waitFor(() => storesOf(103).find((q, i) => i > posts && q.t >= tRelease), 3000);
     ok('d: the trimmed note is stored right after the stale refusal, with no flush or autosave', !!next && next.t - tRelease < 1000 && cps(next.body.html) === 7 + 900_005,
-      next ? `after ${next.t - tRelease} ms, html ${cps(next.body.html)}` : 'no store');
+      next ? `after ${Math.round(next.t - tRelease)} ms, html ${cps(next.body.html)}` : 'no store');
     const rr = await A.reply(sq, 5000);
     ok('d: no error for the stale refusal; A acked by that commit', rr?.flushed === sq, JSON.stringify(rr));
     A.close(); B.close();
@@ -232,12 +234,12 @@ try {
     A.clear(); A.para('note refused by the route limit');
     const sq = A.flush(); const r = await A.reply(sq);
     ok('g: bare 413 -> generic size message', r?.flushError === sq && r.message === MSG_B, JSON.stringify(r));
-    const stop = Date.now() + 17_000;
-    while (Date.now() < stop && storesOf(105).length < 5) { A.flush(); await sleep(1000); }
+    const stop = now() + 17_000;
+    while (now() < stop && storesOf(105).length < 5) { A.flush(); await sleep(1000); }
     const ps = storesOf(105);
     const gaps = ps.slice(1).map((q, i) => q.t - ps[i].done);
     const want = [1000, 2000, 4000, 8000];
-    ok('g: retries follow the backoff despite re-offers', ps.length >= 5 && gaps.slice(0, 4).every((g, i) => g >= want[i] - 5 && g <= want[i] + 1000), `gaps=${gaps.join(',')}`);
+    ok('g: retries follow the backoff despite re-offers', ps.length >= 5 && gaps.slice(0, 4).every((g, i) => g >= want[i] - 5 && g <= want[i] + 1000), `gaps=${gaps.map(Math.round).join(',')}`);
     rails.handlers.delete(105); A.close();
   }
 
@@ -282,7 +284,7 @@ try {
       ok('j: union over the memory ceiling -> generic size message', r?.flushError === sq && r.message === MSG_B, JSON.stringify(r));
       const retried = await waitFor(() => storesOf(202).length >= posts + 2, 5000);
       const ps = storesOf(202).slice(posts);
-      ok('j: not cached: retried after the backoff', !!retried && ps[1].t - ps[0].done >= 995, ps.length > 1 ? `gap=${ps[1].t - ps[0].done}` : 'no retry');
+      ok('j: not cached: retried after the backoff', !!retried && ps[1].t - ps[0].done >= 995, ps.length > 1 ? `gap=${Math.round(ps[1].t - ps[0].done)}` : 'no retry');
       ok('j: the rejected remote state never reached the live room', !A.text().includes('R'));
       rails.handlers.delete(202); A.close();
     }
