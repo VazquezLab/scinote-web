@@ -11,7 +11,8 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   dropdown handles Escape first). Other pages keep the in-flow navigator.
 - **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
   (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See
-  `vendor/assets/obt/VENDORED.md` for the bundled libraries.
+  `vendor/assets/obt/VENDORED.md` for the bundled libraries and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for their
+  licenses.
   Task copies (duplicate, copy to another experiment, experiment template) keep their Notes images: core's re-pointing of the
   copy's image tokens at its own attachments is allowed through the single-writer guard, a copy whose re-pointing fails is marked
   failed instead of done, and a copy's Notes open only once the copy has finished (`lib/openbench_task_layout/task_copy.rb`; check:
