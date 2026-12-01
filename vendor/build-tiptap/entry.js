@@ -856,15 +856,27 @@ async function main(root, statusEl, DEBUG, token) {
       a.download = `${root.dataset.filename || 'notes'}.md`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     }, { signal: paneAC.signal });
+    // Import accepts text only: UTF-8 (BOM optional) or UTF-16 with a BOM, decoded strictly. Undecodable bytes or C0 control
+    // characters other than tab / line feed / form feed / carriage return (NUL, ESC, ...; and DEL) mark a binary or mislabeled
+    // file: null, and the import is refused (the input's `accept` is only a picker hint). A supported-text check, not a type detector.
+    const importText = (buf) => {
+      const b = new Uint8Array(buf);
+      const enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8';
+      let text; try { text = new TextDecoder(enc, { fatal: true }).decode(b); } catch { return null; }   // drops the BOM
+      return /[\u0000-\u0008\u000b\u000e-\u001f\u007f]/.test(text) ? null : text;
+    };
     const file = act('file');
     act('import')?.addEventListener('click', () => file?.click(), { signal: paneAC.signal });
     file?.addEventListener('change', async () => {
       const f = file.files?.[0]; file.value = '';
       if (!f || !canEdit || restoring) return;
       if (f.size > 1024 * 1024) { showNotice('That file is too large to import (1 MB maximum)'); return; }
-      let text;
-      try { text = await f.text(); } catch { showNotice('That file could not be read'); return; }
+      let buf;
+      try { buf = await f.arrayBuffer(); } catch { showNotice('That file could not be read'); return; }
       if (gone() || !editor || !canEdit || restoring) return;        // left the page, lost edit access or a restore started while reading
+      const text = importText(buf);
+      if (text == null) { showNotice('Nothing was imported: choose a Markdown or plain-text file saved as UTF-8 (or UTF-16 with a BOM)'); return; }
+      if (!text.trim()) { showNotice('That file is empty; nothing was imported'); return; }   // (an empty insert would delete the selection)
       const json = splitTokens(md().parse(text));                    // tokens -> mention nodes (never inside code)
       const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again
         if (n.type === 'image' && /^scinote-image:[0-9a-zA-Z]{1,16}$/.test(n.attrs?.src || '')) n.attrs = { ...n.attrs, token: n.attrs.src.slice(14), src: null };

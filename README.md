@@ -45,6 +45,11 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
   (prepended to `RepositoryImportParser::Importer`); check: `test/inventory_import_preview_check.rb` (rails runner).
 
+- **Notes "Import .md" takes text only**: the file is decoded strictly as UTF-8 (BOM optional) or UTF-16 with a BOM; a file
+  with undecodable bytes or control characters (other than tab / line breaks / form feed), i.e. a binary or mislabeled file,
+  or an empty file, is refused with a status notice and the note is left untouched (same UX as the 1 MB limit).
+  `vendor/build-tiptap/entry.js` (rebuilt `notes.js`); check: `test/notes_import_text_check.js` (Playwright, disposable task).
+
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the
 inlined `vendor/assets/obt/password-toggle.js` to `layouts/application` (script also on `layouts/shareable_links`) and, for the
