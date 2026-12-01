@@ -19,14 +19,20 @@ const origins = new Set((env.ALLOWED_ORIGINS || '').split(',').filter(Boolean));
 // Test-only overrides can only SHORTEN the session / LOWER the cap; anything non-numeric falls back to the default.
 const override = (v, def, min) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(def, Math.max(min, n)) : def; };
 const SESSION_MS = override(env.OBT_SESSION_MS, 5 * 60 * 1000, 10_000);   // hard lifetime = revocation window
-const MAX_DOC_BYTES = override(env.OBT_MAX_DOC_BYTES, 8 * 1024 * 1024, 64 * 1024);   // SAVE cap (= NoteDoc::MAX_BYTES)
+// Note size: the EFFECTIVE limit is the rendered HTML (SciNote's task description; core validates <= RICH_TEXT_MAX_LENGTH characters),
+// checked here before a store request is built. The Yjs state and request caps below are backstops (README "Notes size limit").
+const MAX_HTML_CHARS = 1_000_000;                 // = core Constants::RICH_TEXT_MAX_LENGTH (Ruby String#length = code points)
+const MAX_DOC_BYTES = override(env.OBT_MAX_DOC_BYTES, 8 * 1024 * 1024, 64 * 1024);   // Yjs state backstop (= NoteDoc::MAX_BYTES)
 const HARD_DOC_BYTES = Math.floor(MAX_DOC_BYTES * 1.25);   // memory ceiling: between the two the note stays editable (so content can be removed) but is not saved
 const MAX_MESSAGE_BYTES = 1024 * 1024;            // one inbound message
 const MAX_RAILS_RESPONSE = 12 * 1024 * 1024;      // base64 of MAX_DOC_BYTES + JSON
-const MAX_STORE_BODY = 16 * 1024 * 1024 - 64 * 1024; // the Rails route limit (16 MB) minus headroom: measured on the exact serialized body
+// the Rails route limit (16 MB, BodyLimit) minus headroom: measured on the exact serialized body (test-only override: lower only)
+const MAX_STORE_BODY = override(env.OBT_MAX_STORE_BODY, 16 * 1024 * 1024 - 64 * 1024, 64 * 1024);
+const DEBUG = env.OBT_SYNC_DEBUG === '1';          // test-only scheduling trace (off by default)
 const LEASE_MS = 15_000;                          // per-connection permission re-check (revocation window on an open connection)
 const MAX_WAITERS = 100;
 const log = (...a) => console.log(new Date().toISOString(), ...a);   // never log tickets or secrets
+const debug = (...a) => { if (DEBUG) log('debug', ...a); };
 // Only Sync/SyncReply messages carrying sync step 2 or an update can change the document; flushes, awareness and auth must not
 // consume the note's size budget. Returns the Yjs update payload, null if the message cannot change the document, or
 // 'unknown' if it cannot be decoded (treated conservatively).
@@ -106,17 +112,27 @@ function snapshotContains(a, b) {                  // does snapshot a contain sn
 // ---- one persistence path per room ----------------------------------------------------------------------------
 const rooms = new Map();
 const room = (name) => {
-  if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, tooLarge: false, doc: null,
+  if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, refused: null, doc: null,
     seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null, seedLossy: false, lockInfo: null, drift: false,
     loadToken: null, restoring: false, admitting: 0 });
   return rooms.get(name);
 };
 function schedule(name, delay = 0) {
   const r = room(name);
-  if (r.replaced || r.timer || r.inflight || r.restoring) return;   // a retired room never saves again; none during a restore
+  if (r.replaced || r.timer || r.inflight || r.restoring) {         // a retired room never saves again; none during a restore
+    if (DEBUG && (r.inflight || r.timer)) debug('schedule declined', name, r.inflight ? '(save in flight)' : '(retry timer armed)');
+    return;
+  }
   r.timer = setTimeout(() => { r.timer = null; runSave(name); }, delay);
 }
-class TooLarge extends Error {}
+// A size refusal. `snap` = the captured state it refused when the refusal is repeatable for that state (cached in `r.refused`); null when
+// it depends on something else (a conflict merge, a bare 413): then it is retried with backoff like other transient failures.
+class TooLarge extends Error { constructor(message, snap = null) { super(message); this.snap = snap; } }
+const TOO_LARGE = 'this note is too large to save (the stored note would exceed the server\'s size limit); remove content';
+const tooLargeHtml = (what, n, limit) => `this note is too large to save: its ${what} HTML has ${n.toLocaleString('en-US')} characters (limit ${limit.toLocaleString('en-US')}); remove content`;
+const codePoints = (s) => { let n = 0; for (const _ of s) n++; return n; };   // = Ruby String#length, without an array
+// the live room has nothing beyond the state that was refused: saving it again cannot succeed (any change clears this)
+const refusedStill = (r) => !!r.refused && !!r.doc && snapshotContains(r.refused.snap, Y.snapshot(r.doc));
 class ReadOnly extends Error {}
 class Replaced extends Error {}
 class RenderFailed extends Error {}
@@ -130,7 +146,7 @@ async function commit(name, r) {
   const capture = () => ({ bytes: Y.encodeStateAsUpdate(r.doc), snap: Y.snapshot(r.doc) });
   let cap = capture();
   for (let attempt = 0; attempt < 6; attempt++) {
-    if (cap.bytes.length > MAX_DOC_BYTES) throw new TooLarge('note exceeds the size limit');
+    if (cap.bytes.length > MAX_DOC_BYTES) throw new TooLarge(TOO_LARGE, cap.snap);
     // the SciNote copy is rendered from the EXACT captured state that is posted (re-rendered after every merge)
     // Never persist a state this schema would refuse to load: concurrent edits can merge into a transiently invalid structure (e.g. an
     // empty list) that the connected editors repair immediately; retry instead of storing it.
@@ -143,9 +159,11 @@ async function commit(name, r) {
       try { html = ydocToHtml(d); } catch (e) { throw new RenderFailed(e.message); }
       mentioned = mentionedUsers(d);                 // from the SAME captured state as the mirror
     } finally { d.destroy(); }
+    const chars = codePoints(html);                  // the effective limit, before any request is built
+    if (chars > MAX_HTML_CHARS) throw new TooLarge(tooLargeHtml('rendered', chars, MAX_HTML_CHARS), cap.snap);
     const body = { base_generation: r.gen, room_id: r.roomId, schema_fp: SCHEMA_FP, ydoc: b64(cap.bytes), html, mentioned_users: mentioned };
     if (r.gen === 0) { body.seed_digest = r.seedDigest; if (r.seedHtml !== null) body.seed_html = r.seedHtml; if (r.seedLossy) body.lossy_seed = true; }
-    if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge('note exceeds the size limit');
+    if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge(TOO_LARGE, cap.snap);
     const res = await rails(`/obt/internal/docs/${id}`, body);
     if (res.status === 200) {
       r.gen = res.json.generation; r.seedHtml = null; r.committedSnap = cap.snap; r.loadToken = res.json.load_token || r.loadToken;
@@ -153,7 +171,11 @@ async function commit(name, r) {
       return cap.snap;                                                // acks are still checked against the CAPTURED snapshot
     }
     if (res.status === 403 && res.json?.error === 'readonly') throw new ReadOnly('this task is read-only');
-    if (res.status === 413) throw new TooLarge('note exceeds the size limit');
+    if (res.status === 413) {                       // Rails' check of the SANITIZED HTML is repeatable; a bare 413 (no counts) is not cached
+      const { error, chars: n, limit } = res.json || {};
+      if (error === 'too_large' && Number.isSafeInteger(n) && Number.isSafeInteger(limit)) throw new TooLarge(tooLargeHtml('sanitized', n, limit), cap.snap);
+      throw new TooLarge(TOO_LARGE);
+    }
     if (res.status === 409) {                       // stale base: merge what Rails has (CRDT) - size-checked BEFORE touching the live room
       // Another history (description changed since the seed, another seed or conversion won, or the doc vanished): NEVER merge two
       // histories - the room is retired; clients reload onto the current note and keep their drafts aside (keyed by room identity).
@@ -171,7 +193,7 @@ async function commit(name, r) {
         const scratch = new Y.Doc(); Y.applyUpdate(scratch, remote); const issues = schemaIssues(scratch); scratch.destroy();
         if (issues.length) throw new Replaced(`committed state incompatible with this schema: ${issues.join(' ')}`);
         const merged = Y.mergeUpdates([Y.encodeStateAsUpdate(r.doc), remote]);
-        if (merged.length > HARD_DOC_BYTES) throw new TooLarge('merged note exceeds the size limit');
+        if (merged.length > HARD_DOC_BYTES) throw new TooLarge(TOO_LARGE);   // depends on the remote state: not cached
         Y.applyUpdate(r.doc, remote);
       }
       r.gen = res.json?.generation ?? r.gen;
@@ -207,7 +229,7 @@ const kick = (conn) => { reply(conn, { replaced: true }); setTimeout(() => { try
 function retire(name, why) {
   const r = room(name);
   if (r.replaced) return;
-  r.replaced = true; r.dirty = false; r.tooLarge = false;
+  r.replaced = true; r.dirty = false; r.refused = null;
   clearTimeout(r.timer); r.timer = null;
   r.waiters.clear();
   for (const c of r.doc?.getConnections?.() || []) kick(c);
@@ -216,11 +238,16 @@ function retire(name, why) {
 async function runSave(name) {
   const r = room(name);
   if (r.inflight || !r.doc || r.replaced || r.restoring) return;
+  if (refusedStill(r)) {                            // unchanged since it was refused: answer, stay dirty (unsaved), do not retry
+    for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: r.refused.message });
+    r.waiters.clear();
+    return;
+  }
   r.dirty = false;
   r.inflight = commit(name, r);
   try {
     const committed = await r.inflight;
-    r.backoff = 0;
+    r.backoff = 0; r.refused = null;
     if (r.drift) { r.drift = false; broadcast(r, { drift: false }); }   // Rails accepted the save: the external change was acknowledged
     for (const [sid, w] of r.waiters) {
       if (snapshotContains(committed, w.snap)) { reply(w.conn, { flushed: w.seq }); r.waiters.delete(sid); }
@@ -245,11 +272,22 @@ async function runSave(name) {
       for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'read-only access: changes cannot be saved (task is archived)' });
       r.waiters.clear();
       log('save refused (task read-only)', name);
-    } else if (e instanceof TooLarge) {                    // retrying the same state cannot help: stop retrying until the note changes.
-      r.tooLarge = true; r.dirty = true;            // still unsaved => still protected from unload; deleting content can recover it
-      for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: 'this note is too large to save; remove content' });
-      r.waiters.clear();
-      log('save refused (size limit)', name);
+    } else if (e instanceof TooLarge) {
+      r.dirty = true;                               // still unsaved => still protected from unload; deleting content can recover it
+      if (e.snap && r.doc && !snapshotContains(e.snap, Y.snapshot(r.doc))) {
+        r.backoff = 0;                              // stale: the room changed while this state was checked -> save the newer state now
+        log('save refused (size limit), room changed meanwhile: retrying', name);
+      } else if (e.snap) {                          // retrying the same state cannot help: no retries until the note changes
+        r.refused = { snap: e.snap, message: e.message };
+        for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: e.message });
+        r.waiters.clear();
+        log('save refused (size limit)', name, e.message);
+      } else {                                      // not repeatable for this state: retried with backoff
+        r.backoff = Math.min(Math.max(1000, r.backoff * 2), 30_000);
+        for (const [, w] of r.waiters) reply(w.conn, { flushError: w.seq, message: e.message });
+        r.waiters.clear();
+        log('save refused (size limit)', name, e.message, 'retry in', r.backoff, 'ms');
+      }
     } else {
       r.dirty = true;
       r.backoff = Math.min(Math.max(1000, r.backoff * 2), 30_000);
@@ -260,7 +298,7 @@ async function runSave(name) {
     }
   } finally {
     r.inflight = null;
-    if (r.dirty && !r.tooLarge && !r.replaced) schedule(name, r.backoff);
+    if (r.dirty && !r.replaced && !refusedStill(r)) schedule(name, r.backoff);
     else if (r.doc && r.doc.getConnectionsCount() === 0) server.hocuspocus.unloadDocument(r.doc);
   }
 }
@@ -312,7 +350,7 @@ function startRestore(name, connection, document, req) {
       || typeof req.snap !== 'string' || req.snap.length > 1_500_000) return fail('Bad request.');
   if (req.room !== r.roomId) return fail('This page shows an older state of the note; reload and try again.');
   if (!context.userId || context.taskId !== taskIdOf(name)) return fail('Bad request.');   // actor + task from the authenticated connection
-  if (!context.editing || connection.readOnly || context.authReadOnly || context.staleSchema || context.revoked || r.locked || r.drift || r.tooLarge) {
+  if (!context.editing || connection.readOnly || context.authReadOnly || context.staleSchema || context.revoked || r.locked || r.drift || refusedStill(r)) {
     return fail('You cannot edit this note right now.');
   }
   if (r.restoring) return fail('A restore is already in progress.');
@@ -334,7 +372,7 @@ function endRestore(name, r, connection, req, o) {
   reply(connection, { restoreError: req.version, attempt: req.attempt, message: o.error });
   if (!current) return;
   r.restoring = false;
-  if (r.dirty && !r.tooLarge) schedule(name);
+  if (r.dirty && !refusedStill(r)) schedule(name);
 }
 async function runRestore(name, r, connection, context, req) {
   const id = taskIdOf(name);
@@ -386,6 +424,8 @@ function handleStateless(payload, connection, documentName, document) {
     if (!snapshotContains(Y.snapshot(document), snap)) return no('server has not received all changes yet, retrying');
     // already covered by the last COMMITTED state (e.g. a restored draft the server already has): ack, never write a new generation
     if (r.committedSnap && snapshotContains(r.committedSnap, snap)) return reply(connection, { flushed: msg.flush });
+    r.doc = document;
+    if (refusedStill(r)) return no(r.refused.message);   // the unchanged room was refused: answer at once, no new save attempt
     const sid = connection.socketId;
     if (!r.waiters.has(sid) && r.waiters.size >= MAX_WAITERS) return no('server busy, retrying');
     r.doc = document;
@@ -539,12 +579,17 @@ const server = new Server({
   async onStoreDocument({ documentName }) {              // debounced autosave -> the same path as flushes; a change re-arms a too-large note
     const r = room(documentName);
     if (r.replaced) return;                             // a retired room never saves
-    r.tooLarge = false; r.dirty = true; schedule(documentName);
+    debug('autosave', documentName);
+    if (refusedStill(r)) return;                        // a late autosave of the state that was just refused
+    r.refused = null; r.dirty = true; schedule(documentName);
   },
 
   async beforeUnloadDocument({ documentName }) {         // never drop a room with unsaved state
     const r = rooms.get(documentName);
-    if (r && !r.replaced && (r.dirty || r.inflight || r.waiters.size || r.restoring)) throw new Error('room has unsaved changes or a restore running');
+    if (r && !r.replaced && (r.dirty || r.inflight || r.waiters.size || r.restoring)) {
+      debug('unload vetoed', documentName);
+      throw new Error('room has unsaved changes or a restore running');
+    }
     rooms.delete(documentName);
   },
 

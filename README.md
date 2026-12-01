@@ -16,6 +16,24 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   copy's image tokens at its own attachments is allowed through the single-writer guard, a copy whose re-pointing fails is marked
   failed instead of done, and a copy's Notes open only once the copy has finished (`lib/openbench_task_layout/task_copy.rb`; check:
   `test/task_copy_image_check.rb`, rails runner).
+  **Notes size limit.** A prerequisite for saving a note is that its HTML as rendered by the editor (what SciNote stores as the task
+  description) is at most **1,000,000 characters** (Unicode code points), core's task-description limit
+  (`Constants::RICH_TEXT_MAX_LENGTH`, validated on `MyModule#description`). Markup and entities count: every paragraph, mark, link,
+  mention and table adds characters, and `&`/`<`/`>` become `&amp;`/`&lt;`/`&gt;`; about 1 MB of plain text. The sync server
+  checks this before it sends anything; Rails re-checks the sanitized HTML (normally the same or shorter) and its refusal reports its
+  own count. Two backstops also apply: the collaborative (Yjs) state at most 8 MiB (`MAX_DOC_BYTES`, `NoteDoc::MAX_BYTES`) and the
+  store request at most 16 MiB - 64 KiB (base64 state + HTML + on the first save the original description; Rails route limit
+  16 MiB in `lib/openbench_task_layout/body_limit.rb`). A note under the HTML limit reaches a backstop only with a very large
+  editing state or much non-ASCII/escaped text. A single paste or insert over about 400 KB is refused by the editor.
+  When a note is too large the status chip shows "Not saved yet: this note is too large to save: its rendered HTML has N
+  characters (limit 1,000,000); remove content" (a backstop: "... would exceed the server's size limit ..."). The change stays
+  unsaved in the room and, where browser storage works, in the local draft. A refusal that is repeatable for the note's state (the
+  HTML limit, Rails' HTML count, the state and request caps) is not re-attempted while the note is unchanged (the editor's periodic
+  re-offers are answered at once); a refusal that is not (a bare 413, a merge with a collaborator's concurrent save over the memory
+  ceiling) is retried with backoff (1 s doubling to 30 s). Any change, an own trim or a collaborator's, is saved as soon as it fits, and
+  the original editor's status then turns to Saved. Removing content reduces the rendered HTML; the encoded Yjs state need not
+  shrink (deletions add metadata), so in rare cases a backstop can still refuse the trimmed note. Check:
+  `sync/test/size_limit_check.mjs` (fake Rails + private sync servers, no database).
 - **Restore an earlier version** (Versions -> "Restore this version"): periodic snapshots taken since the feature exists and every
   "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
@@ -129,6 +147,9 @@ returning nil when it rolled its row back, and `@columns` holding the mapped col
 The malformed-stock check copies core's split pattern `/(^-?\d*\.?\d*)(\D*)/` from `RepositoryStockValue.import_from_text`
 (`app/models/repository_stock_value.rb`) and relies on the importer turning a nil value into an invalid row; if core changes
 that grammar, update `StrictStockText` and re-run `test/inventory_import_stock_text_check.rb`.
+
+The Notes size limit copies core's `Constants::RICH_TEXT_MAX_LENGTH` (1,000,000, `config/initializers/constants.rb`) into
+`MAX_HTML_CHARS` in `sync/server.mjs`; if core changes it, update that constant and run `sync/test/size_limit_check.mjs`.
 
 The stale Consume dialog check (`stock_consumption.rb`) relies on core `MyModuleRepositoriesController#consume_modal` setting
 `@module_repository_row` and `@stock_value` and rendering `my_modules/repositories/consume_modal.json.jbuilder`, whose `update_url`

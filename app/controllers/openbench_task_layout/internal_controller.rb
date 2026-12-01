@@ -45,7 +45,7 @@ module OpenbenchTaskLayout
     # Body: { base_generation, room_id (identity of the history this state belongs to), ydoc (base64 full state),
     #         html (mirror rendered from that exact state), seed_digest (first commit), seed_html (first commit, original to preserve) }.
     # ONE transaction with the task row locked; "Saved" (the sync server's ack) means Yjs state AND mirror committed together.
-    #   403 readonly | 409 generation (+ current state) / seed_changed / replaced | 413 too_large | 422 bad request
+    #   403 readonly | 409 generation (+ current state) / seed_changed / replaced | 413 too_large (+ chars, limit) | 422 bad request
     def store
       base = params.require(:base_generation).to_i
       room_id = params.require(:room_id).to_s
@@ -57,7 +57,10 @@ module OpenbenchTaskLayout
       end
       state = Base64.strict_decode64(params.require(:ydoc))
       html = sanitize_input(params.require(:html).to_s).to_str
-      return render(json: { error: 'too_large' }, status: :payload_too_large) if html.length > ::Constants::RICH_TEXT_MAX_LENGTH
+      # core's task-description limit, on the SANITIZED html; the counts let the sync server tell the user how much is too much
+      if html.length > ::Constants::RICH_TEXT_MAX_LENGTH
+        return render(json: { error: 'too_large', chars: html.length, limit: ::Constants::RICH_TEXT_MAX_LENGTH }, status: 413)
+      end
 
       result = nil
       ::MyModule.transaction do
