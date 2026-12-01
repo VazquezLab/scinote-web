@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Notes image formats check (bugs-codex/notes-svg-attachments-show-broken-images.md). An SVG figure (table cell + list item) shows a
-// visible "Image unavailable: <caption>" text box (SVG cannot be shown: Rails serves it as a download and blocks libvips' svgload); a TIFF
-// shows as its PNG preview; a PNG renders; any image the browser cannot decode becomes the same text box, never an invisible 0x0 image:
+// Notes image formats check (bugs-codex/notes-svg-attachments-show-broken-images.md). An SVG figure (table cell + list item) renders from
+// the sanitized task-bound route (ImagesController#svg; the SVG blob itself is a download, see svg_display_check.js); a tokenless stored
+// SVG blob URL shows a visible "Image unavailable: <caption>" text box; a TIFF shows as its PNG preview; a PNG renders; any image the browser cannot decode becomes the same text box, never an invisible 0x0 image:
 // in the editor, in the saved-note fallback shown before sync (also when the image failed before notes.js ran), and in the version viewer.
 // Prepare a task first: .trial/bin/app.sh env OBT_KEEP=1 bin/rails runner addons/openbench_task_layout/test/notes_image_formats_check.rb
 // (prints the task id; delete it afterwards with OBT_CLEANUP=<project id>). Set TASK below.
@@ -74,8 +74,8 @@ async (page) => {
       report[`editor ${mode}`] = ed;
       const L = `editor (${mode})`;
       if (ed.length !== 5) fail(`${L}: expected 5 figures, got ${ed.length}`);
-      expectBox(ed, 'Image unavailable: svg figure', 'table cell', L);
-      expectBox(ed, 'Image unavailable: svg figure', 'list item', L);
+      expectImg(ed, 'svg figure', 'table cell', L);   // sanitized SVG route (not a representation: unaffected by previews-fail)
+      expectImg(ed, 'svg figure', 'list item', L);
       expectBox(ed, 'Image unavailable: stored svg', null, L);   // tokenless stored SVG URL: real octet-stream response from Rails
       expectImg(ed, 'png figure', 'list item', L);
       if (mode === 'normal') expectImg(ed, 'tiff figure', 'table cell', L);
@@ -90,7 +90,8 @@ async (page) => {
       const vv = await figures(p, '.obt-versions__view');
       report[`versions ${mode}`] = vv;
       const V = `version viewer (${mode})`;
-      expectBox(vv, 'Image unavailable', null, V, 3);   // both SVG figures + the tokenless stored SVG: server-rendered boxes
+      expectBox(vv, 'Image unavailable', null, V, 1);   // the tokenless stored SVG: server-rendered box
+      if (vv.filter((x) => x.kind === 'img' && x.alt === 'svg figure' && x.natural[0] > 0 && x.visible).length !== 2) fail(`${V}: both svg figures not rendered`);
       expectImg(vv, 'png figure', null, V);
       if (mode === 'normal') expectImg(vv, 'tiff figure', null, V);
       else expectBox(vv, 'Image unavailable: tiff figure', null, V);
@@ -125,8 +126,9 @@ async (page) => {
       const F = 'fallback (pre-sync)';
       if (!fbVisible) fail(`${F}: #obt-fallback not visible`);
       expectBox(fb, 'Image unavailable: tiff figure', null, F);
-      expectBox(fb, 'Image unavailable', null, F, 3);
+      expectBox(fb, 'Image unavailable', null, F, 1);
       expectImg(fb, 'png figure', null, F);
+      expectImg(fb, 'svg figure', null, F);
     } catch (e) { fail(`fallback: ${e.message.split('\n')[0]}`); } finally { await ctx.close(); }
   }
   // c') pre-sync fallback, normally: the TIFF preview and the PNG render in the saved note shown before sync (no sync: ticket aborted)
@@ -143,7 +145,8 @@ async (page) => {
       if (!(await p.locator('#obt-fallback').isVisible())) fail(`${F}: #obt-fallback not visible`);
       expectImg(fb, 'tiff figure', null, F);
       expectImg(fb, 'png figure', null, F);
-      expectBox(fb, 'Image unavailable', null, F, 3);
+      expectImg(fb, 'svg figure', null, F);
+      expectBox(fb, 'Image unavailable', null, F, 1);
     } catch (e) { fail(`fallback normal: ${e.message.split('\n')[0]}`); } finally { await ctx.close(); }
   }
   return { failures, report };

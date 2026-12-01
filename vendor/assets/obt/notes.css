@@ -24,6 +24,8 @@ body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7f8; }
 .obt-banner { margin: .5rem 0; padding: .5rem .75rem; border: 1px solid #d97706; background: #fffbeb; color: #78350f; border-radius: 4px; }
 .obt-banner button { margin-left: .25rem; }
 .obt-img { max-width: 100%; }
+/* sanitized SVG figures (ImagesController#svg): bounded painted area in the editor, version viewer and fallback */
+img[src^="/obt/tasks/"][src$="/svg"] { max-width: 100%; max-height: 80vh; height: auto; }
 .obt-img--loading { min-width: 2rem; min-height: 1.5rem; background: #f3f4f6; }
 .obt-img--missing { display: inline-block; min-width: 8rem; min-height: 3rem; background: #f3f4f6; border: 1px dashed #9ca3af;
   padding: 0.5rem 0.75rem; color: #4b5563; font-size: 0.875rem; line-height: 1.25rem; vertical-align: middle; }

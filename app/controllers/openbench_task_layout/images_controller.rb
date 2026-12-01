@@ -21,9 +21,35 @@ module OpenbenchTaskLayout
       assets = @task.tiny_mce_assets.where(id: ids.values.compact).index_by(&:id)
       images = ids.to_h do |token, id|
         asset = assets[id]
-        [token, asset&.image&.attached? ? NoteRenderer.image_path(asset.image) : nil]   # TIFF: PNG preview; SVG: null (NoteRenderer)
+        [token, asset&.image&.attached? ? NoteRenderer.image_path(asset.image, task: @task, token: token) : nil]   # TIFF: PNG preview; SVG: #svg
       end
       render json: { images: images }
+    end
+
+    # A task SVG image, sanitized (SvgSanitizer) and served for <img> only. Second layer for a direct visit (top-level navigation, where an
+    # SVG's script would run): CSP `sandbox` without allowances (opaque origin, no scripts) and `default-src 'none'` (no loads). Anything
+    # wrong (not this task's SVG, too large - checked before and during the read -, not sanitizable) -> 404, i.e. the placeholder.
+    SVG_TYPE = 'image/svg+xml'
+    SVG_CSP = "sandbox; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+    def svg
+      token = params[:token].to_s
+      id = token.match?(TOKEN) ? (Base62.decode(token) rescue nil) : nil
+      blob = id && @task.tiny_mce_assets.find_by(id: id)&.image&.blob
+      return head(:not_found) unless blob&.content_type == SVG_TYPE && blob.byte_size.to_i.between?(1, SvgSanitizer::MAX_BYTES)
+
+      bytes = blob.service.download_chunk(blob.key, 0..SvgSanitizer::MAX_BYTES)   # at most MAX_BYTES + 1 bytes, whatever the metadata says
+      return head(:not_found) if bytes.blank? || bytes.bytesize > SvgSanitizer::MAX_BYTES
+
+      svg = SvgSanitizer.call(bytes)
+      response.headers['Content-Security-Policy'] = SVG_CSP
+      response.headers['X-Content-Type-Options'] = 'nosniff'
+      response.headers['Cache-Control'] = 'private, no-store'
+      response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
+      response.headers['Referrer-Policy'] = 'no-referrer'
+      send_data svg, type: 'image/svg+xml; charset=utf-8', disposition: 'inline'
+    rescue SvgSanitizer::Invalid, ActiveStorage::FileNotFoundError
+      head :not_found
     end
 
     private

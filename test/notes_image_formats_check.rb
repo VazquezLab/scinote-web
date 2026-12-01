@@ -2,8 +2,9 @@
 # frozen_string_literal: true
 
 # Notes images in formats browsers cannot show from the original upload (bugs-codex/notes-svg-attachments-show-broken-images.md):
-# TIFF resolves to a PNG representation, SVG to null (placeholder: Rails serves SVG as a download and blocks libvips' svgload), browser-native
-# formats (PNG) keep the original blob URL - in ImagesController#resolve and NoteRenderer alike.
+# TIFF resolves to a PNG representation, SVG to the task-bound sanitized route ImagesController#svg (Rails serves the SVG blob as a download
+# and blocks libvips' svgload; see svg_display_check.rb), browser-native formats (PNG) keep the original blob URL - in
+# ImagesController#resolve and NoteRenderer alike.
 # Run: .trial/bin/app.sh bin/rails runner addons/openbench_task_layout/test/notes_image_formats_check.rb
 # Creates a disposable synthetic project (one task whose Notes hold an SVG, a TIFF and a PNG in a table cell and a list item, plus a
 # tokenless image whose stored src is the SVG's blob URL, for the browser check), follows
@@ -104,10 +105,13 @@ begin
         size: (Vips::Image.new_from_buffer(r.body, '').then { |i| [i.width, i.height] } rescue nil), magic: r.body.b[0, 8] }
     end
   end
-  served = tok.except(:svg).to_h { |k, t| [k, fetch.(resolved[t])] }
+  served = tok.to_h { |k, t| [k, fetch.(resolved[t])] }
   served.each { |k, v| puts "  #{k}: #{resolved[tok[k]]} -> #{v.except(:magic).inspect}" }
   png_magic = "\x89PNG\r\n\x1A\n".b
-  check 'svg: resolves to null (placeholder), never to a URL', resolved.key?(tok[:svg]) && resolved[tok[:svg]].nil?, resolved[tok[:svg]].inspect
+  svg_route = Rails.application.routes.url_helpers.obt_image_svg_path(task_id: task.id, token: tok[:svg])
+  check 'svg: resolves to the sanitized task-bound route, served inline as image/svg+xml',
+        resolved[tok[:svg]] == svg_route && served[:svg][:status] == 200 && served[:svg][:type] == 'image/svg+xml' &&
+        served[:svg][:disposition] == 'inline', "#{resolved[tok[:svg]].inspect} #{served[:svg].except(:magic).inspect}"
   check 'tiff: resolved URL serves a PNG image the browser can show inline (representation, 16x12)',
         resolved[tok[:tiff]].include?('/representations/') && served[:tiff][:status] == 200 && served[:tiff][:type] == 'image/png' &&
         served[:tiff][:magic] == png_magic && served[:tiff][:disposition] == 'inline' && served[:tiff][:size] == [16, 12],
@@ -122,8 +126,9 @@ begin
   rendered = Nokogiri::HTML::DocumentFragment.parse(html)
   srcs = rendered.css('img').to_h { |i| [i['alt'], i['src']] }
   boxes = rendered.css('span.obt-img--missing').map(&:text)
-  check 'NoteRenderer: tiff/png use the same paths as the resolver; both svg figures and the tokenless stored svg are text boxes',
-        srcs == { 'tiff figure' => resolved[tok[:tiff]], 'png figure' => resolved[tok[:png]] } && boxes == ['Image unavailable'] * 3 &&
+  check 'NoteRenderer: svg/tiff/png use the same paths as the resolver; only the tokenless stored svg is a text box',
+        srcs == { 'svg figure' => svg_route, 'tiff figure' => resolved[tok[:tiff]], 'png figure' => resolved[tok[:png]] } &&
+        rendered.css('img[alt="svg figure"]').size == 2 && boxes == ['Image unavailable'] &&
         !html.include?(stored), "imgs #{srcs.inspect}, boxes #{boxes.inspect}"
 
   frag = Nokogiri::HTML::DocumentFragment.parse(

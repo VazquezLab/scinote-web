@@ -47,6 +47,16 @@ module OpenbenchTaskLayout
     # Refuse to boot with missing, short or shared credentials.
     config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
 
+    # Images are processed with libvips only: Active Storage's ImageMagick path (CVE-2026-122006) and the bundled mini_magick (< 5.1, so
+    # Rails' ImageMagick policy is not applied) stay unused. Refuse to boot (web and worker alike) if the processor ever changes. Registered
+    # from an initializer after Active Storage's, so it runs after Active Storage has set the effective processor in its own after_initialize.
+    initializer 'openbench_task_layout.vips_only', after: 'active_storage.configs' do
+      config.after_initialize do
+        processor = ActiveStorage.variant_processor
+        raise "openbench_task_layout: Active Storage must use the :vips variant processor (got #{processor.inspect})" unless processor == :vips
+      end
+    end
+
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list
     # (Extends::EXTERNAL_CONNECT_SERVICES) in its own to_prepare block, which runs before ours, so also patch the built policy.
     config.to_prepare do
@@ -82,6 +92,8 @@ module OpenbenchTaskLayout
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
+          get 'tasks/:task_id/images/:token/svg', to: 'openbench_task_layout/images#svg', format: false, as: :obt_image_svg,
+                                                  constraints: { task_id: /\d+/, token: /[0-9a-zA-Z]{1,16}/ }
           get 'internal/docs/:id', to: 'openbench_task_layout/internal#show', format: false, constraints: { id: /\d+/ }
           post 'internal/docs/:id', to: 'openbench_task_layout/internal#store', format: false, constraints: { id: /\d+/ }
           get 'internal/docs/:id/versions/:version_id', to: 'openbench_task_layout/internal#version_source', format: false,

@@ -10,18 +10,22 @@ module OpenbenchTaskLayout
     PLACEHOLDER_TEXT = 'Image unavailable'
 
     # Formats a browser cannot show from the original upload. TIFF (not decodable by Chromium/Firefox) is shown as a bounded PNG made by
-    # core's image pipeline (vips). SVG cannot be: Rails serves it as a download on purpose (script in an SVG on this origin = XSS), and
-    # Rails/image_processing block libvips' untrusted loaders - svgload included - so no server-side PNG either; it gets the placeholder.
+    # core's image pipeline (vips). SVG is never served from its blob (Rails sends it as a download on purpose: script in an SVG on this
+    # origin = XSS; and libvips' svgload is blocked, so no PNG either): it is shown through the task-bound ImagesController#svg route,
+    # which serves a sanitized copy (SvgSanitizer) under a sandboxing CSP; an SVG that cannot be sanitized gets the placeholder there.
     # Every other format keeps the original file.
     RASTERIZE = %w(image/tiff).freeze
-    UNSHOWABLE = %w(image/svg+xml).freeze
+    SANITIZED = %w(image/svg+xml).freeze
     PREVIEW = { resize_to_limit: Constants::LARGE_PIC_FORMAT, format: :png }.freeze   # 800x600, only shrinks
 
-    # The URL path a browser can show for a task image (attached ActiveStorage attachment), or nil (placeholder).
-    def self.image_path(attachment)
+    # The URL path a browser can show for a task image (attached ActiveStorage attachment of the TinyMceAsset `token` of `task`), or nil
+    # (placeholder).
+    def self.image_path(attachment, task:, token:)
       helpers = Rails.application.routes.url_helpers
       type = attachment.blob.content_type
-      return nil if UNSHOWABLE.include?(type)
+      if SANITIZED.include?(type)   # the token comes from stored HTML: only a well-formed one becomes part of a URL
+        return token.to_s.match?(/\A[0-9a-zA-Z]{1,16}\z/) ? helpers.obt_image_svg_path(task_id: task.id, token: token) : nil
+      end
       return helpers.rails_blob_path(attachment, disposition: 'inline', only_path: true) unless RASTERIZE.include?(type)
       return nil unless attachment.blob.variable?
 
@@ -35,7 +39,7 @@ module OpenbenchTaskLayout
       assets = task.tiny_mce_assets.where(id: ids.values.compact).index_by(&:id)
       doc.css('img').each do |img|
         asset = img['data-mce-token'] && assets[ids[img['data-mce-token']]]
-        path = asset&.image&.attached? && image_path(asset.image)
+        path = asset&.image&.attached? && image_path(asset.image, task: task, token: img['data-mce-token'])
         if path
           img['src'] = path
           img['class'] = 'img-responsive'

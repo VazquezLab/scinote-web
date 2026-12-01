@@ -149,6 +149,23 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   panes ignore pastes. `vendor/build-tiptap/paste-guard.js` (+ editorProps in `entry.js`); check: `test/notes_paste_images_check.js`
   (Playwright; fixture `test/notes_paste_images_check.rb`). Uploading pasted images as task attachments was considered and not done
   (asset lifecycle, quotas, insertion position).
+- **SVG figures in Notes, sanitized**: a task's SVG image (TinyMceAsset) renders in the editor, the version viewer and the saved-note
+  fallback from the task-bound route `GET /obt/tasks/:task_id/images/:token/svg` (`ImagesController#svg`, same read permission as
+  the image resolver) instead of the "Image unavailable" box. Each request re-sanitizes the stored file (`SvgSanitizer`: a new
+  document built from an allowlist for flat vector figures - shapes, groups, text, gradients, simple clip paths, `<use>` of a plain
+  shape in `<defs>`; no script, CSS, links, external references, images, filters, masks, animation; `style` declarations become
+  checked presentation attributes; size 2 MB and element/work/figure-size budgets) and serves it as `image/svg+xml` with
+  `Content-Security-Policy: sandbox; default-src 'none'; ...`, `nosniff`, `private, no-store`, shown only through `<img>`
+  (max-height 80vh). Embedded bitmaps (e.g. matplotlib `imshow`), filters and stylesheets are dropped; an SVG with nothing
+  left, an unsupported DOCTYPE/entity, or over a budget shows the box. The stored original is unchanged and still downloads as an
+  attachment; core reports (DOCX/PDF) still omit SVG figures. Checks: `test/svg_sanitizer_check.rb`, `test/svg_display_check.rb`
+  (rails runner), `test/svg_display_check.js` (Playwright, Chromium only); fixture `test/fixtures/matplotlib_flat.svg`
+  (untouched matplotlib 3.10.8 export).
+- **libvips only**: the engine refuses to boot (web and worker) unless `ActiveStorage.variant_processor == :vips`, so Active
+  Storage's ImageMagick path (CVE-2026-122006; the bundled mini_magick 4.13 cannot apply Rails' ImageMagick policy) stays unused.
+  Defense in depth outside the add-on: the local app image (`.trial/scinote-dev.def`) replaces `/etc/ImageMagick-7/policy.xml`
+  with a deny-all policy (delegate/coder/module/filter `*` denied, `@*` paths denied, resource limits); a production image
+  (Dockerfile.production) should do the same - ImageMagick only comes with the `ruby:3.4-trixie` base and SciNote never calls it.
 
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the
