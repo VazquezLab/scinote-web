@@ -10,6 +10,7 @@ import { ObtImage } from './legacy.js';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { splitTokens } from './tokens.js';
 import { markdown } from './markdown.js';
+import { REFUSED, LEFT_OUT, stripDroppedImages, refuseOutright, lostFiles, sliceIsEmpty } from './paste-guard.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { watchConcurrentDuplicates } from './concurrent-dupes.js';
@@ -839,7 +840,8 @@ async function main(root, statusEl, DEBUG, token) {
   // large replacements are measured honestly) with a clear notice; remote/collaborator transactions are not filtered.
   const MAX_CHANGE = 400_000;
   const utf8 = new TextEncoder();
-  const showNotice = (t) => { notice = t; renderStatus(); setTimeout(() => { notice = null; renderStatus(); }, 6000); };
+  let noticeTimer = null;   // one timer: a newer notice gets its full 6 s
+  const showNotice = (t) => { notice = t; renderStatus(); clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { notice = null; renderStatus(); }, 6000); };
   // Two people making the same structural change to one block at the same moment (e.g. both "• list") leave two blocks: a CRDT limit,
   // deliberately not resolved automatically (see concurrent-dupes.js); the people involved are told (best effort).
   watchConcurrentDuplicates(ydoc, (t) => showNotice(`Edited at the same moment as someone else: nearby blocks now contain the same text ("${t.length > 40 ? `${t.slice(0, 40)}…` : t}"). Review both before making changes.`));
@@ -860,10 +862,34 @@ async function main(root, statusEl, DEBUG, token) {
       } })];
     }
   });
+  // Pasted / dropped images the note cannot keep (screenshots, image files, inline data: images, inline <svg>; see paste-guard.js): refused
+  // with a notice when nothing else would be inserted (A: before ProseMirror, on every paste / drop path; B: after parsing, when only the
+  // filtered images made the slice empty), otherwise the rest is inserted and the notice says images were left out. Edits only.
+  let droppedImages = 0;                               // images removed by transformPastedHTML from the clipboard being handled now
+  const refuse = (view, dt, event, skipped) => {
+    droppedImages = 0;
+    if (!view.editable || !refuseOutright(dt, skipped)) return false;
+    event.preventDefault(); showNotice(REFUSED); return true;
+  };
+  const leftOut = (dt, slice) => {
+    const lost = droppedImages + lostFiles(dt);
+    droppedImages = 0;
+    if (!lost) return false;
+    if (sliceIsEmpty(slice)) { showNotice(REFUSED); return true; }   // true: no transaction, a selection is not replaced by nothing
+    showNotice(LEFT_OUT); return false;
+  };
   editor = new Editor({
     element: el('obt-editor'),
     editable: false,                                   // enabled only after the sync server grants edit scope
-    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes' } },
+    editorProps: {
+      attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes' },
+      // (skipped: ProseMirror leaves a composition paste to the browser and ignores a drop it cannot place)
+      handleDOMEvents: { paste: (view, e) => refuse(view, e.clipboardData, e, view.composing),
+                         drop: (view, e) => refuse(view, e.dataTransfer, e, !view.posAtCoords({ left: e.clientX, top: e.clientY })) },
+      transformPastedHTML: (html) => { const r = stripDroppedImages(html); droppedImages = r.count; return r.html; },
+      handlePaste: (view, e, slice) => leftOut(e.clipboardData, slice),
+      handleDrop: (view, e, slice) => leftOut(e.dataTransfer, slice)
+    },
     extensions: [...schemaExtensions(mention, BrowserImage), Collaboration.configure({ document: ydoc }), sizeGuard]
   });
   {

@@ -129,6 +129,14 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   (exports escape it); URL text directly before a token, bare or in `<...>`, becomes a link whose address includes the token text
   (the chip is kept). `vendor/build-tiptap/mention-node.js` (Markdown tokenizer), `markdown.js` (the page's Markdown converter);
   checks: `test/notes_markdown_mentions_unit.mjs` (node), `test/notes_markdown_mentions_check.js` (Playwright, disposable task).
+- **Notes say when pasted / dropped images cannot be inserted**: Notes keep only task images (by token), so a screenshot or image
+  file from the clipboard or a drop, an inline `data:` image or an inline `<svg>` is never inserted (never stored inline). When
+  nothing else would be inserted the paste / drop is refused and the status chip says so ("Images and files cannot be pasted or
+  dropped into Notes; nothing was inserted ..."; note and selection untouched); otherwise the text / table goes in and the chip says
+  "Images or files were left out". A spreadsheet range (HTML table + its PNG rendering) and task images copied inside Notes paste as before; read-only
+  panes ignore pastes. `vendor/build-tiptap/paste-guard.js` (+ editorProps in `entry.js`); check: `test/notes_paste_images_check.js`
+  (Playwright; fixture `test/notes_paste_images_check.rb`). Uploading pasted images as task attachments was considered and not done
+  (asset lifecycle, quotas, insertion position).
 
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the

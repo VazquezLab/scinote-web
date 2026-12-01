@@ -3,7 +3,7 @@
 `notes.js` (browser) and `../../sync/convert.bundle.mjs` (sync server) are esbuild bundles built from the pinned inputs in
 `vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
 `entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`,
-`markdown.js`, `concurrent-dupes.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
+`markdown.js`, `paste-guard.js`, `concurrent-dupes.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
 
     npm ci --ignore-scripts
     npx esbuild entry.js --bundle --format=iife --minify --target=es2020 --legal-comments=none --outfile=../assets/obt/notes.js
