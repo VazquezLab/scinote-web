@@ -45,6 +45,15 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
   (prepended to `RepositoryImportParser::Importer`); check: `test/inventory_import_preview_check.rb` (rails runner).
 
+- **Inventory import rejects malformed stock values** (core fix): a stock cell is imported only if SciNote's own split (amount,
+  then a unit without digits) consumes the whole cell. Before, the rest was silently dropped: `1.2.3 mL` became 1.2 with a new
+  unit ".", `1,5 mL` 1 with unit ",", `5 cm2` 5 with a new unit "cm". Such rows are now "invalid" (incorrect format) in the
+  preview and not imported. Also rejected: decimal commas, exponents (`1e3`), units with digits, units starting with "." or ","
+  (even a configured `.foo`), XLSX numbers formatted with thousands separators or exponents. Unchanged: `0.75 mL`,
+  `2 QA vials`, `5`, `.5`, `5.`, `-3 mL`, XLSX numeric cells; XLSX percent cells still arrive as e.g. "150%" (amount 150,
+  unit "%"). `StrictStockText` in `lib/openbench_task_layout/inventory_import.rb` (prepended to `RepositoryStockValue`'s
+  class methods); check: `test/inventory_import_stock_text_check.rb` (rails runner).
+
 - **Notes "Import .md" takes text only**: the file is decoded strictly as UTF-8 (BOM optional) or UTF-16 with a BOM; a file
   with undecodable bytes or control characters (other than tab / line breaks / form feed), i.e. a binary or mislabeled file,
   or an empty file, is refused with a status notice and the note is left untouched (same UX as the 1 MB limit).
@@ -96,3 +105,6 @@ The inventory import fix relies on core `RepositoryImportParser::Importer` (`app
 `#run` (no arguments) returning the result already serialized by `import_rows!`, the preview flag in `@preview`, `#import_row`
 returning nil when it rolled its row back, and `@columns` holding the mapped columns whose cached options the
 `Repository{Stock,List,Status,Checklist}Value.import_from_text` methods read and extend. Run the check script after an upgrade.
+The malformed-stock check copies core's split pattern `/(^-?\d*\.?\d*)(\D*)/` from `RepositoryStockValue.import_from_text`
+(`app/models/repository_stock_value.rb`) and relies on the importer turning a nil value into an invalid row; if core changes
+that grammar, update `StrictStockText` and re-run `test/inventory_import_stock_text_check.rb`.
