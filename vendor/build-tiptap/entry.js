@@ -130,11 +130,26 @@ async function main(root, statusEl, DEBUG, token) {
   // ---- local draft (IndexedDB), keyed by account + note + schema + room identity; never cleared by acks -------------
   // (a draft from another schema or another note history stays stored under its own key and is never merged automatically)
   const draftKey = () => (roomId ? `obt:${cfg.user_id}:${cfg.doc}:${SCHEMA_FP}:${roomId}` : null);
-  const idb = () => new Promise((resolve, reject) => {
-    const r = indexedDB.open('obt-drafts', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('drafts');
-    r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
-  });
+  // ONE connection per instance, watched: the browser closes it when the site's storage is cleared or evicted ('close'), another page
+  // deletes or upgrades the database ('versionchange': we let go at once). Either way the stored draft may be gone -> draftLost().
+  let dbP = null;
+  const idb = () => {
+    if (dbP) return dbP;
+    const p = dbP = new Promise((resolve, reject) => {
+      const r = indexedDB.open('obt-drafts', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('drafts');
+      r.onsuccess = () => {
+        const db = r.result;
+        if (finalized) { db.close(); if (dbP === p) dbP = null; reject(new Error('closed')); return; }   // opened after finalize
+        db.onclose = () => { if (dbP === p) { dbP = null; draftLost(); } };
+        db.onversionchange = () => { db.close(); if (dbP === p) { dbP = null; draftLost(); } };
+        resolve(db);
+      };
+      r.onerror = () => { if (dbP === p) dbP = null; reject(r.error); };
+    });
+    p.catch(() => { if (dbP === p) dbP = null; });     // also a synchronous throw of open() (blocked storage): retried next time
+    return p;
+  };
   const draftGet = async () => { const key = draftKey(); if (!key) return null; const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('drafts').objectStore('drafts').get(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); };
   // merge with what another tab may have written, in ONE readwrite transaction: tabs never erase each other's offline edits
   const draftPut = async (bytes) => { const key = draftKey(); if (!key) throw new Error('no room identity yet'); const db = await idb(); return new Promise((res, rej) => {
@@ -149,6 +164,13 @@ async function main(root, statusEl, DEBUG, token) {
       () => { draftDoneRev = Math.max(draftDoneRev, rev); renderStatus(); },
       () => { draftFailedRev = Math.max(draftFailedRev, rev); renderStatus(); });
   };
+  // The stored draft may have been removed by the browser: from now on exactly like a FAILED draft write (blocked storage) until the
+  // next draft write (the full state) succeeds. A stopped instance re-runs its stop decision (it may have counted on the draft).
+  function draftLost() {
+    draftRev += 1; draftFailedRev = draftRev;
+    if (stopped && !finalized && unprotected()) stopAndReload(stopReason || 'Saving stopped');
+    renderStatus();
+  }
   // The unpublished draft is applied only once the SYNC SERVER has authenticated this session with edit scope AND the latest fresh
   // ticket says can_edit (never at page open): a viewer, or a session not yet authorized, never displays it. It stays stored either way.
   let draftLoaded = false, draftReadFailed = false;
@@ -747,6 +769,7 @@ async function main(root, statusEl, DEBUG, token) {
     window.removeEventListener('beforeunload', onBeforeUnload); window.removeEventListener('pagehide', onPageHide);
     stopped = true;
     try { provider.destroy(); } catch { /* already closed */ }
+    const p = dbP; dbP = null; p?.then((db) => db.close(), () => {});   // (an open still pending closes itself on success)
   };
   const teardown = () => {
     token.cancelled = true;
