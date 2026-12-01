@@ -2,7 +2,8 @@
 // Task page with the floating Navigator: keyboard support around core's own open/close. Core's close icon is not focusable, so a
 // keyboard-reachable "Close navigator" button is added at the top of the panel on every render of such a page (visually hidden until
 // focused). Document listeners are registered once per window and every handler first checks that the CURRENT page is a task page
-// with the side-by-side layout, so other pages are unaffected.
+// with the side-by-side layout, so other pages are unaffected. Loaded by every task page with the add-on's opener button (after the
+// header), whose aria-expanded follows core's data-navigator-collapsed here on every open/close path.
 (function () {
   var scoped = function () { return document.querySelector('.sci--layout:has(.obt-task-side-by-side)'); };
   var isOpen = function (L) { return L && L.getAttribute('data-navigator-collapsed') !== 'true'; };
@@ -16,12 +17,28 @@
     btn.type = 'button'; btn.className = 'obt-nav-close'; btn.textContent = 'Close navigator';
     pane.insertBefore(btn, pane.firstChild);
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addClose, { once: true }); else addClose();
+  // the opener's aria-expanded mirrors core's state (core shows the opener only while the pane is closed)
+  var syncOpeners = function () {
+    var L = document.querySelector('.sci--layout');
+    if (!L) return;
+    var v = isOpen(L) ? 'true' : 'false';
+    var bs = document.querySelectorAll('button.sci--layout--navigator-open');
+    for (var i = 0; i < bs.length; i += 1) bs[i].setAttribute('aria-expanded', v);
+  };
+  var perRender = function () { addClose(); syncOpeners(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', perRender, { once: true }); else perRender();
 
   if (window.__obtFloatNav) return;
   window.__obtFloatNav = true;
+  // every open/close (core's opener and close icon, the add-on's close button and Escape) changes this attribute; a new Turbolinks
+  // body is not an attribute change, so also run the per-render work at turbolinks:render (the re-run copy of this external script
+  // executes later, which left the opener's state and the keyboard close button missing for a moment; both steps are idempotent)
+  new MutationObserver(syncOpeners).observe(document.documentElement,
+    { subtree: true, attributes: true, attributeFilter: ['data-navigator-collapsed'] });
+  document.addEventListener('turbolinks:render', perRender);
   var closeNav = function () {
     window.navigatorContainer.toggleNavigatorState(true);   // core's own (persisted) close
+    syncOpeners();                                          // before focus: the observer runs later, focus must see "false"
     var o = document.querySelector('.sci--layout--navigator-open');
     if (o) o.focus();
   };
@@ -35,6 +52,7 @@
     if (!opener || e.detail !== 0) return;
     var L = scoped();
     if (!isOpen(L)) return;
+    syncOpeners();
     var c = document.querySelector('.sci--layout-navigation-navigator .obt-nav-close');
     if (c) c.focus();
   });

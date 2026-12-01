@@ -1,0 +1,3 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Floating Navigator keyboard support and the opener's aria-expanded (inserted after the task header, see side_by_side.rb). %>
+<script src="<%= main_app.obt_asset_path('float-nav.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/float-nav.js')).hexdigest[0, 12] %>"></script>
