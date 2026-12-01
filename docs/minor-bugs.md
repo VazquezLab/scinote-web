@@ -31,7 +31,8 @@ investigation notes live with the fix that found it.
    columns; `5.mL` and tab-separated units are rejected. Review with lab users and loosen where it gets in the way.
 9. **Core/Roo crashes on some Excel imports before any add-on code runs** (every column type): formulas with an empty or
    missing cached value, `#SPILL!`, and a first data row in a format such as `"mL"0.00` (crashes the mapping step). Excel
-   error cells in non-stock columns import as 0. Core defects: report upstream. *Found by:* stock-units-and-numbers plan.
+   error cells in non-stock columns import as 0. Roo 3.0.0 also crashes on ISO date cells written by openpyxl (`t="d"`
+   with General format: `Integer("2026-12-01", 10)`; found by source reading, not reproduced). Core defects: report upstream. *Found by:* stock-units-and-numbers plan.
 10. **No request-body size limit before uploads hit disk**, on every SciNote upload route. Set a reverse-proxy limit
     (about 60 MB) or Puma `http_content_length_limit` in the deployment kit, and check that oversized fixed-length and
     chunked uploads get a 413. *Found by:* svg-display-plan.
