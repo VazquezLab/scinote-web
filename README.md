@@ -12,6 +12,10 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
 - **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
   (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See
   `vendor/assets/obt/VENDORED.md` for the bundled libraries.
+  Task copies (duplicate, copy to another experiment, experiment template) keep their Notes images: core's re-pointing of the
+  copy's image tokens at its own attachments is allowed through the single-writer guard, a copy whose re-pointing fails is marked
+  failed instead of done, and a copy's Notes open only once the copy has finished (`lib/openbench_task_layout/task_copy.rb`; check:
+  `test/task_copy_image_check.rb`, rails runner).
 - **Restore an earlier version** (Versions -> "Restore this version"): periodic snapshots taken since the feature exists and every
   "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
@@ -100,6 +104,12 @@ The Dashboard "New task" button relies on: the core line `<div class="new-task b
 `app/views/dashboards/_quick_start.html.erb` (matched by Deface `original:`), the click handler on `.quick-start-buttons .new-task`
 (`app/assets/javascripts/dashboard/quick_start.js`), the dialog id `#create-task-modal` and Bootstrap 3's `hidden.bs.modal`
 event. If these change, the button may lose its handler or focus return does nothing (it never throws).
+
+The task-copy hooks (`task_copy.rb`) rely on core `MyModule#copy_content` calling `clone_tinymce_assets(target, team)` on the
+source task (which re-points the copy's tokens with a plain `update` and returns its result), `MyModules::CopyContentJob#perform(user_id,
+source_id, target_id, **)` running the copy in one `MyModule.transaction` and saving `provisioning_status` (`done`/`in_progress`/`failed`)
+on the copy, every copy path creating the copy `in_progress` with the source description, and `MyModulesController#update_description`
+(set up by `load_vars`, then `update` + `TinyMceAsset.update_images`). Run the check script after an upgrade.
 
 The inventory import fix relies on core `RepositoryImportParser::Importer` (`app/utilities/repository_import_parser/importer.rb`):
 `#run` (no arguments) returning the result already serialized by `import_rows!`, the preview flag in `@preview`, `#import_row`

@@ -21,6 +21,9 @@ module OpenbenchTaskLayout
     config.to_prepare do
       require_relative 'description_guard'
       ::MyModule.include(OpenbenchTaskLayout::DescriptionGuard) unless ::MyModule < OpenbenchTaskLayout::DescriptionGuard
+      # Task copies: core's image-token remap may write the copy's description; the copy job never leaves a task in progress (task_copy.rb).
+      require_relative 'task_copy'
+      OpenbenchTaskLayout::TaskCopy.install!
     end
 
     # Inventory import fixes (see inventory_import.rb). Prepended on every code reload.

@@ -13,20 +13,25 @@ module OpenbenchTaskLayout
     # nothing is written until the first real edit is committed), plus approvals for lossy conversions and whether a Toast UI note exists.
     # `?load=1` = a room LOAD (not a plain re-read): under the task row lock (so a restore transaction in progress has finished) the
     # doc's load_token is rotated, which fences every restore request issued by an earlier load of this note.
+    # A task copy still in progress has no room yet (503; the sync server fails the load and the client retries): core re-points the
+    # copy's image tokens after creating it, and the room must be seeded from that corrected description (task_copy.rb).
     def show
-      task = ::MyModule.find_by(id: params[:id])
-      return head :not_found unless task
-
-      doc = nil
+      task = doc = nil
       if params[:load] == '1'
         ::MyModule.transaction do
-          ::MyModule.lock.find_by(id: task.id)
+          task = ::MyModule.lock.find_by(id: params[:id])   # ONE locked read: status and seed come from the same row
+          next if task.nil? || task.in_progress?
+
           doc = NoteDoc.lock.find_by(my_module_id: task.id)
           doc&.update_columns(load_token: SecureRandom.hex(16))
         end
       else
-        doc = NoteDoc.find_by(my_module_id: task.id)
+        task = ::MyModule.find_by(id: params[:id])
+        doc = NoteDoc.find_by(my_module_id: task.id) if task && !task.in_progress?
       end
+      return head :not_found unless task
+      return render(json: { error: 'provisioning' }, status: :service_unavailable) if task.in_progress?
+
       if doc
         render json: { generation: doc.generation, ydoc: Base64.strict_encode64(doc.ydoc), seed_digest: doc.seed_digest, room_id: doc.room_id,
                        schema_fp: doc.schema_fp, load_token: doc.load_token }
@@ -59,6 +64,7 @@ module OpenbenchTaskLayout
         task = ::MyModule.lock.find_by(id: params[:id])
         next result = [:not_found] unless task
         next result = [:readonly] if task.archived_branch? || !OpenbenchTaskLayout.collab_notes_enabled?   # cutover flag off: no writer
+        next result = [:provisioning] if task.in_progress?   # a copy still in progress has no room (see #show); backstop
 
         doc = NoteDoc.lock.find_by(my_module_id: task.id)
         # a state from ANOTHER history (other seed / conversion) must never be stored over this one, at any generation
@@ -118,6 +124,7 @@ module OpenbenchTaskLayout
       when :approval_required then render json: { error: 'approval_required' }, status: :conflict
       when :replaced then render json: { error: 'replaced', generation: result[1].generation, room_id: result[1].room_id }, status: :conflict
       when :readonly then render json: { error: 'readonly' }, status: :forbidden
+      when :provisioning then render json: { error: 'provisioning' }, status: :service_unavailable   # sync server: transient, retried
       when :not_found then head :not_found
       else render_conflict(NoteDoc.find_by(my_module_id: params[:id]))
       end
