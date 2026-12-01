@@ -1,0 +1,15 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Pop-ups (modals) fit narrow screens. Below the widest dialog size (900px + a 16px gutter):
+    - every dialog is capped to its fixed full-screen container minus the gutter (core sets fixed widths: 600 / 400 / 900px, some
+      !w-*; max-width caps the used width whatever those are);
+    - a dialog that is a flex container (e.g. the inventory import wizard) lets its content panel shrink to the dialog instead of
+      growing to its widest row;
+    - rows of buttons inside a dialog body wrap when they do not fit (they never wrap while they fit).
+    Wide screens are unchanged. %>
+<style>
+  @media (max-width: 916px) {
+    .modal .modal-dialog { max-width: calc(100% - 16px) !important; }
+    .modal .modal-dialog > .modal-content { min-width: 0; }
+    .modal .modal-body .flex:has(> .btn) { flex-wrap: wrap; }
+  }
+</style>

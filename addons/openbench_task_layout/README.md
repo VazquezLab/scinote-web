@@ -1,0 +1,278 @@
+# openbench_task_layout
+
+SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
+
+- **Notes and Protocol side by side, 1:1**, on screens ≥ 1280 px (Details stays full width above them; Notes stays in
+  view while the protocol scrolls). Narrower screens stack Details, Notes, Protocol.
+- **Floating Navigator** on the task page: it opens as an overlay over the content instead of taking a column, so the
+  content width never changes. SciNote's own open / close / resize controls and the saved navigator state (shared with
+  other pages) are unchanged. Keyboard: the header opener is a native button; opening it from the keyboard focuses a
+  "Close navigator" button at the top of the panel; Escape closes the panel when focus is in it (an open modal or
+  dropdown handles Escape first). Other pages keep the in-flow navigator.
+- **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
+  (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See
+  `vendor/assets/obt/VENDORED.md` for the bundled libraries and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for their
+  licenses.
+  Task copies (duplicate, copy to another experiment, experiment template) keep their Notes images: core's re-pointing of the
+  copy's image tokens at its own attachments is allowed through the single-writer guard, a copy whose re-pointing fails is marked
+  failed instead of done, and a copy's Notes open only once the copy has finished (`lib/openbench_task_layout/task_copy.rb`; check:
+  `test/task_copy_image_check.rb`, rails runner).
+  **Notes size limit.** A prerequisite for saving a note is that its HTML as rendered by the editor (what SciNote stores as the task
+  description) is at most **1,000,000 characters** (Unicode code points), core's task-description limit
+  (`Constants::RICH_TEXT_MAX_LENGTH`, validated on `MyModule#description`). Markup and entities count: every paragraph, mark, link,
+  mention and table adds characters, and `&`/`<`/`>` become `&amp;`/`&lt;`/`&gt;`; about 1 MB of plain text. The sync server
+  checks this before it sends anything; Rails re-checks the sanitized HTML (normally the same or shorter) and its refusal reports its
+  own count. Two backstops also apply: the collaborative (Yjs) state at most 8 MiB (`MAX_DOC_BYTES`, `NoteDoc::MAX_BYTES`) and the
+  store request at most 16 MiB - 64 KiB (base64 state + HTML + on the first save the original description; Rails route limit
+  16 MiB in `lib/openbench_task_layout/body_limit.rb`). A note under the HTML limit reaches a backstop only with a very large
+  editing state or much non-ASCII/escaped text. A single paste or insert over about 400 KB is refused by the editor.
+  When a note is too large the status chip shows "Not saved yet: this note is too large to save: its rendered HTML has N
+  characters (limit 1,000,000); remove content" (a backstop: "... would exceed the server's size limit ..."). The change stays
+  unsaved in the room and, where browser storage works, in the local draft. A refusal that is repeatable for the note's state (the
+  HTML limit, Rails' HTML count, the state and request caps) is not re-attempted while the note is unchanged (the editor's periodic
+  re-offers are answered at once); a refusal that is not (a bare 413, a merge with a collaborator's concurrent save over the memory
+  ceiling) is retried with backoff (1 s doubling to 30 s). Any change, an own trim or a collaborator's, is saved as soon as it fits, and
+  the original editor's status then turns to Saved. Removing content reduces the rendered HTML; the encoded Yjs state need not
+  shrink (deletions add metadata), so in rare cases a backstop can still refuse the trimmed note. Check:
+  `sync/test/size_limit_check.mjs` (fake Rails + private sync servers, no database).
+- **Restore an earlier version** (Versions -> "Restore this version"): periodic snapshots taken since the feature exists and every
+  "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
+  the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
+  persisted description must match the version byte for byte, no @mention notifications are sent, and every open page reloads onto it.
+- **Known limitation: simultaneous structural edits of one block.** A structural change (• list, 1. list, ☑ list, quote, H1/H2, code
+  block) replaces the block in the shared Yjs document. If two people make one to the SAME block before either sees the other's (within
+  a network round trip, or while one of them is offline), both results are kept: the text then appears twice (e.g. two adjacent
+  "Convert me" lists), and a formatting or text change made to that block at the same moment by the other person can be lost. This is a
+  limit of the Yjs/ProseMirror binding (`@tiptap/y-tiptap`, y-prosemirror; no upstream fix). It is deliberately not resolved
+  automatically (removing one copy would race with edits made in it). Nothing is hidden: all sessions converge on the same note, and
+  each person whose edit collided gets the notice "Edited at the same moment as someone else: nearby blocks now contain the same text
+  (...). Review both before making changes." (best effort, 6 s in the status line; not shown if one copy was already changed before
+  the other arrived). Compare both blocks and delete the unwanted one by hand. Detector: `vendor/build-tiptap/concurrent-dupes.js`
+  (read-only); checks: `test/notes_concurrent_dupes_unit.mjs` (node) and `test/notes_concurrent_dupes_check.js` (Playwright, forced race).
+
+- **Pop-ups on phones** (all pages): below 917 px every modal dialog is capped to the screen width minus a 16 px gutter, a
+  flex-layout dialog's content may shrink with it, and rows of buttons in a dialog body wrap when they do not fit (uses CSS
+  `:has()`: iOS Safari 15.4+, Chrome/Edge 105+, Firefox 121+). Desktop dialog sizes are unchanged. The page itself keeps
+  SciNote's minimum width (it scrolls sideways on phones).
+
+- **Closed comments sidebar out of the tab order** (all pages, shared task links included): while the comments sidebar is
+  closed its panel is hidden (`visibility: hidden`, applied after the 0.3 s slide-out), so Tab and Shift+Tab never land on the
+  off-screen "Add a new comment..." field (for example after "Forgot your password?" on the sign-in page) and screen readers
+  do not read the closed panel. Opening it, also from the keyboard with Enter on a comment button, still moves focus into the
+  comment field. `app/overrides/layouts/comments_sidebar_closed.rb` adds the styles and a small inlined script to
+  `layouts/application` and `layouts/shareable_links`.
+
+- **Password visibility toggles** (sign-in, simple sign-in, password reset, invitation, settings, 2FA disable): the eye icon
+  after each password field is a native button named "Show password", reached with Tab right after the field, operated with
+  Enter or Space, with a visible focus ring and `aria-pressed` reporting whether the password is shown. Look and position are
+  unchanged.
+
+- **Dashboard "New task" by keyboard**: the quick action is a native button (Tab reaches it, Enter or Space opens the
+  create-task dialog, core's `.btn:focus` ring shows), and focus returns to it when the dialog closes without creating a task
+  (Escape, X, backdrop, Cancel). The quick-start icons are `aria-hidden`. `app/overrides/dashboards/quick_start_new_task.rb`
+  replaces the button and hides the icons; `app/overrides/layouts/dashboard_new_task_focus.rb` adds the inlined focus-return
+  script to `layouts/application` and `layouts/shareable_links`.
+
+- **Inventory import preview saves nothing** (core fix): "Import items" -> Import preview no longer creates the new stock units,
+  list items, statuses or checklist items it shows; they are created only when the import is confirmed. A confirmed import
+  whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
+  (prepended to `RepositoryImportParser::Importer`); check: `test/inventory_import_preview_check.rb` (rails runner).
+
+- **Inventory import reads stock values strictly** (core fix): SciNote took the longest number-looking prefix and the following
+  run of non-digits as the unit and silently dropped the rest (`1.2.3 mL` -> 1.2 with a new unit ".", `5 cm2` -> 5 with a new
+  unit "cm"). Now the amount must be one whole number: `5`, `.5`, `5.`, `-3`, exponents (`1e3`, `1.5E-3`), thousands
+  separators (`1,234.5`, `1,234,567`) or a decimal comma (`1,5`, `0,750`); `1,234` is rejected as ambiguous (SciNote has no
+  number locale), as are `1.234,5`, `01,234`, `1e`, `5.mL` (write `5 mL` or `5. mL`) and amounts of 1e100 or more. The rest
+  of the cell is the unit, matched EXACTLY (case-sensitive) against the column's configured units, so units with digits work
+  when configured (`5 cm2`, `2 x10^6 cells`, `10 µL/well`; a configured unit that starts with a digit, ".", "," or an
+  exponent-like "e" needs a space before it). An unknown unit is still created on import unless it contains a digit or
+  starts with `.` `,` `-` `+` (then the cell is invalid: add the unit to the column first); a unit that cannot be created
+  (50 units per column) makes the cell invalid instead of importing the amount without its unit. Tabs/line breaks inside a
+  cell and control characters are rejected. Excel number cells in a stock column use the cell's stored value, not its
+  display text (`#,##0` "1,234" -> 1234, `0.00E+00` "1.23E+03" -> 1234.5) for plain number formats (General, `0`, `0.00`,
+  `#,##0(.00)`, scientific, `@`, negatives in parentheses/red); percent, currency, accounting-with-symbol, custom-literal,
+  date/time formats and error cells (`#DIV/0!`, imported by core as 0) are invalid: type quantities with units as text
+  (`5 mL`). Other columns, the column-mapping step and the storage-location import are unchanged. The preview also rolls back
+  the labels created by each row that ends invalid, so near the unit cap it shows what the confirmed import will do.
+  Rejected cells show "incorrect format" in the preview and are not imported. Not covered (core/Roo, see docs/minor-bugs.md):
+  workbooks Roo cannot read (formula with an empty cached value, `#SPILL!`, a first data row whose format crashes Roo's
+  formatter). `StockImportText`, `StockText`, `XlsxStockCells` in `lib/openbench_task_layout/inventory_import.rb`; check:
+  `test/inventory_import_stock_text_check.rb` (rails runner).
+
+- **Stale Consume dialogs re-checked** (core fix): on a task's Assigned Items, a Consume dialog opened before someone else changed
+  the item's stock (another tab, another person, an inventory edit) can no longer drive the stock negative without SciNote's
+  "Out of stock!" confirmation. The save is refused (nothing saved) with a clear message ("The stock of ... changed since you opened
+  this form: it is now ... Open Consume again ...") when, against the locked current balance, it would take more stock, leave it
+  negative, and the dialog was computed from a different balance or consumption. Reopening the dialog shows the current stock and
+  core's confirmation as usual. Truly concurrent saves are serialized by the stock row lock (the second one is re-checked).
+  Unchanged: fresh dialogs (core's own warning), saves that stay non-negative or do not take more stock, the REST API.
+  `lib/openbench_task_layout/stock_consumption.rb` (prepended to `MyModuleRepositoriesController`) and
+  `app/overrides/my_modules/stock_conflict.rb` (message script); check: `test/stock_consumption_check.rb` (rails runner, HTTP
+  against the running app).
+
+- **One item per storage grid slot, also under concurrency** (core fix): two people placing different items into the same empty
+  box position at the same moment could both succeed (core only runs an `exists?` check). An add-on migration adds the partial
+  unique index `obt_storage_slot_unique` (kept placements, per location and `metadata->'position'`, any non-null position); the
+  losing placement waits for the winner and then gets SciNote's own "Position already taken" (assign/move modal flash, import
+  modal message; nothing saved). Also: replacing an occupied slot re-checks the occupant under a lock (changed meanwhile -> "The
+  item in this position changed since you selected it ... Refresh and try again." instead of a 500), `move` and `update` re-read
+  their placement under a lock (two moves of the same item no longer both succeed), `update` saves once, and a database deadlock
+  between two such requests returns 409 "Someone else changed this box at the same time ..." instead of a 500; digit-string
+  coordinates from form-encoded requests are stored as integers and a grid position must be exactly two positive integers
+  ("Invalid position: a box position is a column and a row.") so one slot has one stored form. Tightening: a
+  placement in a container without a grid can no longer be given the same position as another one through the (UI-unused)
+  placement `update` route. `lib/openbench_task_layout/storage_slots.rb` (prepended to `StorageLocationRepositoryRow`,
+  `StorageLocations::ImportService`, `StorageLocationRepositoryRowsController`, `StorageLocationsController`) and
+  `db/migrate/20261130120000_obt_unique_storage_slot.rb`; check: `test/storage_slot_race_check.rb` (rails runner, in-process
+  requests + live HTTP smoke).
+
+- **Notes "Import .md" takes text only**: the file is decoded strictly as UTF-8 (BOM optional) or UTF-16 with a BOM; a file
+  with undecodable bytes or control characters (other than tab / line breaks / form feed), i.e. a binary or mislabeled file,
+  or an empty file, is refused with a status notice and the note is left untouched (same UX as the 1 MB limit).
+  `vendor/build-tiptap/entry.js` (rebuilt `notes.js`); check: `test/notes_import_text_check.js` (Playwright, disposable task).
+
+- **Notes Markdown export -> import keeps @mentions**: exported person / inventory tokens (`[@user~id]`, `[#item~rep_item~id]`)
+  import as mentions with the same kind and id, never as strikethrough text or a chip without kind / id; names are resolved, as
+  for every chip, through the task's mention resolve endpoint (a deleted or unreadable record shows "Unavailable reference"). A
+  line starting with a chip followed by `: word` is no longer dropped as a link reference definition. Precedence choice: exported
+  tokens are reserved for mentions, also as Markdown link or reference labels (`[#item~rep_item~7](/x)` gives the chip and the
+  text `(/x)`; a definition `[@user~1]: /x` is a chip and text), as in core. Not covered (hand-written Markdown): tokens with
+  other (legacy) labels are not Markdown syntax (a person token in plain text becomes a mention via the plain-text token pass; a
+  legacy item token's `~rep_item~` reads as strikethrough, as before); a raw `~` earlier in the paragraph can start strikethrough
+  (exports escape it); URL text directly before a token, bare or in `<...>`, becomes a link whose address includes the token text
+  (the chip is kept). `vendor/build-tiptap/mention-node.js` (Markdown tokenizer), `markdown.js` (the page's Markdown converter);
+  checks: `test/notes_markdown_mentions_unit.mjs` (node), `test/notes_markdown_mentions_check.js` (Playwright, disposable task).
+- **Pasted / dropped images in Notes** (owner decisions 2026-12-01): a screenshot or image file pasted or dropped ON ITS OWN
+  (also "Copy image" from a browser) is stored as a task image (core's `TinyMceAsset`, owned by the task, in the task's team) and
+  inserted where it was pasted / dropped, for every collaborator. One image at a time; PNG, JPEG or WebP, static only (GIF, animated
+  PNG / WebP, SVG, TIFF refused), at most 10 MB, 16384 px per side and 25 megapixels, checked by content with a full libvips decode
+  BEFORE anything is stored (compressed PNG metadata inflated under a 1 MiB budget, at most 16 such chunks). Who: whoever may edit the
+  task's Notes (`POST /obt/tasks/:id/notes/images`; viewers 403). The note is not changed until the image is stored: the spot is a
+  Yjs relative position (survives collaborators' edits), the insertion is one undoable insert-only step right AFTER a selection (the
+  selected text is kept), and a failed upload, a removed spot, a code block, a composition in progress or a lost connection insert
+  nothing (status chip notice). Offline, or with Shift held (plain-text paste), or into a code block, nothing is uploaded.
+  Lifecycle (core's `saved` column): an upload is `saved: false` until a committed note (store or restore) references it, then
+  `true` for good; core's own 1-day `delete_unsaved_image` job (made row-lock-safe) removes uploads no committed note ever showed. An
+  image inserted while connected whose note is not committed before that job runs (e.g. a long offline period) shows "Image
+  unavailable" (the note still saves). Until claimed, a stored image can be seen by the task's readers (owner decision). Images
+  removed from the note are KEPT (earlier versions may show them) and listed in Versions -> "Images removed from the note", with the
+  versions that still show them (paged, newest first; the 500 most recent versions / 20 MB are searched). Task copies keep only the
+  images their notes reference. Limits per upload admission: 20 unclaimed images per task, 200 per team, all task images of a team
+  <= `OBT_NOTE_IMAGES_TEAM_BYTES` (default 5 GiB; copies and core uploads are not capped), 60 uploads / 10 min per user, one upload
+  decoding at a time per process (busy -> retry), 5 s lock wait. Storage: the Disk service (writes are synchronous; a process killed
+  in the millisecond between the write and the commit can leave one unreferenced file); object stores are out of scope.
+  Images inside pasted WEB CONTENT (`data:` images, inline `<svg>`) are never stored: each becomes the text "[Image not pasted]" and
+  the chip says so; files next to text (a caption) are left out with a notice; a spreadsheet range (table + its PNG rendering) pastes
+  as before. `lib/openbench_task_layout/note_images.rb`, `app/controllers/openbench_task_layout/note_images_controller.rb`,
+  `vendor/build-tiptap/upload.js` + `paste-guard.js` + `entry.js`; checks: `test/notes_image_upload_check.rb` (rails runner, incl.
+  live HTTP), `test/notes_paste_upload_check.js` and `test/notes_paste_images_check.js` (Playwright; fixture
+  `test/notes_paste_images_check.rb`).
+- **SVG figures in Notes, sanitized**: a task's SVG image (TinyMceAsset) renders in the editor, the version viewer and the saved-note
+  fallback from the task-bound route `GET /obt/tasks/:task_id/images/:token/svg` (`ImagesController#svg`, same read permission as
+  the image resolver) instead of the "Image unavailable" box. Each request re-sanitizes the stored file (`SvgSanitizer`: a new
+  document built from an allowlist for flat vector figures - shapes, groups, text, gradients, simple clip paths, `<use>` of a plain
+  shape in `<defs>`; no script, CSS, links, external references, images, filters, masks, animation; `style` declarations become
+  checked presentation attributes; size 2 MB and element/work/figure-size budgets) and serves it as `image/svg+xml` with
+  `Content-Security-Policy: sandbox; default-src 'none'; ...`, `nosniff`, `private, no-store`, shown only through `<img>`
+  (max-height 80vh). Embedded bitmaps (e.g. matplotlib `imshow`), filters and stylesheets are dropped; an SVG with nothing
+  left, an unsupported DOCTYPE/entity, or over a budget shows the box. The stored original is unchanged and still downloads as an
+  attachment; core reports (DOCX/PDF) still omit SVG figures. Checks: `test/svg_sanitizer_check.rb`, `test/svg_display_check.rb`
+  (rails runner), `test/svg_display_check.js` (Playwright, Chromium only); fixture `test/fixtures/matplotlib_flat.svg`
+  (untouched matplotlib 3.10.8 export).
+- **libvips only**: the engine refuses to boot (web and worker) unless `ActiveStorage.variant_processor == :vips`, so Active
+  Storage's ImageMagick path (CVE-2026-122006; the bundled mini_magick 4.13 cannot apply Rails' ImageMagick policy) stays unused.
+  Defense in depth outside the add-on: the local app image (`.trial/scinote-dev.def`) replaces `/etc/ImageMagick-7/policy.xml`
+  with a deny-all policy (delegate/coder/module/filter `*` denied, `@*` paths denied, resource limits); a production image
+  (Dockerfile.production) should do the same - ImageMagick only comes with the `ruby:3.4-trixie` base and SciNote never calls it.
+
+Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
+the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the
+inlined `vendor/assets/obt/password-toggle.js` to `layouts/application` (script also on `layouts/shareable_links`) and, for the
+simple sign-in, to `users/sessions/new` (`layouts/sign_in_halt` starts with ERB before `<!DOCTYPE>`, which Deface cannot parse
+as a document); routes are added by the engine (`config/routes.rb` is untouched). No
+SciNote template, controller or Vue component file is modified. Enable by adding to the Gemfile:
+
+    gem 'openbench_task_layout', path: 'addons/openbench_task_layout'
+
+Run `rake db:migrate` after enabling (the engine adds its migration path). It also rewrites core
+`db/structure.sql`; revert that file to keep core unchanged. Restart the app after a migration.
+
+Checks (`test/`, `sync/test/`; each file's header says how to run it and what it needs). Playwright checks (`test/*_check.js`) run
+through the Playwright MCP `browser_run_code_unsafe` with the file as `filename` and cannot read environment variables: set the
+constants at the top of the file (`BASE`, the app under test, default `http://127.0.0.1:3000`; `narrow_viewports_check.js` targets a
+separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run with `bin/rails runner`; the live-HTTP parts of
+`notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set, and
+`stock_consumption_check.rb` needs `OBT_PASSWORD_FILE` and talks to `OBT_BASE` (default `http://127.0.0.1:3000`).
+
+## Upstream dependencies (check on every SciNote upgrade)
+
+The floating Navigator relies on these core layout hooks; a redesign of them breaks it silently:
+
+- CSS: `.sci--layout` (grid with areas `left navigator content`), `[data-navigator-collapsed]`,
+  `.sci--layout-navigation-navigator`, `.sci--layout--navigator-open`, variables `--navigator-navigation-width`,
+  `--left-navigation-width`, `--navbar-height` (`app/assets/stylesheets/navigation/general.scss`).
+- JS: `window.navigatorContainer.toggleNavigatorState(collapsed)` (`app/javascript/packs/vue/navigation/navigator.js`)
+  and the delegated click handler on `.sci--layout--navigator-open` (`app/javascript/packs/application.js`).
+- Markup: the opener `<i class="... sci--layout--navigator-open ...">` in `app/views/my_modules/_header.html.erb`
+  (replaced by a button) and the pane `div.sci--layout-navigation-navigator` in `app/views/layouts/application.html.erb`.
+- The task page's `div.my-module-position-container` and `#myModuleShow` (side-by-side grid).
+
+The password toggles rely on: the global `initShowPassword()` (`app/assets/javascripts/sitewide/show_password.js`; if it
+disappears, a document MutationObserver takes over), the classes `show-password`, `sn-icon-visibility-show` and
+`sn-icon-visibility-hide`, the delegated click handler on `.show-password`, and `@simple_sign_in` choosing `layouts/sign_in_halt`
+in `Users::SessionsController`.
+
+The closed comments sidebar relies on: the markup `.comments-sidebar > .sidebar-content` and the `open` class on
+`.comments-sidebar` (`app/views/shared/comments/_comments_sidebar.html.erb` and the shared-link step and result sidebars), the
+0.3 s `width` transition on `.comments-sidebar` (`app/assets/stylesheets/shared/comments_sidebar.scss`; the hide delay matches
+it), the class `comment-input-field`, and the global `CommentsSidebar.open` (`app/assets/javascripts/sitewide/comments_sidebar.js`),
+which focuses the field before it adds `open`. If `CommentsSidebar.open` disappears, the closed sidebar still leaves the tab
+order, but opening it no longer moves focus into the field.
+
+The Dashboard "New task" button relies on: the core line `<div class="new-task btn btn-secondary">` in
+`app/views/dashboards/_quick_start.html.erb` (matched by Deface `original:`), the click handler on `.quick-start-buttons .new-task`
+(`app/assets/javascripts/dashboard/quick_start.js`), the dialog id `#create-task-modal` and Bootstrap 3's `hidden.bs.modal`
+event. If these change, the button may lose its handler or focus return does nothing (it never throws).
+
+The task-copy hooks (`task_copy.rb`) rely on core `MyModule#copy_content` calling `clone_tinymce_assets(target, team)` on the
+source task (which re-points the copy's tokens with a plain `update` and returns its result), `MyModules::CopyContentJob#perform(user_id,
+source_id, target_id, **)` running the copy in one `MyModule.transaction` and saving `provisioning_status` (`done`/`in_progress`/`failed`)
+on the copy, every copy path creating the copy `in_progress` with the source description, and `MyModulesController#update_description`
+(set up by `load_vars`, then `update` + `TinyMceAsset.update_images`). Run the check script after an upgrade.
+
+The inventory import fix relies on core `RepositoryImportParser::Importer` (`app/utilities/repository_import_parser/importer.rb`):
+`#run` (no arguments) returning the result already serialized by `import_rows!`, the preview flag in `@preview`, `#import_row`
+returning nil when it rolled its row back, and `@columns` holding the mapped columns whose cached options the
+`Repository{Stock,List,Status,Checklist}Value.import_from_text` methods read and extend. Run the check script after an upgrade.
+The malformed-stock check copies core's split pattern `/(^-?\d*\.?\d*)(\D*)/` from `RepositoryStockValue.import_from_text`
+(`app/models/repository_stock_value.rb`) and relies on the importer turning a nil value into an invalid row; if core changes
+that grammar, update `StrictStockText` and re-run `test/inventory_import_stock_text_check.rb`.
+
+The Notes size limit copies core's `Constants::RICH_TEXT_MAX_LENGTH` (1,000,000, `config/initializers/constants.rb`) into
+`MAX_HTML_CHARS` in `sync/server.mjs`; if core changes it, update that constant and run `sync/test/size_limit_check.mjs`.
+
+The stale Consume dialog check (`stock_consumption.rb`) relies on core `MyModuleRepositoriesController#consume_modal` setting
+`@module_repository_row` and `@stock_value` and rendering `my_modules/repositories/consume_modal.json.jbuilder`, whose `update_url`
+the Vue dialog (`app/javascript/vue/my_module/assigned_items/repository.vue#updateConsume`) posts to verbatim (the add-on appends
+`obt_seen_stock` / `obt_seen_consumption` to it); on `#update_consumption` loading the row with
+`@my_module.my_module_repository_rows.find_by(id: params[:module_row_id])` after its permission before_actions and saving through
+`MyModuleRepositoryRow#consume_stock` (`lock!` on the row, then `repository_stock_value.lock!` in `deduct_stock_balance`; the add-on
+takes the same locks in the same order). The message script (`_stock_conflict_script.html.erb`, inserted after
+`div.my-module-header` of `my_modules/_header` and rendered only for `my_module_repositories#index`; NOT a Deface override of
+`my_module_repositories/index` itself, which mangles its `:can-assign="<%= ... %>"` Vue binding) relies on the dialog's axios
+using the XHR adapter, on the POST path `/modules/<id>/repositories/<id>/update_consumption`, and on the global
+`HelperModule.flashAlertMsg`. If the script stops matching, a refused save shows core's generic "Something went wrong." and still
+saves nothing. Run `test/stock_consumption_check.rb` after an upgrade.
+
+The storage slot guard (`storage_slots.rb` + the `obt_storage_slot_unique` index) relies on core's
+`storage_location_repository_rows` table (`storage_location_id`, `metadata` jsonb with `position` = `[column, row]`,
+`discarded_at` from `Discard::Model`), the grid-only validator `StorageLocationRepositoryRow#position_must_be_present` (extended
+with the [column, row] shape check), the error key `activerecord.errors.models.storage_location.not_uniq_position`, every
+placement write going through `save`/`save!` (create, move, update, import; no `insert_all`), `StorageLocations::ImportService`
+rescuing `RecordInvalid` in `import_items` and reporting `@error_message` (filled by the add-on from `import_row!`),
+`StorageLocationRepositoryRowsController#create` (grid branch) calling the private `discard_storage_location_repository_rows` with
+`find_by(id: position[2][:id])` for `occupied` positions and rescuing `RecordInvalid` into `{errors: [...]}` 422, and on the Vue
+modals showing `errors.join(', ')` (`storage_locations/modals/assign.vue`) and `message` (`modals/import.vue`). `move` and `update`
+of that controller are re-implemented in the add-on (copies of core's actions plus the locked re-read): diff them against core on
+every upgrade. If an upgrade ever stores positions in another shape or on non-grid placements, revisit the index predicate. Run
+`test/storage_slot_race_check.rb` after an upgrade.

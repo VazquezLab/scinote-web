@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MPL-2.0
+# frozen_string_literal: true
+
+module OpenbenchTaskLayout
+  # Deface loads app/overrides/**/*.rb from every engine; views come from app/views.
+  class Engine < ::Rails::Engine
+    isolate_namespace OpenbenchTaskLayout
+
+    # Let the host app run this engine's migrations (db/migrate) without copying them.
+    initializer 'openbench_task_layout.migrations' do |app|
+      config.paths['db/migrate'].expanded.each { |path| app.config.paths['db/migrate'] << path }
+    end
+
+    # Byte limits for the add-on's POST bodies, enforced before Rails touches parameters.
+    initializer 'openbench_task_layout.body_limit' do |app|
+      require_relative 'body_limit'
+      app.config.middleware.insert_before 0, OpenbenchTaskLayout::BodyLimit
+    end
+
+    # ONE writer for task descriptions while collaborative Notes are enabled (see description_guard.rb). Included on every code reload.
+    config.to_prepare do
+      require_relative 'description_guard'
+      ::MyModule.include(OpenbenchTaskLayout::DescriptionGuard) unless ::MyModule < OpenbenchTaskLayout::DescriptionGuard
+      # Task copies: core's image-token remap may write the copy's description; the copy job never leaves a task in progress (task_copy.rb).
+      require_relative 'task_copy'
+      OpenbenchTaskLayout::TaskCopy.install!
+    end
+
+    # Notes images: pasted / dropped images stored as task images; core's cleanup of never-saved ones made lock-safe (note_images.rb).
+    config.to_prepare do
+      require_relative 'note_images'
+      OpenbenchTaskLayout::NoteImages.install!
+    end
+
+    # Inventory import fixes (see inventory_import.rb). Prepended on every code reload.
+    config.to_prepare do
+      require_relative 'inventory_import'
+      OpenbenchTaskLayout::InventoryImport.install!
+    end
+
+    # Stale Consume dialogs on Assigned Items re-checked against the locked balance (see stock_consumption.rb).
+    config.to_prepare do
+      require_relative 'stock_consumption'
+      OpenbenchTaskLayout::StockConsumption.install!
+    end
+
+    # One kept item per storage grid slot under concurrency (see storage_slots.rb; index from the add-on migration).
+    config.to_prepare do
+      require_relative 'storage_slots'
+      OpenbenchTaskLayout::StorageSlots.install!
+    end
+
+    # Refuse to boot with missing, short or shared credentials.
+    config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
+
+    # Images are processed with libvips only: Active Storage's ImageMagick path (CVE-2026-122006) and the bundled mini_magick (< 5.1, so
+    # Rails' ImageMagick policy is not applied) stay unused. Refuse to boot (web and worker alike) if the processor ever changes. Registered
+    # from an initializer after Active Storage's, so it runs after Active Storage has set the effective processor in its own after_initialize.
+    initializer 'openbench_task_layout.vips_only', after: 'active_storage.configs' do
+      config.after_initialize do
+        processor = ActiveStorage.variant_processor
+        raise "openbench_task_layout: Active Storage must use the :vips variant processor (got #{processor.inspect})" unless processor == :vips
+      end
+    end
+
+    # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list
+    # (Extends::EXTERNAL_CONNECT_SERVICES) in its own to_prepare block, which runs before ours, so also patch the built policy.
+    config.to_prepare do
+      origin = ENV['OBT_SYNC_ORIGIN'].to_s.split(',').first
+      if origin.present?
+        list = ::Extends::EXTERNAL_CONNECT_SERVICES
+        list << origin unless list.include?(origin)
+        policy = Rails.application.config.content_security_policy
+        current = Array(policy&.directives&.[]('connect-src'))
+        policy&.connect_src(*(current + [origin]).uniq)
+      end
+    end
+
+    # Routes are added to the host app, so SciNote's config/routes.rb stays untouched.
+    initializer 'openbench_task_layout.routes' do |app|
+      app.routes.prepend do
+        scope '/obt' do
+          get 'tasks/:id/notes', to: 'openbench_task_layout/notes#show', format: false, as: :obt_task_notes
+          patch 'tasks/:id/notes', to: 'openbench_task_layout/notes#update', format: false
+          get 'assets/:file', to: 'openbench_task_layout/notes#asset', format: false, as: :obt_asset,
+                              constraints: { file: /[\w.-]+/ }
+          # Collaborative Notes: browser ticket, editor actions, versions, image/mention resolvers, and the sync-server-only internal API.
+          get 'tasks/:id/notes/ticket', to: 'openbench_task_layout/sync#ticket', format: false, as: :obt_note_ticket
+          # editor actions on the collaborative note (session auth + CSRF, task-bound, edit permission)
+          get 'tasks/:id/notes/versions', to: 'openbench_task_layout/versions#index', format: false, as: :obt_note_versions,
+                                           constraints: { id: /\d+/ }
+          get 'tasks/:id/notes/versions/:version_id', to: 'openbench_task_layout/versions#show', format: false, as: :obt_note_version,
+                                                      constraints: { id: /\d+/, version_id: /\d+/ }
+          get 'tasks/:id/notes/removed_images', to: 'openbench_task_layout/versions#removed_images', format: false,
+                                                as: :obt_note_removed_images, constraints: { id: /\d+/ }
+          post 'tasks/:id/notes/approve', to: 'openbench_task_layout/note_actions#approve', format: false, as: :obt_note_approve,
+                                          constraints: { id: /\d+/ }
+          post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
+                                                       as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
+          get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
+          post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
+          post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
+          # images pasted / dropped into Notes become task images (note_images.rb)
+          post 'tasks/:id/notes/images', to: 'openbench_task_layout/note_images#create', format: false, as: :obt_note_images,
+                                         constraints: { id: /\d+/ }
+          get 'tasks/:task_id/images/:token/svg', to: 'openbench_task_layout/images#svg', format: false, as: :obt_image_svg,
+                                                  constraints: { task_id: /\d+/, token: /[0-9a-zA-Z]{1,16}/ }
+          get 'internal/docs/:id', to: 'openbench_task_layout/internal#show', format: false, constraints: { id: /\d+/ }
+          post 'internal/docs/:id', to: 'openbench_task_layout/internal#store', format: false, constraints: { id: /\d+/ }
+          get 'internal/docs/:id/versions/:version_id', to: 'openbench_task_layout/internal#version_source', format: false,
+                                                        constraints: { id: /\d+/, version_id: /\d+/ }
+          post 'internal/docs/:id/restore', to: 'openbench_task_layout/internal#restore', format: false, constraints: { id: /\d+/ }
+          post 'internal/notifications/sweep', to: 'openbench_task_layout/internal#sweep_notifications', format: false
+          post 'internal/authz', to: 'openbench_task_layout/internal#authz', format: false
+        end
+      end
+    end
+  end
+end

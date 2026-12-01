@@ -1,0 +1,21 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Narrow viewports (see app/overrides/layouts/narrow_viewports.rb for the reasoning, hooks and limitations). %>
+<style>
+  /* Signed-out pages only (core renders data-left-navigation-collapsed as !user_signed_in?): no 900 px body minimum, so the
+     sign-in and password forms fit the screen and autofocus does not pan the logo away. Beats body.navigator-collapsed. */
+  body:has(> .sci--layout[data-left-navigation-collapsed="true"]) { min-width: 0; }
+
+  /* Below 900 px only: core's datatable toolbar (Search, Filters, Manage columns) wraps inside the visible width instead of
+     right-aligning at x 884. Navigator collapsed and outside modals only; a no-op wherever the toolbar already fits. */
+  @media (max-width: 899.98px) {
+    .sci--layout[data-navigator-collapsed="true"] [data-e2e="e2e-CO-topToolbar"]:not(.modal [data-e2e="e2e-CO-topToolbar"]) {
+      flex-wrap: wrap;
+      row-gap: .5rem;
+      max-width: calc(100vw - var(--left-navigation-width, 52px) - var(--navigator-navigation-width, 0px) - 2rem);
+    }
+    .sci--layout[data-navigator-collapsed="true"] [data-e2e="e2e-CO-topToolbar"]:not(.modal [data-e2e="e2e-CO-topToolbar"]) > :first-child {
+      flex-wrap: wrap;
+      row-gap: .5rem;
+    }
+  }
+</style>

@@ -1,0 +1,118 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Two-column task layout: Details full width; Notes (left, sticky) beside Protocol (right). %>
+<%# No :has() for anything that hides or places content (engines without it drop such rules): this partial is rendered only inside
+    the my_modules/protocols body, which Turbolinks replaces on every visit, so its rules are page-scoped without a selector. %>
+<style>
+<% if OpenbenchTaskLayout.collab_notes_enabled? %>
+  /* SciNote's own Notes editor is replaced by the collaborative pane (#obt-notes-root) while the cutover flag is on. Its section
+     is rendered by Vue (my_module/description.vue), so the script below marks it. */
+  .obt-task-side-by-side #myModuleShow .task-section.obt-core-notes { display: none !important; }
+<% end %>
+  .obt-notes__fallback { color: #374151; }
+  .obt-notes__fallback[hidden], #obt-editor[hidden] { display: none !important; }
+  #obt-editor .ProseMirror { min-height: 12rem; outline: none; }
+  .obt-notes { background: #fff; margin: 1rem 0; padding: 0 1rem 1rem; min-width: 0; }
+  .obt-notes__header { display: flex; align-items: center; gap: 1rem; padding: 1rem 0; flex-wrap: wrap; }
+  .obt-notes__toggle { background: none; border: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0 .25rem; }
+  .obt-notes__title { margin: 0; }
+  .obt-notes__status { color: #6b7280; font-size: .875rem; flex: 1 1 auto; }
+  .obt-notes__status[data-kind="error"] { color: #b91c1c; }
+  .obt-notes__status[data-kind="saved"] { color: #047857; }
+  .obt-notes__actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .obt-notes__banner { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 4px; padding: .5rem .75rem; margin-bottom: .75rem; font-size: .875rem; }
+  .obt-notes__banner .btn { margin-left: .25rem; }
+  .obt-notes__body[hidden], .obt-notes input[type="file"][hidden] { display: none !important; }
+  /* Below 900 px (core keeps a 900 px document): the pane fits the visible width, so Export/Import .md need no sideways pan.
+     See app/overrides/layouts/narrow_viewports.rb. */
+  @media (max-width: 899.98px) {
+    .obt-task-side-by-side .obt-notes { max-width: calc(100vw - var(--left-navigation-width, 52px) - 2rem); }
+  }
+</style>
+<style>
+  /* Task page only: the Navigator floats over the content instead of taking a grid column, so Notes + Protocol keep the full width.
+     Core's open / close / resize controls and the saved navigator state (shared with other pages) are unchanged. */
+  .sci--layout[data-navigator-collapsed] {      /* specificity 0,2,0 (core: .sci--layout); the attribute is always rendered */
+    grid-template-columns: var(--left-navigation-width) 0 calc(100% - var(--left-navigation-width));
+  }
+  .sci--layout[data-navigator-collapsed] .sci--layout-navigation-navigator {
+    position: fixed;
+    left: var(--left-navigation-width);
+    top: calc(var(--navbar-height) + .5rem);
+    height: calc(100vh - var(--navbar-height) - 1rem);
+    z-index: 590;                     /* above content and sticky headers; below breadcrumbs (600), left/top nav, modals */
+    max-width: calc(100vw - var(--left-navigation-width) - 1rem);   /* a saved width never pushes its controls off screen */
+    box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+  }
+  .sci--layout[data-navigator-collapsed] .sci--layout-navigation-navigator > * { max-width: 100%; }   /* the Vue panel (inline width) too */
+  /* closed: hidden at once (its links leave the Tab order) */
+  .sci--layout[data-navigator-collapsed="true"] .sci--layout-navigation-navigator { visibility: hidden; box-shadow: none; }
+  /* keyboard close control (float-nav.js): visually hidden until it has focus */
+  .obt-nav-close { position: absolute; top: .5rem; right: 2.25rem; z-index: 2; padding: .2rem .4rem; background: #fff;
+                   border: 1px solid #1d4ed8; border-radius: 4px; color: #1d4ed8; font-size: .8125rem; }
+  .obt-nav-close:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* the content width no longer depends on the navigator: one minimum width in both states */
+  body, body.navigator-collapsed { min-width: 900px; }   /* same specificity as core's two rules, later in the document */
+  @media (min-width: 1280px) {
+    .obt-task-side-by-side {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);   /* Notes : Protocol = 1 : 1 */
+      grid-auto-flow: row dense;
+      column-gap: 1rem;
+      align-items: start;
+    }
+    .obt-task-side-by-side > * { grid-column: 1 / -1; }
+    /* Let the Vue-rendered Details and Notes take part in the grid directly. */
+    .obt-task-side-by-side > #myModuleShow,
+    .obt-task-side-by-side > #myModuleShow > div { display: contents; }
+    .obt-task-side-by-side > #myModuleShow > div > * { grid-column: 1 / -1; }
+    /* Notes (markdown panel): left column, stays in view while the protocol scrolls. */
+    .obt-task-side-by-side > .obt-notes {
+      grid-column: 1; position: sticky; top: 1rem; margin-top: 0;
+      max-height: calc(100vh - 2rem); overflow-y: auto;
+    }
+    /* Protocol: right column, same row as Notes. */
+    .obt-task-side-by-side > .task-section { grid-column: 2; margin-top: 0; min-width: 0; }
+    /* Protocol toolbar: wrap inside the narrower column instead of spilling left. */
+    /* The header is a 2-column grid (title | actions) and the button group is shrink-0,
+       so stack the rows and let the buttons wrap. */
+    .obt-task-side-by-side > .task-section .task-section-header {
+      grid-template-columns: minmax(0, 1fr); height: auto; row-gap: 0.25rem; padding-bottom: 0.5rem;
+    }
+    .obt-task-side-by-side > .task-section .task-section-header .actions-block {
+      width: 100%; min-width: 0; justify-content: flex-start;
+    }
+    .obt-task-side-by-side > .task-section .task-section-header .protocol-buttons-group {
+      flex-shrink: 1; flex-wrap: wrap; gap: 0.5rem; min-width: 0;
+    }
+  }
+</style>
+<% if OpenbenchTaskLayout.collab_notes_enabled? %>
+<%# Marks core's Notes section (the .task-section holding the Notes toggle) with .obt-core-notes, on every change of the Vue tree
+    (nodes added/removed or a data-e2e attribute changed; class changes are not observed, so marking does not loop):
+    reconciles (a section that no longer holds the toggle loses the class). MutationObserver callbacks run before the next paint,
+    so there is no flash. Turbolinks re-runs this body script for every new body (the nonce follows core's Turbolinks-aware
+    generator); the observer goes away with the old #myModuleShow. On a full load this runs before the parser reaches it. %>
+<%= javascript_tag(<<~JS, nonce: true)
+  (function () {
+    var start = function () {
+      var root = document.getElementById('myModuleShow');
+      if (!root) return;
+      var mark = function () {
+        var want = [];
+        var ts = root.querySelectorAll('[data-e2e="e2e-BT-task-notes-visibilityToggle"]');
+        for (var i = 0; i < ts.length; i += 1) {
+          var s = ts[i].closest('.task-section');
+          if (s && root.contains(s)) want.push(s);
+        }
+        var had = root.querySelectorAll('.obt-core-notes');
+        for (var j = 0; j < had.length; j += 1) if (want.indexOf(had[j]) < 0) had[j].classList.remove('obt-core-notes');
+        for (var k = 0; k < want.length; k += 1) want[k].classList.add('obt-core-notes');
+      };
+      mark();
+      new MutationObserver(mark).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-e2e'] });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+  })();
+JS
+%>
+<% end %>

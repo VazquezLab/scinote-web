@@ -1,0 +1,16 @@
+{
+ "_source": "TinyMCE 6.8.6 serializer output (SciNote plugin set), generated 2026-11-28 by driving tinymce commands in the task page; image src made root-relative; plus \"toastui_checklist\": the earlier Toast UI pane's task-list output (this trial)",
+ "align": "<p>left</p>\n<p style=\"text-align: center;\">center</p>\n<p style=\"text-align: right;\">right</p>\n<p style=\"text-align: justify;\">justify</p>\n<h2 style=\"text-align: right;\">heading right</h2>",
+ "colors": "<p><span style=\"color: rgb(224, 62, 45);\">red text</span> and <span style=\"background-color: rgb(251, 238, 184);\">yellow mark</span></p>",
+ "inline": "<p>H<sub>2</sub>O and <sup>x2</sup> and <span style=\"text-decoration: underline;\">under</span> and <s>strike</s> and <code>code</code></p>",
+ "indent": "<p style=\"padding-left: 40px;\">indented once</p>\n<p style=\"padding-left: 80px;\">indented twice</p>",
+ "lists": "<ul style=\"list-style-type: square;\">\n<li>a</li>\n<li>b</li>\n</ul>\n<ol style=\"list-style-type: lower-alpha;\">\n<li>c</li>\n<li>d</li>\n</ol>",
+ "table": "<table style=\"border-collapse: collapse; width: 100%;\" border=\"1\"><colgroup><col style=\"width: 49.4949%;\"><col style=\"width: 49.4949%;\"></colgroup>\n<tbody>\n<tr>\n<td>&nbsp;</td>\n<td>&nbsp;</td>\n</tr>\n<tr>\n<td>&nbsp;</td>\n<td>&nbsp;</td>\n</tr>\n</tbody>\n</table>",
+ "table_bg": "<table style=\"border-collapse: collapse; width: 100%;\" border=\"1\">\n<tbody>\n<tr>\n<td style=\"width: 48%; background-color: #bfedd2;\">a</td>\n<td style=\"width: 48%;\">b</td>\n</tr>\n</tbody>\n</table>",
+ "codesample": "<pre class=\"language-python\"><code>def f(x):\n    return  x * 2</code></pre>",
+ "anchor_rtl": "<p><a id=\"sec1\"></a>anchor here</p>\n<p dir=\"rtl\">rtl text</p>",
+ "image": "<p>gel</p>\n<p><img src=\"/rails/active_storage/blobs/x.png\" alt=\"gel image\" width=\"320\" height=\"200\" data-mce-token=\"2jA\"></p>\n<p><img src=\"/x2.png\" width=\"100\" height=\"80\" data-mce-token=\"2jB\" data-source-type=\"marvinjs\"></p>",
+ "link_quote": "<p>see <a href=\"https://example.org/protocol\" target=\"_blank\" rel=\"noopener\">protocol</a></p>\n<blockquote>\n<p>quoted</p>\n</blockquote>\n<h1>H1</h1>\n<h3>H3</h3>\n<hr>",
+ "mentions": "<p>Ask [@Trial Admin~1] about [#Plasmid pX330~rep_item~2jD].</p>",
+ "toastui_checklist": "<ul><li class=\"task-list-item checked\"><p>Weigh 30 mg tissue</p></li><li class=\"task-list-item\"><p>Homogenize 1 min</p></li></ul>"
+}

@@ -1,0 +1,44 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Collaborative Notes pane (Tiptap + Yjs). Replaces SciNote's own Notes editor while OBT_COLLAB_NOTES is on (one cutover flag for the pane
+    and the single-writer guard). Until the editor has synced, the last SAVED note is shown read-only (server-rendered). Behavior: notes.js %>
+<% if OpenbenchTaskLayout.collab_notes_enabled? %>
+<% asset_v = ->(file) { "#{main_app.obt_asset_path(file)}?v=#{Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt', file)).hexdigest[0, 12]}" } %>
+<% fallback = begin
+     OpenbenchTaskLayout::NoteRenderer.render(@my_module.description, @my_module, self)
+   rescue StandardError => e
+     Rails.logger.warn("obt notes fallback render failed: #{e.class}")
+     '<p>(The saved note could not be shown here.)</p>'
+   end %>
+<link rel="stylesheet" href="<%= asset_v.call('notes.css') %>">
+<div id="obt-notes-root" class="obt-notes"
+     data-ticket-url="<%= main_app.obt_note_ticket_path(@my_module) %>" data-task-id="<%= @my_module.id %>"
+     data-mention-search-url="<%= main_app.obt_mentions_search_path %>" data-mention-resolve-url="<%= main_app.obt_mentions_resolve_path %>"
+     data-image-resolve-url="<%= main_app.obt_images_resolve_path %>"
+     data-approve-url="<%= main_app.obt_note_approve_path(@my_module) %>"
+     data-acknowledge-url="<%= main_app.obt_note_acknowledge_external_path(@my_module) %>"
+     data-versions-url="<%= main_app.obt_note_versions_path(@my_module) %>"
+     data-removed-images-url="<%= main_app.obt_note_removed_images_path(@my_module) %>"
+     data-image-upload-url="<%= main_app.obt_note_images_path(@my_module) %>"
+     data-filename="<%= "#{@my_module.code}-#{@my_module.name}".parameterize.presence || 'task' %>-notes"
+     data-debug="<%= params[:obt_debug] == '1' ? '1' : '0' %>">
+  <div class="obt-notes__header">
+    <button type="button" class="obt-notes__toggle" data-obt="toggle" aria-expanded="true" aria-controls="obt-notes-body" title="Collapse / expand">
+      <span aria-hidden="true">&#9662;</span>
+    </button>
+    <h2 class="obt-notes__title">Notes</h2>
+    <span id="obt-status" class="obt-notes__status obt-chip" role="status" aria-live="polite">Connecting…</span>
+    <span class="obt-notes__actions">
+      <button type="button" class="btn btn-secondary" data-obt="export" disabled>Export .md</button>
+      <button type="button" class="btn btn-secondary" data-obt="import" disabled>Import .md</button>
+      <input type="file" data-obt="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+    </span>
+  </div>
+  <div id="obt-notes-body" class="obt-notes__body">
+    <div id="obt-toolbar" hidden></div>
+    <div id="obt-fallback" class="obt-notes__fallback" aria-label="Last saved version"><%= raw fallback %></div>
+    <div id="obt-editor" hidden></div>
+    <div id="obt-mention-live" class="obt-sr-only" role="status" aria-live="polite"></div>
+  </div>
+</div>
+<script src="<%= asset_v.call('notes-boot.js') %>" data-bundle="<%= asset_v.call('notes.js') %>"></script>
+<% end %>
