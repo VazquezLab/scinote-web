@@ -21,7 +21,7 @@ module OpenbenchTaskLayout
       assets = @task.tiny_mce_assets.where(id: ids.values.compact).index_by(&:id)
       images = ids.to_h do |token, id|
         asset = assets[id]
-        [token, asset&.image&.attached? ? main_app.rails_blob_path(asset.image, disposition: 'inline') : nil]
+        [token, asset&.image&.attached? ? NoteRenderer.image_path(asset.image) : nil]   # TIFF: PNG preview; SVG: null (NoteRenderer)
       end
       render json: { images: images }
     end

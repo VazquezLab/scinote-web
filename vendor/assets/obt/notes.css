@@ -23,7 +23,8 @@ body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f7f7f8; }
 .obt-banner button { margin-left: .25rem; }
 .obt-img { max-width: 100%; }
 .obt-img--loading { min-width: 2rem; min-height: 1.5rem; background: #f3f4f6; }
-.obt-img--missing { display: inline-block; min-width: 8rem; min-height: 3rem; background: #f3f4f6; border: 1px dashed #9ca3af; }
+.obt-img--missing { display: inline-block; min-width: 8rem; min-height: 3rem; background: #f3f4f6; border: 1px dashed #9ca3af;
+  padding: 0.5rem 0.75rem; color: #4b5563; font-size: 0.875rem; line-height: 1.25rem; vertical-align: middle; }
 .obt-versions { width: min(1100px, 95vw); height: min(80vh, 900px); padding: 0; border: 1px solid #d1d5db; border-radius: 6px; }
 .obt-versions::backdrop { background: rgb(0 0 0 / .35); }
 .obt-versions__head { display: flex; justify-content: space-between; align-items: center; padding: .5rem 1rem; border-bottom: 1px solid #e5e7eb; }

@@ -46,11 +46,25 @@ window.addEventListener('pageshow', (e) => {
   }, 2000);
 });
 
+// "Image unavailable" as a text box (textContent only), never an <img> alt that the browser may clip or hide.
+const unavailableBox = (caption) => {
+  const s = document.createElement('span'); s.className = 'obt-img obt-img--missing'; s.title = 'Image unavailable';
+  s.textContent = caption ? `Image unavailable: ${caption}` : 'Image unavailable'; return s;
+};
+// An <img> the browser cannot show (undecodable, served as a download, a failed preview) becomes that box instead of a 0x0 image.
+const guardImage = (img) => {
+  const fail = () => { if (img.parentNode && img.getAttribute('src')) img.replaceWith(unavailableBox(img.getAttribute('alt'))); };
+  img.addEventListener('error', fail);
+  img.addEventListener('load', () => { if (!(img.naturalWidth && img.naturalHeight)) fail(); });
+  if (img.complete && img.getAttribute('src') && !(img.naturalWidth && img.naturalHeight)) fail();   // failed before this ran
+};
+
 async function main(root, statusEl, DEBUG, token) {
   // a cancelled mount (the page changed while starting) or a delayed retry for a page that is gone never attaches anything
   const gone = () => token.cancelled || !root.isConnected;
   if (gone()) return;
   const el = (id) => root.querySelector(`#${id}`);    // pane elements of THIS instance's root only
+  el('obt-fallback')?.querySelectorAll('img').forEach(guardImage);   // the saved note shown until sync: same image fallback
   let res;
   try { res = await fetch(root.dataset.ticketUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); }
   catch { if (gone()) return; statusEl.textContent = 'Cannot reach the server (retrying)'; setTimeout(() => main(root, statusEl, DEBUG, token), 15_000); return; }
@@ -88,18 +102,22 @@ async function main(root, statusEl, DEBUG, token) {
   const BrowserImage = ObtImage.extend({
     addNodeView() {
       return ({ node }) => {
+        // a stable wrapper: the <img> inside it can be swapped for the "Image unavailable" box (guardImage)
+        const dom = document.createElement('span'); dom.className = 'obt-img-node';
         const img = document.createElement('img');
         if (node.attrs.alt) img.alt = node.attrs.alt;
         if (node.attrs.width) img.width = Number(node.attrs.width) || undefined;
         if (node.attrs.height) img.height = Number(node.attrs.height) || undefined;
+        dom.appendChild(img);
+        guardImage(img);
         if (node.attrs.token) {
           img.className = 'obt-img obt-img--loading';
           resolveImage(node.attrs.token).then((url) => {
             if (url) { img.src = url; img.className = 'obt-img'; }
-            else { img.className = 'obt-img obt-img--missing'; img.title = 'Image unavailable'; img.alt = img.alt || 'Image unavailable'; }
+            else img.replaceWith(unavailableBox(node.attrs.alt));
           });
         } else if (node.attrs.src) img.src = node.attrs.src;
-        return { dom: img, ignoreMutation: () => true };
+        return { dom, ignoreMutation: () => true };
       };
     }
   });
@@ -225,6 +243,7 @@ async function main(root, statusEl, DEBUG, token) {
               const j = await r.json();
               if (sel !== versionsSeq || opening !== openingSeq) return;
               view.innerHTML = `<p class="obt-versions__meta">${j.label} · ${new Date(j.created_at).toLocaleString()}</p>${j.html}`;   // server-sanitized
+              view.querySelectorAll('img').forEach(guardImage);
               // the decision binds to EXACTLY the revision on screen (its digest); a newer outside change makes it fail (409)
               if (j.kind === 'external' && drift && ticketEdit) {
                 const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Continue editing (replace this version with the note)';
