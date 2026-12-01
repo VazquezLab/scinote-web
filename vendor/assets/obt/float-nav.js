@@ -5,7 +5,11 @@
 // with the side-by-side layout, so other pages are unaffected. Loaded by every task page with the add-on's opener button (after the
 // header), whose aria-expanded follows core's data-navigator-collapsed here on every open/close path.
 (function () {
-  var scoped = function () { return document.querySelector('.sci--layout:has(.obt-task-side-by-side)'); };
+  // the layout of a side-by-side task page (no :has(): engines without it throw on such a selector)
+  var scoped = function () {
+    var L = document.querySelector('.sci--layout');
+    return L && L.querySelector('.obt-task-side-by-side') ? L : null;
+  };
   var isOpen = function (L) { return L && L.getAttribute('data-navigator-collapsed') !== 'true'; };
 
   // per render (Turbolinks re-runs body scripts; the pane is re-rendered by the server, so the button is added again). On a full page

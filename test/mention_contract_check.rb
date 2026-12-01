@@ -333,14 +333,23 @@ sa = session_for(admin); sa.patch "/obt/tasks/#{task.id}/notes", params: { markd
 check 'cutover: the retired Toast UI write endpoint -> 410 (a stale tab cannot write)', sa.response.status == 410, sa.response.status.to_s
 sa = session_for(admin); sa.get "/modules/#{task.id}/protocols"
 page_html = sa.response.body.to_s
-check 'cutover: the task page renders the collaborative pane + the server-rendered fallback, core Notes hidden', sa.response.status == 200 && page_html.include?('id="obt-notes-root"') && page_html.include?('id="obt-fallback"') && page_html.include?('e2e-BT-task-notes-visibilityToggle"]) { display: none'), sa.response.status.to_s
+# core Notes hidden without CSS :has() (bugs-codex/legacy-browser-layout-shows-two-notes-panes.md): the hide rule for the marker class
+# + the nonce'd script that marks the .task-section holding core's Notes toggle (the browser behaviour: test/legacy_has_fallback_check.js)
+core_notes_hide = lambda do |html|
+  marker = html[%r{<script nonce="[^"]+">(?:(?!</script>).)*?obt-core-notes(?:(?!</script>).)*?</script>}m].to_s
+  html.include?('.obt-task-side-by-side #myModuleShow .task-section.obt-core-notes { display: none !important; }') &&
+    marker.include?(%q{root.querySelectorAll('[data-e2e="e2e-BT-task-notes-visibilityToggle"]')}) &&
+    marker.include?(%q{closest('.task-section')}) && marker.include?(%q{classList.add('obt-core-notes')}) &&
+    marker.include?('new MutationObserver(mark)')
+end
+check 'cutover: the task page renders the collaborative pane + the server-rendered fallback, core Notes hidden', sa.response.status == 200 && page_html.include?('id="obt-notes-root"') && page_html.include?('id="obt-fallback"') && core_notes_hide.(page_html), sa.response.status.to_s
 sa = session_for(admin); sa.get "/obt/tasks/#{task.id}/notes/ticket"
 check 'cutover: the ticket grants edit while the flag is on', sa.response.status == 200 && json(sa.response.body)['can_edit'] == true
 ENV['OBT_COLLAB_NOTES'] = 'off'
 sa = session_for(admin); sa.get "/obt/tasks/#{task.id}/notes/ticket"
 check 'cutover flag off: the ticket grants no edit', sa.response.status == 200 && json(sa.response.body)['can_edit'] == false
 sa = session_for(admin); sa.get "/modules/#{task.id}/protocols"
-check 'cutover flag off: the task page shows core Notes (no pane, core editor not hidden)', !sa.response.body.include?('id="obt-notes-root"') && !sa.response.body.include?('visibilityToggle"]) { display: none')
+check 'cutover flag off: the task page shows core Notes (no pane, core editor not hidden)', sa.response.status == 200 && sa.response.body.include?('obt-task-side-by-side') && !sa.response.body.include?('id="obt-notes-root"') && !sa.response.body.include?('obt-core-notes') && !sa.response.body.include?('visibilityToggle"]) { display: none')
 ENV['OBT_COLLAB_NOTES'] = 'on'
 sa = session_for(admin); sa.get "/obt/tasks/#{t9.id}/notes/versions"
 lv = json(sa.response.body)&.dig('versions')&.find { |v| v['id'] == 0 }
