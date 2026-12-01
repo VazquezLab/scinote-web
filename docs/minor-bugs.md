@@ -24,3 +24,14 @@ investigation notes live with the fix that found it.
    re-aliases `analyze` inside `to_prepare`, so every dev code reload makes it recurse; new blobs get no analysis
    metadata in development. Production runs `to_prepare` once. Core file: report upstream rather than patch.
    *Found by:* duplicated-task-notes-lose-copied-image-reference.
+8. **Revisit the stock-import rules after real use.** The strict stock grammar
+   (`.trial/bugfix/stock-units-and-numbers/plan-v15.md`) was implemented with these defaults: unknown units containing a
+   digit are rejected (add them to the column first) while unknown digit-free units are still created; `1,234` in text
+   cells is rejected as ambiguous (no locale setting); Excel currency/percent/date/error cells are rejected in stock
+   columns; `5.mL` and tab-separated units are rejected. Review with lab users and loosen where it gets in the way.
+9. **Core/Roo crashes on some Excel imports before any add-on code runs** (every column type): formulas with an empty or
+   missing cached value, `#SPILL!`, and a first data row in a format such as `"mL"0.00` (crashes the mapping step). Excel
+   error cells in non-stock columns import as 0. Core defects: report upstream. *Found by:* stock-units-and-numbers plan.
+10. **No request-body size limit before uploads hit disk**, on every SciNote upload route. Set a reverse-proxy limit
+    (about 60 MB) or Puma `http_content_length_limit` in the deployment kit, and check that oversized fixed-length and
+    chunked uploads get a 413. *Found by:* svg-display-plan.
