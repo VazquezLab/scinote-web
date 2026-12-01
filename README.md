@@ -40,6 +40,11 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   replaces the button and hides the icons; `app/overrides/layouts/dashboard_new_task_focus.rb` adds the inlined focus-return
   script to `layouts/application` and `layouts/shareable_links`.
 
+- **Inventory import preview saves nothing** (core fix): "Import items" -> Import preview no longer creates the new stock units,
+  list items, statuses or checklist items it shows; they are created only when the import is confirmed. A confirmed import
+  whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
+  (prepended to `RepositoryImportParser::Importer`); check: `test/inventory_import_preview_check.rb` (rails runner).
+
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the
 inlined `vendor/assets/obt/password-toggle.js` to `layouts/application` (script also on `layouts/shareable_links`) and, for the
@@ -81,3 +86,8 @@ The Dashboard "New task" button relies on: the core line `<div class="new-task b
 `app/views/dashboards/_quick_start.html.erb` (matched by Deface `original:`), the click handler on `.quick-start-buttons .new-task`
 (`app/assets/javascripts/dashboard/quick_start.js`), the dialog id `#create-task-modal` and Bootstrap 3's `hidden.bs.modal`
 event. If these change, the button may lose its handler or focus return does nothing (it never throws).
+
+The inventory import fix relies on core `RepositoryImportParser::Importer` (`app/utilities/repository_import_parser/importer.rb`):
+`#run` (no arguments) returning the result already serialized by `import_rows!`, the preview flag in `@preview`, `#import_row`
+returning nil when it rolled its row back, and `@columns` holding the mapped columns whose cached options the
+`Repository{Stock,List,Status,Checklist}Value.import_from_text` methods read and extend. Run the check script after an upgrade.

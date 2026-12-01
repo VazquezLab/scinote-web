@@ -23,6 +23,12 @@ module OpenbenchTaskLayout
       ::MyModule.include(OpenbenchTaskLayout::DescriptionGuard) unless ::MyModule < OpenbenchTaskLayout::DescriptionGuard
     end
 
+    # Inventory import fixes (see inventory_import.rb). Prepended on every code reload.
+    config.to_prepare do
+      require_relative 'inventory_import'
+      OpenbenchTaskLayout::InventoryImport.install!
+    end
+
     # Refuse to boot with missing, short or shared credentials.
     config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
 
