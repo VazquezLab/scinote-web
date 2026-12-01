@@ -4,8 +4,6 @@
 module OpenbenchTaskLayout
   # Browser-facing side of the collaborative editor: the sync-server ticket.
   class SyncController < ::ApplicationController
-    include ::TeamsHelper
-
     before_action :load_my_module
     before_action :check_read_permissions
 
@@ -27,8 +25,10 @@ module OpenbenchTaskLayout
     end
 
     def check_read_permissions
-      current_team_switch(@my_module.team) if current_team != @my_module.team
-      render_403 unless can_read_my_module?(@my_module) && can_read_team?(@my_module.team)
+      return render_403 unless can_read_team?(@my_module.team)   # membership first (team-independent)
+      # task's team for this request's permission checks only; NOT current_team_switch, which saves the selection all tabs share
+      current_user.permission_team = @my_module.team
+      render_403 unless can_read_my_module?(@my_module)
     end
   end
 end

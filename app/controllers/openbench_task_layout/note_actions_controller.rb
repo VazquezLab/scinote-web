@@ -4,7 +4,6 @@
 module OpenbenchTaskLayout
   # Editor decisions on a collaborative note. Session auth + CSRF (ApplicationController), task-bound, requires edit permission.
   class NoteActionsController < ::ApplicationController
-    include ::TeamsHelper
     ROOM = /\A[0-9a-f]{64}\z/
 
     before_action :load_task
@@ -56,8 +55,10 @@ module OpenbenchTaskLayout
     end
 
     def check_edit
-      current_team_switch(@task.team) if current_team != @task.team
-      render_403 unless can_read_team?(@task.team) && can_update_my_module_description?(@task)
+      return render_403 unless can_read_team?(@task.team)   # membership first (team-independent)
+      # task's team for this request's permission checks only; NOT current_team_switch, which saves the selection all tabs share
+      current_user.permission_team = @task.team
+      render_403 unless can_update_my_module_description?(@task)
     end
   end
 end

@@ -84,6 +84,10 @@ begin
   # restore an earlier version: one task per scenario group (created BEFORE any session)
   tr = mk_task.('OBT restore', '<p>restore seed</p>')
   tr_drift = mk_task.('OBT restore drift', '<p>drift seed</p>')
+  # selected-team regression: a non-member of `team` whose selection is team2, and a team-1 task `multi` may edit (task-level Owner)
+  other_only = mkuser('other-team'); join(other_only, team2, 'User', admin)
+  te = mk_task.('OBT team ctx edit', '<p>team ctx seed</p>')
+  UserAssignment.create!(user: multi, assignable: te, user_role: UserRole.find_by!(name: 'Owner'), assigned: :manually, assigned_by: admin)
   check 'fixtures: private task + second team + personas + crowding tasks', true
 rescue StandardError => e
   check 'fixtures: private task + second team + personas + crowding tasks', false, "#{e.class}: #{e.message.lines.first&.strip}"
@@ -525,4 +529,91 @@ sv = session_for(admin); sv.get "/obt/tasks/#{tr.id}/notes/versions/#{br.id}"; j
 check 'version detail: restorable + digest of the stored content', jj && jj['restorable'] == true && jj['digest'] == sha.(br.content)
 sv = session_for(admin); sv.get "/obt/tasks/#{tr.id}/notes/versions/00"
 check "version detail: non-canonical id ('00') -> 404", sv.response.status == 404, sv.response.status.to_s
+
+# ---------- Notes requests keep an already-saved selection (bug: notes-export-switches-selected-team-in-other-tabs) ----------
+# `multi` selected team2 but reads `task` (team 1) as a member; it has no grants on team-1 objects in team2, so any check evaluated
+# in the selected team would fail. Before each request the selection is reset; right after it, the STORED value is asserted.
+sel = ->(u) { User.find(u.id).current_team_id }
+keep = lambda do |u, label, &blk|
+  u.update_columns(current_team_id: team2.id)
+  res = blk.call
+  check "selection kept: #{label}", sel.(u) == team2.id, "stored #{sel.(u)}, expected #{team2.id}"
+  res
+end
+claims = lambda do |t|
+  body, sig = t.to_s.split('.', 2)
+  ok = sig.present? && ActiveSupport::SecurityUtils.secure_compare(OpenSSL::HMAC.hexdigest('SHA256', OpenbenchTaskLayout::Secrets.ticket, body), sig)
+  ok ? JSON.parse(Base64.urlsafe_decode64(body)) : nil
+end
+tkt = ->(u, tid) { s = session_for(u); s.get "/obt/tasks/#{tid}/notes/ticket"; [s.response.status, json(s.response.body)] }
+ticket_ok = lambda do |st, j, u, tid, edit|
+  c = j && claims.(j['ticket'])
+  st == 200 && c && c['t'] == tid && c['u'] == u.id && c['e'] == edit && j['user_id'] == u.id && j['doc'] == "note:#{tid}" && j['can_edit'] == edit
+end
+in_task_team = ->(u) { x = User.find(u.id); x.permission_team = team; x }   # evaluate in team 1 without touching the selection
+dl = Time.now + 90
+sleep 1 until h.can_read_repository?(in_task_team.(multi), Repository.find(shared.id)) || Time.now > dl
+check 'team ctx premise: multi reads the shared inventory in team 1, never in its selected team2',
+      h.can_read_repository?(in_task_team.(multi), Repository.find(shared.id)) && !h.can_read_repository?(User.find(multi.id), Repository.find(shared.id)) &&
+      !h.can_read_my_module?(User.find(multi.id), task) && h.can_read_my_module?(in_task_team.(multi), task)
+st, j = keep.(multi, 'ticket (viewer)') { tkt.(multi, task.id) }
+check 'team ctx: viewer ticket signed, claims t/u/e=false, wrapper matches', ticket_ok.(st, j, multi, task.id, false), "#{st} #{j&.except('ticket')}"
+st, j = keep.(multi, 'versions list') { vers.(multi, task.id) }
+check 'team ctx: versions list 200', st == 200 && j['versions'].is_a?(Array), st.to_s
+srow, prow = shared_rows.first, private_rows.first
+OpenbenchTaskLayout::NoteVersion.insert_all([{ my_module_id: task.id, kind: 'checkpoint', created_at: 4.days.ago,
+  content: "<p>shared #{OpenbenchTaskLayout::MentionAdapter.token('item', srow.id.base62_encode)} private #{OpenbenchTaskLayout::MentionAdapter.token('item', prow.id.base62_encode)}</p>" }])
+ann_v = OpenbenchTaskLayout::NoteVersion.where(my_module_id: task.id, kind: 'checkpoint').where('created_at < ?', 3.days.ago).order(:id).last
+st, j = keep.(multi, 'version detail (annotations)') { vers.(multi, task.id, ann_v.id) }
+html = j&.dig('html').to_s
+check 'team ctx: version detail links the readable row, private row is a placeholder, no private text',
+      st == 200 && html.include?("/repository_rows/#{srow.id}") && !html.include?("/repository_rows/#{prow.id}") &&
+      html.include?(I18n.t('smart_annotations.private.repository_row')) && !html.include?('PRIVATE-CONFIDENTIAL'), "#{st} #{html[0, 300]}"
+_, jm = vers.(member_before, task.id, ann_v.id)
+check 'team ctx: version detail body equals a single-team member (selected team 1)', j == jm
+st, j = keep.(multi, 'version detail (images)') { vers.(multi, task.id, html_v['id']) }
+check 'team ctx: version detail own image resolves, foreign token does not', st == 200 && j['html'].include?('/rails/active_storage/blobs/') && !j['html'].include?('STOLEN'), st.to_s
+st, j = keep.(multi, 'images resolve') { img.(multi, task.id, [own_t, foreign_t]) }
+check 'team ctx: images own token resolves, foreign is null', st == 200 && j.dig('images', own_t).to_s.include?('/rails/active_storage/blobs/') && j['images'].key?(foreign_t) && j.dig('images', foreign_t).nil?, "#{st} #{j}"
+st, j, = keep.(multi, 'mention search plasmid') { search.(multi, task.id, 'plasmid') }
+ids = st == 200 && shape_search?(j) ? j['inventory'].map { |i| i['id'] } : []
+check 'team ctx: search lists shared rows, never private ones', ids.any? && (ids & shared_rows.map { |r| r.id.base62_encode }).any? && (ids & private_rows.map { |r| r.id.base62_encode }).empty?, ids.join(',')
+check 'team ctx: search body equals a single-team member', j == search.(member_before, task.id, 'plasmid')[1]
+st, j, = keep.(multi, 'mention search PRIVATE') { search.(multi, task.id, 'PRIVATE') }
+check "team ctx: search 'PRIVATE' returns no inventory", st == 200 && shape_search?(j) && j['inventory'].empty?
+rtags = [{ kind: 'item', id: srow.id.base62_encode }, { kind: 'item', id: prow.id.base62_encode }]
+st, j, = keep.(multi, 'mention resolve') { resolve.(multi, task.id, rtags) }
+check 'team ctx: resolve shared ok with name, private unavailable without metadata',
+      st == 200 && j['tags'] == [{ 'kind' => 'item', 'id' => srow.id.base62_encode, 'state' => 'ok', 'name' => srow.name, 'code' => srow.code },
+                                 { 'kind' => 'item', 'id' => prow.id.base62_encode, 'state' => 'unavailable' }], j.inspect
+check 'team ctx: resolve body equals a single-team member', j == resolve.(member_before, task.id, rtags)[1]
+act = ->(u, tid, path, params) { s = session_for(u); s.post "/obt/tasks/#{tid}/notes/#{path}", params: params, as: :json; [s.response.status, json(s.response.body)] }
+st, = keep.(multi, 'approve denied (viewer)') { act.(multi, task.id, 'approve', { room_id: 'c' * 64 }) }
+check 'team ctx: approve as viewer -> 403', st == 403, st.to_s
+st, = keep.(multi, 'acknowledge denied (viewer)') { act.(multi, task.id, 'acknowledge_external', { digest: sha.(task.description) }) }
+check 'team ctx: acknowledge as viewer -> 403', st == 403, st.to_s
+# editor in the task's team (task-level Owner on `te`), selection still team2: write paths
+st, j = keep.(multi, 'ticket (editor)') { tkt.(multi, te.id) }
+check 'team ctx: editor ticket signed, claims e=true, wrapper matches', ticket_ok.(st, j, multi, te.id, true), "#{st} #{j&.except('ticket')}"
+st, j = keep.(multi, 'approve (editor)') { act.(multi, te.id, 'approve', { room_id: 'c' * 64 }) }
+check 'team ctx: approve as editor -> 200 + approval stored', st == 200 && OpenbenchTaskLayout::NoteApproval.exists?(my_module_id: te.id, room_id: 'c' * 64), "#{st} #{j}"
+te.reload
+OpenbenchTaskLayout::NoteDoc.create!(my_module_id: te.id, ydoc: "\x00\x00".b, generation: 1, room_id: 'e' * 64, mirrored_digest: sha.('<p>stale</p>'))
+ext_before = OpenbenchTaskLayout::NoteVersion.where(my_module_id: te.id, kind: 'external').count
+st, j = keep.(multi, 'acknowledge_external (editor)') { act.(multi, te.id, 'acknowledge_external', { digest: sha.(te.description) }) }
+ext = OpenbenchTaskLayout::NoteVersion.where(my_module_id: te.id, kind: 'external').to_a
+check 'team ctx: acknowledge as editor -> 200, digest updated, exactly one external version archived',
+      ext_before.zero? && st == 200 && OpenbenchTaskLayout::NoteDoc.find_by(my_module_id: te.id).mirrored_digest == sha.(te.description) &&
+      ext.size == 1 && ext.first.content == te.description, "#{st} #{j} before=#{ext_before} after=#{ext.size}"
+# a non-member of the task's team, with a saved selection (team2): denied, selection untouched
+st, = keep.(other_only, 'non-member ticket') { tkt.(other_only, task.id) }
+check 'team ctx: non-member ticket -> 403', st == 403, st.to_s
+st, = keep.(other_only, 'non-member versions') { vers.(other_only, task.id) }
+check 'team ctx: non-member versions -> 403', st == 403, st.to_s
+st, = keep.(other_only, 'non-member images') { img.(other_only, task.id, [own_t]) }
+check 'team ctx: non-member images -> 403', st == 403, st.to_s
+st, = keep.(other_only, 'non-member mention search') { search.(other_only, task.id, 'plasmid') }
+check 'team ctx: non-member search -> 403', st == 403, st.to_s
+st, = keep.(other_only, 'non-member approve') { act.(other_only, task.id, 'approve', { room_id: 'c' * 64 }) }
+check 'team ctx: non-member approve -> 403', st == 403, st.to_s
 finish!

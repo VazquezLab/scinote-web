@@ -22,9 +22,9 @@ module OpenbenchTaskLayout
         kind == 'user' ? "[@#{LABELS['user']}~#{id}]" : "[##{LABELS['item']}~rep_item~#{id}]"
       end
 
-      # CONTRACT: core's permission checks depend on the user's selected team, so callers must have switched to the task's team
-      # first (MentionsController does via current_team_switch). Core's search scopes also trust the `team` argument and do NOT check
-      # membership, so callers must also require can_read_team? (MentionsController does).
+      # CONTRACT: core's permission checks run in `user.permission_team` (default: the selected team), so callers must set it to the
+      # task's team first (MentionsController does, request-scoped, without saving the selection). Core's search scopes also trust
+      # the `team` argument and do NOT check membership, so callers must also require can_read_team? (MentionsController does).
       # Inventories this user may read, by the DB-level scope core uses for search AND the per-object check chips use.
       def eligible_repository_ids(user, team)
         Repository.readable_by_user(user, team).active.select { |repo| can_read_repository?(user, repo) }.map(&:id)

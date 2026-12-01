@@ -4,8 +4,6 @@
 module OpenbenchTaskLayout
   # Search + resolve for @mentions in the collaborative Notes editor. Bound to a task: the team is derived from it.
   class MentionsController < ::ApplicationController
-    include ::TeamsHelper
-
     before_action :load_task
     before_action :check_access
     before_action { response.headers['Cache-Control'] = 'no-store' }
@@ -27,8 +25,10 @@ module OpenbenchTaskLayout
     end
 
     def check_access
-      current_team_switch(@task.team) if current_team != @task.team
-      render_403 unless can_read_my_module?(@task) && can_read_team?(@task.team)
+      return render_403 unless can_read_team?(@task.team)   # membership first (team-independent)
+      # task's team for this request's permission checks only; NOT current_team_switch, which saves the selection all tabs share
+      current_user.permission_team = @task.team
+      render_403 unless can_read_my_module?(@task)
     end
   end
 end

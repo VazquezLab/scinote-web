@@ -6,7 +6,6 @@ module OpenbenchTaskLayout
   # Bound to a task: only images OWNED BY THAT TASK resolve (the same scope core's TinyMceAsset.generate_url uses); anything else -> null
   # (the client shows an "image unavailable" placeholder). The returned paths never enter the shared document, versions or exports.
   class ImagesController < ::ApplicationController
-    include ::TeamsHelper
     MAX_TOKENS = 200
     TOKEN = /\A[0-9a-zA-Z]{1,16}\z/
 
@@ -35,8 +34,10 @@ module OpenbenchTaskLayout
     end
 
     def check_access
-      current_team_switch(@task.team) if current_team != @task.team
-      render_403 unless can_read_my_module?(@task) && can_read_team?(@task.team)
+      return render_403 unless can_read_team?(@task.team)   # membership first (team-independent)
+      # task's team for this request's permission checks only; NOT current_team_switch, which saves the selection all tabs share
+      current_user.permission_team = @task.team
+      render_403 unless can_read_my_module?(@task)
     end
   end
 end
