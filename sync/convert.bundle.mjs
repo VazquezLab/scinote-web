@@ -28699,9 +28699,22 @@ var KINDS = ["user", "item"];
 var ID_FORMAT = /^[0-9a-zA-Z]{1,12}$/;
 var validMention = (kind, id) => typeof kind === "string" && KINDS.includes(kind) && typeof id === "string" && ID_FORMAT.test(id);
 var tokenFor = (kind, id) => kind === "user" ? `[@user~${id}]` : `[#item~rep_item~${id}]`;
+var MD_TOKEN = /^(?:\[@user~([0-9a-zA-Z]{1,12})\]|\[#item~rep_item~([0-9a-zA-Z]{1,12})\])/;
 var ObtMention = src_default6.extend({
   // Markdown (export, draft recovery): SciNote's own token text, so a re-import restores the mention and core can still render it
   renderMarkdown: (node) => validMention(node.attrs?.kind, node.attrs?.id) ? tokenFor(node.attrs.kind, node.attrs.id) : "",
+  markdownTokenizer: {
+    name: "mention",
+    level: "inline",
+    // no start hint needed: every token starts with `[`, and marked's text rule always stops before a `[` (a search here would rescan the
+    // rest of the paragraph at every inline step)
+    start: () => -1,
+    tokenize: (src) => {
+      const m = src.charCodeAt(0) === 91 ? MD_TOKEN.exec(src) : null;
+      return m ? { type: "mention", raw: m[0], attributes: m[1] ? { kind: "user", id: m[1] } : { kind: "item", id: m[2] } } : void 0;
+    }
+  },
+  parseMarkdown: (token, h2) => h2.createNode("mention", { kind: token.attributes.kind, id: token.attributes.id }),
   // replace the parent's id/label/char attributes: no label may ever be stored
   addAttributes() {
     return {

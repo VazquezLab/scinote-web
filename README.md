@@ -108,6 +108,18 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   or an empty file, is refused with a status notice and the note is left untouched (same UX as the 1 MB limit).
   `vendor/build-tiptap/entry.js` (rebuilt `notes.js`); check: `test/notes_import_text_check.js` (Playwright, disposable task).
 
+- **Notes Markdown export -> import keeps @mentions**: exported person / inventory tokens (`[@user~id]`, `[#item~rep_item~id]`)
+  import as mentions with the same kind and id, never as strikethrough text or a chip without kind / id; names are resolved, as
+  for every chip, through the task's mention resolve endpoint (a deleted or unreadable record shows "Unavailable reference"). A
+  line starting with a chip followed by `: word` is no longer dropped as a link reference definition. Precedence choice: exported
+  tokens are reserved for mentions, also as Markdown link or reference labels (`[#item~rep_item~7](/x)` gives the chip and the
+  text `(/x)`; a definition `[@user~1]: /x` is a chip and text), as in core. Not covered (hand-written Markdown): tokens with
+  other (legacy) labels are not Markdown syntax (a person token in plain text becomes a mention via the plain-text token pass; a
+  legacy item token's `~rep_item~` reads as strikethrough, as before); a raw `~` earlier in the paragraph can start strikethrough
+  (exports escape it); URL text directly before a token, bare or in `<...>`, becomes a link whose address includes the token text
+  (the chip is kept). `vendor/build-tiptap/mention-node.js` (Markdown tokenizer), `markdown.js` (the page's Markdown converter);
+  checks: `test/notes_markdown_mentions_unit.mjs` (node), `test/notes_markdown_mentions_check.js` (Playwright, disposable task).
+
 Implementation: `deface` overrides (`app/overrides/my_modules/side_by_side.rb`) add a CSS class, the style partial,
 the Notes pane and the native opener button; `app/overrides/layouts/password_toggle.rb` adds the password-toggle styles and the
 inlined `vendor/assets/obt/password-toggle.js` to `layouts/application` (script also on `layouts/shareable_links`) and, for the

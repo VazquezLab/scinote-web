@@ -8,8 +8,8 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { schemaExtensions, schemaFingerprint, FIELD } from './schema.js';
 import { ObtImage } from './legacy.js';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
-import { MarkdownManager } from '@tiptap/markdown';
 import { splitTokens } from './tokens.js';
+import { markdown } from './markdown.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { mentionExtension, createNameStore, createResolver, closeMentionPicker } from './mention-ui.js';
@@ -200,7 +200,7 @@ async function main(root, statusEl, DEBUG, token) {
     try {
       Y.applyUpdate(d, bytes);
       const json = yXmlFragmentToProsemirrorJSON(d.getXmlFragment(FIELD));
-      try { return new MarkdownManager({ extensions: schemaExtensions() }).serialize(json); }
+      try { return markdown().serialize(json); }
       catch { const t = (n) => (n.text || '') + (n.content || []).map(t).join(n.type === 'paragraph' ? '' : '\n'); return t(json); }   // other schema: plain text
     } finally { d.destroy(); }
   };
@@ -865,11 +865,10 @@ async function main(root, statusEl, DEBUG, token) {
     const act = (name) => root.querySelector(`[data-obt="${name}"]`);
     const toggle = act('toggle'), body = el('obt-notes-body');
     toggle?.addEventListener('click', () => { const open = toggle.getAttribute('aria-expanded') !== 'true'; toggle.setAttribute('aria-expanded', String(open)); if (body) body.hidden = !open; }, { signal: paneAC.signal });
-    const md = () => new MarkdownManager({ extensions: schemaExtensions() });
     act('export')?.addEventListener('click', async () => {
       const e = stamp(); if (concealed || !(await sameAccountConfirmed()) || e !== stamp()) { window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
       if (concealed || gone() || !editor) return;   // an account switch detected while waiting
-      const text = md().serialize(editor.getJSON());     // mentions as SciNote tokens; images as scinote-image:<token> references
+      const text = markdown().serialize(editor.getJSON()); // mentions as SciNote tokens; images as scinote-image:<token> references
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([text.endsWith('\n') ? text : `${text}\n`], { type: 'text/markdown' }));
       a.download = `${root.dataset.filename || 'notes'}.md`; a.click();
@@ -896,7 +895,7 @@ async function main(root, statusEl, DEBUG, token) {
       const text = importText(buf);
       if (text == null) { showNotice('Nothing was imported: choose a Markdown or plain-text file saved as UTF-8 (or UTF-16 with a BOM)'); return; }
       if (!text.trim()) { showNotice('That file is empty; nothing was imported'); return; }   // (an empty insert would delete the selection)
-      const json = splitTokens(md().parse(text));                    // tokens -> mention nodes (never inside code)
+      const json = splitTokens(markdown().parse(text));              // tokens -> mention nodes (never inside code)
       const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again
         if (n.type === 'image' && /^scinote-image:[0-9a-zA-Z]{1,16}$/.test(n.attrs?.src || '')) n.attrs = { ...n.attrs, token: n.attrs.src.slice(14), src: null };
         (n.content || []).forEach(fixImages); return n;
