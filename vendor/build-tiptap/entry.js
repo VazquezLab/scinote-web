@@ -821,12 +821,15 @@ async function main(root, statusEl, DEBUG, token) {
     extensions: [...schemaExtensions(mention, BrowserImage), Collaboration.configure({ document: ydoc }), sizeGuard]
   });
   {
-    [['B', () => editor.chain().focus().toggleBold().run()], ['I', () => editor.chain().focus().toggleItalic().run()],
-     ['S', () => editor.chain().focus().toggleStrike().run()], ['H1', () => editor.chain().focus().toggleHeading({ level: 1 }).run()],
+    // [visible text, command, accessible name + tooltip where the visible text is only a letter]
+    [['B', () => editor.chain().focus().toggleBold().run(), 'Bold'], ['I', () => editor.chain().focus().toggleItalic().run(), 'Italic'],
+     ['S', () => editor.chain().focus().toggleStrike().run(), 'Strikethrough'], ['H1', () => editor.chain().focus().toggleHeading({ level: 1 }).run()],
      ['H2', () => editor.chain().focus().toggleHeading({ level: 2 }).run()], ['• list', () => editor.chain().focus().toggleBulletList().run()],
      ['1. list', () => editor.chain().focus().toggleOrderedList().run()], ['☑ list', () => editor.chain().focus().toggleTaskList().run()], ['quote', () => editor.chain().focus().toggleBlockquote().run()],
-     ['undo', () => editor.chain().focus().undo().run()], ['redo', () => editor.chain().focus().redo().run()]].forEach(([label, fn]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); bar.appendChild(b);
+     ['undo', () => editor.chain().focus().undo().run()], ['redo', () => editor.chain().focus().redo().run()]].forEach(([label, fn, name]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      if (name) { b.setAttribute('aria-label', name); b.title = name; }
+      b.addEventListener('click', fn); bar.appendChild(b);
     });
     bar.hidden = true;
   }
