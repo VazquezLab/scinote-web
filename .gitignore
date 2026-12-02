@@ -101,3 +101,9 @@ public/marvin4js-license.cxl
 /app/assets/stylesheets/reports_pdf_icons.sass.scss
 
 ./yarn
+
+# Ignore AI stuff
+.codex/
+.playwright-mcp/
+bugs-claude/
+bugs-codex/
