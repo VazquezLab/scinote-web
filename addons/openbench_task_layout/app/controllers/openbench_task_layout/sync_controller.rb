@@ -12,7 +12,7 @@ module OpenbenchTaskLayout
       response.headers['Cache-Control'] = 'no-store'
       render json: {
         ticket: Ticket.sign(my_module_id: @my_module.id, user_id: current_user.id, can_edit: can_edit),
-        ws_url: "ws://#{request.host}:#{ENV.fetch('OBT_SYNC_PORT', '3100')}",
+        ws_url: OpenbenchTaskLayout::SyncUrl.ws_url(request.host),
         doc: "note:#{@my_module.id}", user_id: current_user.id, can_edit: can_edit
       }
     end

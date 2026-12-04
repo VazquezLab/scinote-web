@@ -15,6 +15,12 @@ const HEX64 = /^[0-9a-f]{64,}$/;
 if (!HEX64.test(TICKET_SECRET) || !HEX64.test(INTERNAL_SECRET) || TICKET_SECRET === INTERNAL_SECRET || !RAILS_URL) {
   console.error('OBT_TICKET_SECRET / OBT_INTERNAL_SECRET (generated hex, >= 64 chars, distinct) and RAILS_URL are required'); process.exit(1);
 }
+// Behind a TLS-terminating proxy Rails runs with force_ssl and would redirect these plain-HTTP loopback calls; RAILS_FORWARDED_PROTO=https
+// marks them as proxied-https. Only allowed for a loopback http backend, so the header can never be sent anywhere else.
+const FORWARDED_PROTO = env.RAILS_FORWARDED_PROTO || '';
+if (FORWARDED_PROTO && (FORWARDED_PROTO !== 'https' || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(RAILS_URL))) {
+  console.error('RAILS_FORWARDED_PROTO must be "https" and RAILS_URL must be http://127.0.0.1:<port>'); process.exit(1);
+}
 const origins = new Set((env.ALLOWED_ORIGINS || '').split(',').filter(Boolean));
 // Test-only overrides can only SHORTEN the session / LOWER the cap; anything non-numeric falls back to the default.
 const override = (v, def, min) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(def, Math.max(min, n)) : def; };
@@ -53,7 +59,9 @@ const fromB64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
 
 async function rails(path, body, method = 'POST') {
   const res = await fetch(RAILS_URL + path, {
-    method, headers: { 'X-OBT-Secret': INTERNAL_SECRET, 'Content-Type': 'application/json', Accept: 'application/json' },
+    method, redirect: 'error',   // never follow a redirect (e.g. force_ssl) with the secret
+    headers: { 'X-OBT-Secret': INTERNAL_SECRET, 'Content-Type': 'application/json', Accept: 'application/json',
+               ...(FORWARDED_PROTO && { 'X-Forwarded-Proto': FORWARDED_PROTO }) },
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000)
   });
   if (Number(res.headers.get('content-length') || 0) > MAX_RAILS_RESPONSE) throw new Error('Rails response too large');

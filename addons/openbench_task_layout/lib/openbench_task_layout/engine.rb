@@ -50,8 +50,18 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::StorageSlots.install!
     end
 
-    # Refuse to boot with missing, short or shared credentials.
-    config.after_initialize { OpenbenchTaskLayout::Secrets.validate! }
+    # Clean installs (OBT_EXAMPLE_PROJECT=false): no "SciNote Examples" project (see no_example_project.rb).
+    config.to_prepare do
+      require_relative 'no_example_project'
+      OpenbenchTaskLayout::NoExampleProject.install!
+    end
+
+    # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
+    config.after_initialize do
+      OpenbenchTaskLayout::Secrets.validate!
+      require_relative 'sync_url'
+      OpenbenchTaskLayout::SyncUrl.validate!
+    end
 
     # Images are processed with libvips only: Active Storage's ImageMagick path (CVE-2026-122006) and the bundled mini_magick (< 5.1, so
     # Rails' ImageMagick policy is not applied) stay unused. Refuse to boot (web and worker alike) if the processor ever changes. Registered
@@ -65,8 +75,10 @@ module OpenbenchTaskLayout
 
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list
     # (Extends::EXTERNAL_CONNECT_SERVICES) in its own to_prepare block, which runs before ours, so also patch the built policy.
+    # The source is the exact OBT_SYNC_PUBLIC_URL when set (production, behind the proxy), else OBT_SYNC_ORIGIN (development); see sync_url.rb.
     config.to_prepare do
-      origin = ENV['OBT_SYNC_ORIGIN'].to_s.split(',').first
+      require_relative 'sync_url'
+      origin = OpenbenchTaskLayout::SyncUrl.csp_source
       if origin.present?
         list = ::Extends::EXTERNAL_CONNECT_SERVICES
         list << origin unless list.include?(origin)
