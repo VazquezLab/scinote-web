@@ -1,0 +1,15 @@
+[Unit]
+Description=SciNote PostgreSQL 18
+PartOf=scinote.target
+
+[Service]
+Type=simple
+Environment=SCINOTE_ROOT=%h/scinote
+ExecStart=%h/scinote/current/deploy/bin/scinote-run.sh db
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+KillSignal=SIGINT
+
+[Install]
+WantedBy=scinote.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=SciNote job worker (delayed_job)
+PartOf=scinote.target
+Requires=scinote-db.service
+After=scinote-db.service
+
+[Service]
+Type=simple
+Environment=SCINOTE_ROOT=%h/scinote
+ExecStartPre=%h/scinote/current/deploy/bin/scinote-run.sh wait-db
+ExecStart=%h/scinote/current/deploy/bin/scinote-run.sh jobs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=150
+
+[Install]
+WantedBy=scinote.target
