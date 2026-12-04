@@ -825,7 +825,7 @@ GEM
     sys-uname (1.5.1)
       ffi (~> 1.1)
       memoist3 (~> 1.0.0)
-    tailwindcss-rails (2.7.9)
+    tailwindcss-rails (2.7.9-x86_64-linux)
       railties (>= 7.0.0)
     thor (1.5.0)
     tilt (2.9.0)
