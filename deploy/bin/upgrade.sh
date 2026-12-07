@@ -118,6 +118,8 @@ state_set phase snapshot snapshot "$snap" snapshot_utc "$snap_utc"
 log "pre-upgrade snapshot $snap verified; local stage $stage"
 
 # ---- switch and migrate
+# staging used space: re-check what is still to come (the migration's writes + a rollback's restore) before switching
+"$DEPLOY_DIR/bin/space-check.sh" $(( (4 * pg_b + st_b) * 12 / 10 )) "the migration and a possible rollback"
 units_stop db
 ln -sfn "$new" "$SCINOTE_ROOT/.current.tmp"; mv -fT "$SCINOTE_ROOT/.current.tmp" "$CURRENT"; fsync_path "$SCINOTE_ROOT"
 allow_starts
