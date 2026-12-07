@@ -49,32 +49,39 @@ echo "initializing PostgreSQL cluster in $PGDATA_DIR"
 
 trap 'rm -f "$envf"; tmpdb_stop' EXIT
 tmpdb_start "$PGDATA_DIR" "$PGRUN_DIR" "$(image_for PG "$rel")"
-"$DEPLOY_DIR/bin/scinote-run.sh" wait-db
-# the server that answered must be OUR temporary cluster: its unit runs and its postmaster.pid (written after it bound) names our port
-"$SYSTEMCTL" --user is-active --quiet "$TMPDB_UNIT" && [ "$(sed -n 4p "$PGDATA_DIR/postmaster.pid" 2>/dev/null)" = "$PG_PORT" ] \
-  || die "the temporary postgres does not own port $PG_PORT (another server answered?)"
+# Everything below talks to the temporary cluster ONLY over its private Unix socket (data/pgrun, mounted only into it and into the setup
+# container): if it is not running, nothing can reach another server that happens to listen on PG_PORT.
+pgimg="$(image_for PG "$rel")"
+for _ in $(seq 1 90); do tmpdb_socket_query "$PGRUN_DIR" "$pgimg" 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+[ "$(tmpdb_socket_query "$PGRUN_DIR" "$pgimg" 'select 1')" = 1 ] || die "the temporary postgres does not answer on its socket"
+sq() { tmpdb_socket_query "$PGRUN_DIR" "$pgimg" "$2" "$1"; }
+load_secret db_pw db_password
+ENV_BUF="$(cat -- "$envf")"$'\n' || die "cannot read $envf"
+env_add DATABASE_URL "postgresql://postgres:${db_pw}@localhost/${DB_NAME}?host=/var/run/postgresql&port=${PG_PORT}"
+env_add CABLE_DATABASE_URL "postgresql://postgres:${db_pw}@localhost/${CABLE_DB_NAME}?host=/var/run/postgresql&port=${PG_PORT}"
+env_flush "$envf"; unset db_pw   # later lines win in the env file; the host query parameter wins over "localhost" in Rails
 
 echo "creating databases, loading schema, migrating, seeding (log: $LOGS/first-run.log)"
 # Rails' blank? semantics (Unicode spaces too): a blank admin value would make the seed fall back to its published default admin
-app_exec run "$rel" "$envf" bash -c 'set -euo pipefail
+APP_EXEC_PGSOCK=1 app_exec run "$rel" "$envf" bash -c 'set -euo pipefail
   ruby -e "%w[ADMIN_NAME ADMIN_EMAIL ADMIN_PASSWORD].each { |k| abort(%(#{k} is blank)) if ENV[k].to_s.match?(/\\A[[:space:]]*\\z/) }"
   rails db:create; rails db:schema:load; rails db:migrate; rails db:seed
-  rails runner "u = User.find_by(email: ENV.fetch(%(ADMIN_EMAIL)).downcase); abort(%(seeded admin missing or password mismatch)) unless u&.valid_password?(ENV.fetch(%(ADMIN_PASSWORD))); puts %(ADMIN_OK)" | tail -1 | grep -qx ADMIN_OK' \
+  rails runner "abort(%(not connected over the private socket)) unless ActiveRecord::Base.connection.raw_connection.host.start_with?(%(/)); u = User.find_by(email: ENV.fetch(%(ADMIN_EMAIL)).downcase); abort(%(seeded admin missing or password mismatch)) unless u&.valid_password?(ENV.fetch(%(ADMIN_PASSWORD))); puts %(ADMIN_OK)" | tail -1 | grep -qx ADMIN_OK' \
   > "$LOGS/first-run.log" 2>&1 || die "failed; see $LOGS/first-run.log"
 rm -f "$envf"
 
 # ---- assertions (all must hold) ----
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', expected '$3'" >&2; fail=1; fi; }
-check "databases" "$(psql_q "$rel" postgres "select string_agg(datname, ',' order by datname) from pg_database where datname in ('$DB_NAME','$CABLE_DB_NAME')")" "$CABLE_DB_NAME,$DB_NAME"
-check "extensions" "$(psql_q "$rel" "$DB_NAME" "select string_agg(extname, ',' order by extname) from pg_extension where extname in ('btree_gist','pg_trgm')")" "btree_gist,pg_trgm"
-check "counts" "$(psql_q "$rel" "$DB_NAME" "select format('users=%s teams=%s projects=%s inventories=%s', (select count(*) from users), (select count(*) from teams), (select count(*) from projects), (select count(*) from repositories))")" "users=1 teams=1 projects=0 inventories=0"
+check "databases" "$(sq postgres "select string_agg(datname, ',' order by datname) from pg_database where datname in ('$DB_NAME','$CABLE_DB_NAME')")" "$CABLE_DB_NAME,$DB_NAME"
+check "extensions" "$(sq "$DB_NAME" "select string_agg(extname, ',' order by extname) from pg_extension where extname in ('btree_gist','pg_trgm')")" "btree_gist,pg_trgm"
+check "counts" "$(sq "$DB_NAME" "select format('users=%s teams=%s projects=%s inventories=%s', (select count(*) from users), (select count(*) from teams), (select count(*) from projects), (select count(*) from repositories))")" "users=1 teams=1 projects=0 inventories=0"
 versions="$(find "$rel/addons/openbench_task_layout/db/migrate" -name '*.rb' -printf '%f\n' | cut -d_ -f1 | sort)"
 want_n="$(printf '%s\n' "$versions" | grep -c .)"
 check "add-on migrations in the release" "$want_n" 10
-check "add-on migrations applied" "$(psql_q "$rel" "$DB_NAME" "select count(*) from schema_migrations where version in ($(printf "'%s'," $versions | sed 's/,$//'))")" "$want_n"
-check "admin is the configured user" "$(psql_q "$rel" "$DB_NAME" "select count(*) from users where email = lower('$(printf '%s' "$ADMIN_EMAIL" | sed "s/'/''/g")')")" 1
-check "index obt_storage_slot_unique" "$(psql_q "$rel" "$DB_NAME" "select count(*) from pg_indexes where indexname = 'obt_storage_slot_unique'")" 1
+check "add-on migrations applied" "$(sq "$DB_NAME" "select count(*) from schema_migrations where version in ($(printf "'%s'," $versions | sed 's/,$//'))")" "$want_n"
+check "admin is the configured user" "$(sq "$DB_NAME" "select count(*) from users where email = lower('$(printf '%s' "$ADMIN_EMAIL" | sed "s/'/''/g")')")" 1
+check "index obt_storage_slot_unique" "$(sq "$DB_NAME" "select count(*) from pg_indexes where indexname = 'obt_storage_slot_unique'")" 1
 [ $fail = 0 ] || die "first-run assertions failed (the installation is not usable as is; inspect, then wipe data/ and rerun)"
 
 # stop the temporary postgres, require a clean shutdown, make data durable, then release the gate

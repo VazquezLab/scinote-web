@@ -219,6 +219,15 @@ tmpdb_stop() {  # success = the unit no longer exists (collected), or it is stop
   done
   die "temporary postgres $TMPDB_UNIT did not stop (state $act); stop it before retrying"
 }
+# tmpdb_socket_query PGRUN_DIR PG_IMAGE SQL [DB]: one query over the temporary cluster's own Unix socket (password via a temp env file)
+tmpdb_socket_query() (
+  db="${4:-postgres}"
+  load_secret pw db_password
+  envf="$(mktemp "$RUN_DIR/.pg.XXXXXX")"; trap 'rm -f "$envf"' EXIT
+  ENV_BUF=""; env_add PGPASSWORD "$pw"; env_flush "$envf"; unset pw
+  "$APPTAINER_BIN" "${AX[@]}" --no-home --pwd / --env-file "$envf" --bind "$1:/var/run/postgresql" "$2" \
+    psql -X -q -t -A -v ON_ERROR_STOP=1 -h /var/run/postgresql -p "$PG_PORT" -U postgres -d "$db" -c "$3"
+)
 # tmpdb_clean_shutdown PGDATA_DIR PG_IMAGE: the cluster's control file says it was shut down cleanly (not killed)
 tmpdb_clean_shutdown() {
   "$APPTAINER_BIN" "${AX[@]}" --no-home --pwd / --bind "$1:/var/lib/postgresql/data:ro" "$2" pg_controldata /var/lib/postgresql/data \
@@ -241,6 +250,8 @@ app_exec() {
   local mode="$1" rel="$2" envf="$3" img; shift 3
   img="$(image_for APP "$rel")"
   local binds=(--bind "$rel:/usr/src/app")
+  # APP_EXEC_PGSOCK=1 (first-run): the temporary cluster's private socket dir is mounted at /var/run/postgresql
+  [ -z "${APP_EXEC_PGSOCK:-}" ] || binds+=(--bind "$PGRUN_DIR:/var/run/postgresql")
   if [ "$mode" = build ]; then
     mkdir -p "$RUN_DIR/build-home" "$RUN_DIR/build-scratch"
     binds+=(--home "$RUN_DIR/build-home" --bind "$RUN_DIR/build-scratch:/tmp")
