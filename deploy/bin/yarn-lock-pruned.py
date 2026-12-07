@@ -7,9 +7,8 @@ Usage: yarn-lock-pruned.py OLD NEW"""
 import sys
 
 
-def entries(path):
+def entries(path, raw):
     out = {}
-    raw = open(path, "rb").read()
     for block in raw.split(b"\n\n"):
         lines = block.split(b"\n")
         while lines and (not lines[0].strip() or lines[0].startswith(b"#")):
@@ -35,7 +34,10 @@ def entries(path):
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    old, new = entries(sys.argv[1]), entries(sys.argv[2])
+    raw_old, raw_new = (open(p, "rb").read() for p in sys.argv[1:3])     # each read once (the paths may be pipes)
+    if raw_old.endswith(b"\n") != raw_new.endswith(b"\n"):
+        sys.exit("yarn.lock: the final newline changed")
+    old, new = entries(sys.argv[1], raw_old), entries(sys.argv[2], raw_new)
     meta = frozenset({"__metadata"})
     if meta not in old or new.get(meta) != old[meta]:
         sys.exit("yarn.lock: the __metadata entry is missing or changed")

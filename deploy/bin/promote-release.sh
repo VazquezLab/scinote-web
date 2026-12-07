@@ -13,15 +13,18 @@ src="$src_root/releases/$name"; rel="$RELEASES/$name"
 [ -e "$rel" ] && die "$rel already exists"
 mkdir -p "$RELEASES" "$IMAGES"
 
+# the copy lives directly in releases/ in a reserved unique directory (same parent: renaming a read-only directory to another parent
+# would be refused); it gets the source root's mode after the copy
 work="$(mktemp -d "$RELEASES/.promote-$name.XXXXXX")"; staged=()
-cleanup() { [ -e "$work" ] && { chmod -R u+w "$work"; rm -rf "$work"; }; local f; for f in "${staged[@]}"; do rm -f "$f"; done; }
+cleanup() { [ -n "$work" ] && [ -e "$work" ] && { chmod -R u+w "$work"; rm -rf "$work"; }; local f; for f in "${staged[@]}"; do rm -f "$f"; done; }
 trap cleanup EXIT
 
-cp -a "$src" "$work/tree"
-verify_tree "$work/tree" || die "copied release does not match its manifest"
+cp -a "$src/." "$work/"
+chmod --reference="$src" "$work"
+verify_tree "$work" || die "copied release does not match its manifest"
 declare -A sums=()
 for k in APP PG NODE; do
-  img="$(release_get "${k}_IMAGE_FILE" "$work/tree")"; sum="$(release_get "${k}_IMAGE_SHA256" "$work/tree")"
+  img="$(release_get "${k}_IMAGE_FILE" "$work")"; sum="$(release_get "${k}_IMAGE_SHA256" "$work")"
   case "$img" in */*|.*|''|*[[:space:]]*|scinote.sif|postgres18.sif|node22.sif) die "bad image name '$img' in RELEASE" ;; esac
   sums[$img]="$sum"
 done
@@ -39,6 +42,6 @@ for t in "${staged[@]}"; do
   if [ -e "$IMAGES/$img" ]; then continue; fi
   chmod a-w "$t"; mv -n "$t" "$IMAGES/$img"; [ ! -e "$t" ] || die "could not publish $img"
 done
-verify_release_images "$work/tree" || die "installed images do not match the release"
-mv -T "$work/tree" "$rel"
+verify_release_images "$work" || die "installed images do not match the release"
+mv -T "$work" "$rel"; work=""      # the staging name is free again: never clean it up (another promotion may reserve it)
 echo "promoted $name into $RELEASES (tree and images verified)"
