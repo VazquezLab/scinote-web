@@ -15,9 +15,12 @@ mkdir -p "$RELEASES" "$IMAGES"
 
 # the copy lives directly in releases/ in a reserved unique directory (same parent: renaming a read-only directory to another parent
 # would be refused); it gets the source root's mode after the copy
-work="$(mktemp -d "$RELEASES/.promote-$name.XXXXXX")"; staged=()
-cleanup() { [ -n "$work" ] && [ -e "$work" ] && { chmod -R u+w "$work"; rm -rf "$work"; }; local f; for f in "${staged[@]}"; do rm -f "$f"; done; }
-trap cleanup EXIT
+work=""; imgstage=""; staged=()
+cleanup() { [ -n "$work" ] && [ -e "$work" ] && { chmod -R u+w "$work"; rm -rf "$work"; }; [ -n "$imgstage" ] && rm -rf "$imgstage"; }
+trap cleanup EXIT                                       # installed before any allocation, so a failed second mktemp still cleans up
+work="$(mktemp -d "$RELEASES/.promote-$name.XXXXXX")"
+imgstage="$(mktemp -d "$IMAGES/.stage-$name.XXXXXX")"   # per-run directory on the image filesystem: publishing moves files OUT of it,
+                                                        # so no freed pathname can be reserved by another run and then cleaned up here
 
 cp -a "$src/." "$work/"
 chmod --reference="$src" "$work"
@@ -31,17 +34,21 @@ done
 for img in "${!sums[@]}"; do
   [ -e "$IMAGES/$img" ] && continue                                   # verified under the lock below
   [ -f "$src_root/images/$img" ] && [ ! -L "$src_root/images/$img" ] || die "source image $src_root/images/$img missing or not a regular file"
-  t="$(mktemp "$IMAGES/.$img.XXXXXX")"; staged+=("$t"); cp "$src_root/images/$img" "$t"
+  t="$imgstage/$img"; staged+=("$t"); cp "$src_root/images/$img" "$t"
   [ "$(sha256sum "$t" | cut -d' ' -f1)" = "${sums[$img]}" ] || die "image $img does not match the sha256 recorded in RELEASE"
 done
 
 exec 7>"$IMAGES/.publish.lock"; flock -w 3600 7 || die "image publication lock busy"
 [ -e "$rel" ] && die "$rel appeared meanwhile"
 for t in "${staged[@]}"; do
-  img="$(basename "$t")"; img="${img#.}"; img="${img%.*}"
+  img="$(basename "$t")"
   if [ -e "$IMAGES/$img" ]; then continue; fi
   chmod a-w "$t"; mv -n "$t" "$IMAGES/$img"; [ ! -e "$t" ] || die "could not publish $img"
 done
 verify_release_images "$work" || die "installed images do not match the release"
-mv -T "$work" "$rel"; work=""      # the staging name is free again: never clean it up (another promotion may reserve it)
+# Disarm the staging cleanup BEFORE the rename and never delete the staging path afterwards: once mv frees that name, another
+# promotion may reserve it, and even a "failed" mv may have completed the rename before being killed. A failed or interrupted
+# rename can therefore leave a hidden .promote-* directory behind; only remove those when no promotion is running.
+stage="$work"; work=""
+mv -T "$stage" "$rel" || die "mv of the staged release failed; the release may already be in place at $rel - check it before retrying"
 echo "promoted $name into $RELEASES (tree and images verified)"
