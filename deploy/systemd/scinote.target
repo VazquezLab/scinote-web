@@ -1,6 +1,0 @@
-[Unit]
-Description=SciNote (database, web, jobs, Notes sync)
-Wants=scinote-db.service scinote-web.service scinote-jobs.service scinote-sync.service
-
-[Install]
-WantedBy=default.target

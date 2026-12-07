@@ -1,0 +1,11 @@
+[Unit]
+Description=SciNote hourly verified backup [%i]
+After=scinote-db@%i.service
+
+[Service]
+Type=oneshot
+Environment=SCINOTE_ROOT=%h/%i
+ExecStart=%h/%i/current/deploy/bin/backup.sh --scheduled
+Nice=10
+# a backup plus up to 10 minutes of alert-ping retries (pinging happens after the maintenance lock is released)
+TimeoutStartSec=2h

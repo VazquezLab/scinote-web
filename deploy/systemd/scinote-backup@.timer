@@ -1,0 +1,12 @@
+[Unit]
+Description=SciNote hourly verified backup [%i]
+
+[Timer]
+OnCalendar=hourly
+# Persistent: a tick missed while the timer was inactive (host down) runs at the next start. A tick that falls while the previous run
+# is still active is skipped, not replayed; the next hourly tick runs.
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
