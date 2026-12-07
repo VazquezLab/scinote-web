@@ -137,7 +137,9 @@ if old:
     print(f"make-prod: {len(changes)} file(s) changed since the previous prod" + (":" if changes else ""))
     for st, p in changes:
         print(f"  {st}", p)
-    print(f"make-prod: review the CONTENT too before pushing (attributes ignored): git diff --text --no-textconv --no-ext-diff {old[:12]} prod")
+    if os.environ.get("DRY_RUN") != "1":
+        print(f"make-prod: after the commit below, review the CONTENT before pushing (attributes ignored): "
+              f"git diff --text --no-textconv --no-ext-diff {old[:12]} prod")
 print(f"make-prod: checks passed on {len(entries)} files")
 PY
 
