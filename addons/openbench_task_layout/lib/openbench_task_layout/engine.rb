@@ -11,6 +11,11 @@ module OpenbenchTaskLayout
       config.paths['db/migrate'].expanded.each { |path| app.config.paths['db/migrate'] << path }
     end
 
+    # The internal store sends the full Yjs state as base64 `ydoc` (up to several MB): keep it out of the request logs.
+    initializer 'openbench_task_layout.filter_ydoc' do |app|
+      app.config.filter_parameters += [:ydoc]
+    end
+
     # Byte limits for the add-on's POST bodies, enforced before Rails touches parameters.
     initializer 'openbench_task_layout.body_limit' do |app|
       require_relative 'body_limit'

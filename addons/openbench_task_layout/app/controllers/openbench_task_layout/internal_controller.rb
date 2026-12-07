@@ -271,10 +271,15 @@ module OpenbenchTaskLayout
 
     def digest(text) = Digest::SHA256.hexdigest(text.to_s)
 
+    # The direct socket peer (remote_addr, never remote_ip: Rails derives that from forwarding headers and trusts private ranges such
+    # as fc00::/7, which covers Tailscale IPv6 addresses) must be allow-listed, AND the request must carry no forwarding header: a reverse
+    # proxy on the same host (tailscale serve) also connects from loopback but always adds X-Forwarded-For; the sync server never does.
     def verify_caller
       allowed = ENV.fetch('OBT_INTERNAL_ALLOWED_IPS', '127.0.0.1').split(',')
       given = request.headers['X-OBT-Secret'].to_s
-      ok = given.present? && ActiveSupport::SecurityUtils.secure_compare(given, Secrets.internal) && allowed.include?(request.remote_ip)
+      proxied = request.has_header?('HTTP_X_FORWARDED_FOR') || request.has_header?('HTTP_FORWARDED')
+      ok = given.present? && ActiveSupport::SecurityUtils.secure_compare(given, Secrets.internal) &&
+           allowed.include?(request.remote_addr) && !proxied
       head :forbidden unless ok
     end
   end

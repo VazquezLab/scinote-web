@@ -16,10 +16,15 @@ if (!HEX64.test(TICKET_SECRET) || !HEX64.test(INTERNAL_SECRET) || TICKET_SECRET 
   console.error('OBT_TICKET_SECRET / OBT_INTERNAL_SECRET (generated hex, >= 64 chars, distinct) and RAILS_URL are required'); process.exit(1);
 }
 // Behind a TLS-terminating proxy Rails runs with force_ssl and would redirect these plain-HTTP loopback calls; RAILS_FORWARDED_PROTO=https
-// marks them as proxied-https. Only allowed for a loopback http backend, so the header can never be sent anywhere else.
+// marks them as proxied-https. Only allowed when RAILS_URL is exactly the configured loopback web server, http://127.0.0.1:<RAILS_WEB_PORT>
+// (the deployment passes both), so the header can never be sent anywhere else.
 const FORWARDED_PROTO = env.RAILS_FORWARDED_PROTO || '';
-if (FORWARDED_PROTO && (FORWARDED_PROTO !== 'https' || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(RAILS_URL))) {
-  console.error('RAILS_FORWARDED_PROTO must be "https" and RAILS_URL must be http://127.0.0.1:<port>'); process.exit(1);
+if (FORWARDED_PROTO) {
+  const webPort = env.RAILS_WEB_PORT || '';
+  const portOk = /^[1-9]\d{0,4}$/.test(webPort) && Number(webPort) <= 65535;
+  if (FORWARDED_PROTO !== 'https' || !portOk || RAILS_URL !== `http://127.0.0.1:${webPort}`) {
+    console.error('RAILS_FORWARDED_PROTO must be "https", and RAILS_URL must equal http://127.0.0.1:<RAILS_WEB_PORT>'); process.exit(1);
+  }
 }
 const origins = new Set((env.ALLOWED_ORIGINS || '').split(',').filter(Boolean));
 // Test-only overrides can only SHORTEN the session / LOWER the cap; anything non-numeric falls back to the default.

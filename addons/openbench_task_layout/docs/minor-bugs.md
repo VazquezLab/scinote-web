@@ -20,6 +20,7 @@ investigation notes live with the fix that found it.
    notes-markdown-import-breaks-inventory-mentions.
 6. **Rails logs the full multi-MB `ydoc` parameter** on internal store requests. Option: add it to
    `filter_parameters` for the internal controller. *Found by:* notes-store-envelope-reaches-cap-before-document-limit.
+   **Fixed:** `engine.rb` filters `ydoc` (checked in `test/prod_patches_check.rb`).
 7. **Core dev-only `ActiveStorage::AnalyzeJob` "stack level too deep".** Core's `config/initializers/analyzable_no_touching.rb`
    re-aliases `analyze` inside `to_prepare`, so every dev code reload makes it recurse; new blobs get no analysis
    metadata in development. Production runs `to_prepare` once. Core file: report upstream rather than patch.
