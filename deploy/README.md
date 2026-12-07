@@ -25,7 +25,8 @@ templates are host-managed: `install-units.sh --templates` only when provisionin
 ## Host prerequisites (admin, once)
 Apptainer (stable release, unprivileged; set its absolute path as `APPTAINER_BIN`), `rsync curl python3 flock ss bunzip2 git`, a dedicated user
 with `loginctl enable-linger <user>`, systemd enabled in WSL, `tailscale set --operator=<user>`, `.wslconfig` with `vmIdleTimeout=-1` and a
-keepalive task (see the hosting plan). WSL interop must reach `powershell.exe` (space checks read the Windows drive's free space).
+keepalive task (see the hosting plan). WSL automount must expose the Windows drive holding the WSL disk as `/mnt/<letter>` through DrvFs (fstype `9p` or `drvfs`; the experimental
+`virtiofs` mode is not supported): space checks read its free space there (set `WSL_VHDX_DRIVE`).
 
 ## First install
 1. `mkdir -p ~/scinote/config && cp deploy/env/deploy.env.example ~/scinote/config/deploy.env`, edit, `chmod 600`. Owner places
