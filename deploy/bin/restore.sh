@@ -144,8 +144,12 @@ for img in $(release_images "$srel"); do
   rm -f "$t"
 done
 exec 7>&-
-# an installed release with this name must be THIS release (same manifest as the stage) and intact, else it is replaced
-if [ -e "$RELEASES/$rel_name" ] && { ! cmp -s "$RELEASES/$rel_name/RELEASE.files" "$srel/RELEASE.files" || ! verify_tree "$RELEASES/$rel_name" >/dev/null 2>&1; }; then
+# an installed release with this name must be THIS release (same manifest, which also covers RELEASE): a different one is refused, a
+# damaged copy of the same one is replaced
+if [ -e "$RELEASES/$rel_name" ] && ! cmp -s "$RELEASES/$rel_name/RELEASE.files" "$srel/RELEASE.files"; then
+  die "$RELEASES/$rel_name is a DIFFERENT release with the same name; rename or remove it deliberately, then rerun"
+fi
+if [ -e "$RELEASES/$rel_name" ] && ! verify_tree "$RELEASES/$rel_name" >/dev/null 2>&1; then
   units_inactive db web jobs sync || die "installed release $rel_name is invalid; stop the units before it can be replaced"
   chmod u+w "$RELEASES/$rel_name"; mv -T "$RELEASES/$rel_name" "$RELEASES/$rel_name.invalid-$utc"; log "moved an invalid release dir aside"
 fi
