@@ -28,6 +28,11 @@ mkdir -p "$work"
 git -C "$REPO_DIR" archive --format=tar "$sha" | tar -x -C "$work"
 need "$work/LICENSE.txt" "required in every release"
 need "$work/addons/openbench_task_layout/THIRD_PARTY_NOTICES.md" "required in every release"
+# core's schema dump must never record an add-on migration: schema:load would mark it applied and a fresh install would skip it
+for m in "$work"/addons/openbench_task_layout/db/migrate/*.rb; do
+  v="${m##*/}"; v="${v%%_*}"
+  ! grep -q "'$v'" "$work/db/structure.sql" || die "db/structure.sql lists add-on migration $v (restore core's dump; see the add-on README)"
+done
 for out in RELEASE RELEASE.files; do
   [ ! -e "$work/$out" ] && [ ! -L "$work/$out" ] || die "the source tree contains $out (reserved for the build); refusing"
 done

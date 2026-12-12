@@ -118,6 +118,7 @@ write_app_env() {
   env_add ACTIVESTORAGE_SERVICE local; env_add ACTIVESTORAGE_ENABLE_VIPS true
   env_add ENABLE_USER_REGISTRATION false; env_add ENABLE_RECAPTCHA false; env_add ENABLE_EMAIL_CONFIRMATIONS false
   env_add ENABLE_TEMPLATES_SYNC false
+  env_add SCINOTE_OVE_ENABLED true    # sequence editor (bundled Open Vector Editor); core reads it with ENV.fetch, so unset = HTTP 500
   env_add OBT_EXAMPLE_PROJECT false   # add-on: never create the "SciNote Examples" project (clean install)
   [ -z "${OBT_NOTE_IMAGES_TEAM_BYTES:-}" ] || env_add OBT_NOTE_IMAGES_TEAM_BYTES "$OBT_NOTE_IMAGES_TEAM_BYTES"
   # Deface: on only to precompile the overrides into app/compiled_views during the build; at runtime it must be off, or every

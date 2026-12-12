@@ -66,7 +66,8 @@ echo "creating databases, loading schema, migrating, seeding (log: $LOGS/first-r
 APP_EXEC_PGSOCK=1 app_exec run "$rel" "$envf" bash -c 'set -euo pipefail
   ruby -e "%w[ADMIN_NAME ADMIN_EMAIL ADMIN_PASSWORD].each { |k| abort(%(#{k} is blank)) if ENV[k].to_s.match?(/\\A[[:space:]]*\\z/) }"
   rails db:create; rails db:schema:load; rails db:migrate; rails db:seed
-  rails runner "abort(%(not connected over the private socket)) unless ActiveRecord::Base.connection.raw_connection.host.start_with?(%(/)); u = User.find_by(email: ENV.fetch(%(ADMIN_EMAIL)).downcase); abort(%(seeded admin missing or password mismatch)) unless u&.valid_password?(ENV.fetch(%(ADMIN_PASSWORD))); puts %(ADMIN_OK)" | tail -1 | grep -qx ADMIN_OK' \
+  rails runner "abort(%(not connected over the private socket)) unless ActiveRecord::Base.connection.raw_connection.host.start_with?(%(/)); u = User.find_by(email: ENV.fetch(%(ADMIN_EMAIL)).downcase); abort(%(seeded admin missing or password mismatch)) unless u&.valid_password?(ENV.fetch(%(ADMIN_PASSWORD))); puts %(ADMIN_OK)" | tail -1 | grep -qx ADMIN_OK
+  rails runner addons/openbench_task_layout/script/check_enabled_features.rb' \
   > "$LOGS/first-run.log" 2>&1 || die "failed; see $LOGS/first-run.log"
 rm -f "$envf"
 
@@ -78,9 +79,14 @@ check "extensions" "$(sq "$DB_NAME" "select string_agg(extname, ',' order by ext
 check "counts" "$(sq "$DB_NAME" "select format('users=%s teams=%s projects=%s inventories=%s', (select count(*) from users), (select count(*) from teams), (select count(*) from projects), (select count(*) from repositories))")" "users=1 teams=1 projects=0 inventories=0"
 versions="$(find "$rel/addons/openbench_task_layout/db/migrate" -name '*.rb' -printf '%f\n' | cut -d_ -f1 | sort)"
 want_n="$(printf '%s\n' "$versions" | grep -c .)"
-check "add-on migrations in the release" "$want_n" 10
+check "add-on migrations in the release" "$want_n" 11
 check "add-on migrations applied" "$(sq "$DB_NAME" "select count(*) from schema_migrations where version in ($(printf "'%s'," $versions | sed 's/,$//'))")" "$want_n"
 check "admin is the configured user" "$(sq "$DB_NAME" "select count(*) from users where email = lower('$(printf '%s' "$ADMIN_EMAIL" | sed "s/'/''/g")')")" 1
+# SciNote features the add-on enables (obt_enable_features migration; key list read from that file): every key stored as JSON true.
+# The setup block above already ran script/check_enabled_features.rb (stored value = effective gate, hook, OVE; exit 1 otherwise).
+flags="$(sed -nE "s/^ *'([a-z_]+)' => true,?( .*)?$/\1/p" "$rel"/addons/openbench_task_layout/db/migrate/*_obt_enable_features.rb)"
+check "enabled-feature keys in the release" "$(printf '%s\n' "$flags" | grep -c .)" 9
+check "enabled features stored true" "$(sq "$DB_NAME" "select count(*) from settings, jsonb_each(\"values\") where type = 'ApplicationSettings' and value = 'true'::jsonb and key in ($(printf "'%s'," $flags | sed 's/,$//'))")" 9
 check "index obt_storage_slot_unique" "$(sq "$DB_NAME" "select count(*) from pg_indexes where indexname = 'obt_storage_slot_unique'")" 1
 [ $fail = 0 ] || die "first-run assertions failed (the installation is not usable as is; inspect, then wipe data/ and rerun)"
 

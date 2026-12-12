@@ -61,6 +61,12 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::NoExampleProject.install!
     end
 
+    # Label templates are enabled: the ZPL preview never falls back to SciNote's AWS Lambda (see label_preview.rb).
+    config.to_prepare do
+      require_relative 'label_preview'
+      OpenbenchTaskLayout::LabelPreview.install!
+    end
+
     # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
     config.after_initialize do
       OpenbenchTaskLayout::Secrets.validate!

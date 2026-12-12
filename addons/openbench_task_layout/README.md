@@ -204,7 +204,38 @@ separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run 
 `notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set, and
 `stock_consumption_check.rb` needs `OBT_PASSWORD_FILE` and talks to `OBT_BASE` (default `http://127.0.0.1:3000`).
 
+## Enabled SciNote features
+
+The open-source build ships several features off behind `ApplicationSettings` flags (it shows a "disabled by default in open
+source SciNote" page instead). They are in core's code, need no licence and no outside service. Migration
+`db/migrate/20261212120000_obt_enable_features.rb` stores them as JSON `true` in the single `settings` row (type
+`ApplicationSettings`): Groups (`user_groups_enabled`), Label templates (`label_templates_enabled`), Forms (`forms_enabled`),
+Equipment booking (`equipment_booking_enabled`), inventory stock + reminders (`stock_management_enabled`), item relationships
+(`repository_row_connections_enabled`), storage locations (`storage_locations_enabled`), all file versions + restore
+(`versioned_attachments_enabled`), locking step contents in protocol templates (`protocol_content_locking_enabled`).
+It runs with every `db:migrate` (first install and upgrades) and keeps any key already present, so to switch a feature off set
+its key to `false` (`bin/rails runner` with `ApplicationSettings.first` + `update_column(:values, ...)`); no restart is needed.
+Core's `db/structure.sql` must never list this version (`deploy/bin/build-release.sh` refuses a release that does).
+The sequence editor (Open Vector Editor, bundled) needs `SCINOTE_OVE_ENABLED=true` in the env (`deploy/bin/common.sh`; core reads
+it with `ENV.fetch`, so without it opening a sequence fails with HTTP 500).
+`lib/openbench_task_layout/label_preview.rb`: without `LABEL_PREVIEW_URL`, the label template preview shows a fixed "Preview and
+validation are unavailable on this server. Test-print the label before using it on samples." image instead of calling SciNote's AWS Lambda (an image, not an error, because core's editor saves ZPL
+edits only after a successful preview; ZPL is therefore not validated before saving: check new templates with a test print).
+An older release never runs against the migrated flags: `upgrade.sh` stops web/jobs before `db:migrate` and `r3.sh` restores the
+pre-upgrade data; even so, without `AWS_REGION` (never set by the kit) core's old path fails building the AWS client before any request.
+Production check (shipped, run by `first-run.sh`): `script/check_enabled_features.rb` (FEATURES_OK / FEATURES_FAILED). Check: `test/enabled_features_check.rb`.
+Left off on purpose (owner decision): task/experiment reports from templates (`analytical_reporting_enabled`,
+`experiment_reporting_enabled?`; LibreOffice on uploaded templates), Office previews (`ACTIVESTORAGE_ENABLE_PDF_PREVIEWS`),
+deletion prevention (`DELETION_PREVENTION_ENABLED`), the REST API (`CORE_API_V1_ENABLED`/`V2`, `CORE_API_KEY_ENABLED`; any
+non-empty value enables), webhooks (`ENABLE_WEBHOOKS`).
+
 ## Upstream dependencies (check on every SciNote upgrade)
+
+Enabled features: the flag names above and their gates (`UserGroup.enabled?`, `LabelTemplate.enabled?`, `Form.forms_enabled?`,
+`Repository.equipment_booking_enabled?`, `RepositoryBase.stock_management_enabled?` / `repository_row_connections_enabled?`,
+`StorageLocation.storage_locations_enabled?`, `VersionedAttachments.enabled?`, `Protocol.content_locking_enabled?`),
+`OpenVectorEditorService.enabled?` (`SCINOTE_OVE_ENABLED`) and the private `LabelTemplatesPreviewService#generate_zpl_preview_from_lambda!`
+(the add-on refuses to boot if it disappears). `test/enabled_features_check.rb` asserts all of them.
 
 The floating Navigator relies on these core layout hooks; a redesign of them breaks it silently:
 

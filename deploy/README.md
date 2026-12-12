@@ -36,7 +36,8 @@ keepalive task (see the hosting plan). WSL automount must expose the Windows dri
 3. `deploy/bin/build-release.sh <tag> <full commit hash from your own checkout>` (or `promote-release.sh ~/scinote-rehearsal <release>`, which
    reuses the rehearsed release and SIFs), then `ln -sfn ~/scinote/releases/<name> ~/scinote/current`.
 4. `deploy/bin/first-run.sh`: secrets, cluster, schema, migrations, seed with one admin; asserts both databases, extensions, `users=1 teams=1
-   projects=0 inventories=0`, the 10 add-on migrations and the storage-slot index. Change the admin password at the first login, then delete
+   projects=0 inventories=0`, the 11 add-on migrations, the storage-slot index and the 9 enabled SciNote features (add-on README, "Enabled
+   SciNote features"). Change the admin password at the first login, then delete
    `secrets/admin_password`.
 5. Backups BEFORE the timer exists: `deploy/bin/install-restic.sh`, place `secrets/restic_repository` + `secrets/restic_password` (and
    `secrets/hc_ping`, the Healthchecks ping URL, mode 600, production only), check `deploy/bin/restic.sh snapshots` (pinned binary,
@@ -97,3 +98,18 @@ after a rollback the newest releases may not be the running one). Releases are r
 ## Testing the kit
 From a source checkout (prod trims `deploy/test`): `ruby deploy/test/verify-blobs-test.rb` in the app image; a full local install with its own root, ports, Service name and a stub
 `TAILSCALE_BIN`. Mail, the real Service and Healthchecks are checked in the server rehearsal.
+
+Enabled SciNote features, release gate in the rehearsal (packaged scripts, release images, disposable root). CHECK below =
+`deploy/bin/scinote-run.sh exec bin/rails runner addons/openbench_task_layout/script/check_enabled_features.rb` (per flag: stored
+value and the gate core consults; ends with FEATURES_OK or FEATURES_FAILED).
+- After `first-run.sh`: it ran CHECK itself (FEATURES_OK in `logs/first-run.log`; a failure stops first-run) and "enabled features stored true" passed.
+- Upgrade that first introduces migration `20261212120000` (from a release without it): before, `select count(*) from
+  schema_migrations where version = '20261212120000'` is 0; set `forms_enabled` to `false`
+  (`scinote-run.sh exec bin/rails runner 'ApplicationSettings.first.tap { |s| s.update_column(:values, s.read_attribute(:values).merge("forms_enabled" => false)) }'`),
+  run `upgrade.sh`; after: the count is 1, CHECK prints FEATURES_OK with `forms_enabled: stored explicit false, effective false`
+  and the other 8 `true`; set Forms back to `true`.
+- `SCINOTE_OVE_ENABLED=true` in `/proc/<pid>/environ` of the running Puma and of the worker.
+- Labels: one synthetic inventory label printed through Zebra Browser Print from a template created and edited in the
+  rehearsal, with `LABEL_PREVIEW_URL` unset and external egress blocked. If this fails or cannot be verified, set
+  `label_templates_enabled` to `false` before production (the migration never turns it back on), unless the owner explicitly
+  accepts label templates without printing.
