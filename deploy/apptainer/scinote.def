@@ -57,14 +57,48 @@ POLICY
 
 %test
     set -e
-    # ImageMagick deny-all policy in place and effective; Tika runs; libvips is the configured processor
-    for rule in 'domain="coder" rights="none" pattern="\*"' 'domain="module" rights="none" pattern="\*"' 'domain="delegate" rights="none" pattern="\*"'; do
-      grep -q "$rule" /etc/ImageMagick-7/policy.xml || { echo "policy.xml lacks $rule" >&2; exit 1; }
-    done
+    # ImageMagick deny-all policy in place and effective; Tika runs; libvips is the configured processor.
+    # (1) the policy file is EXACTLY the one %post wrote (sha256 of the heredoc above: update both together), so no extra, partial,
+    #     stealth or whitespace-altered rule can hide in it; (2) ImageMagick loads no other policy source than that file and its built-in
+    #     default, and no other policy file exists on its search path; (3)+(4) below: the PNG coder is installed, yet converting a real PNG fails with a
+    #     policy refusal and writes nothing.
+    [ -f /etc/ImageMagick-7/policy.xml ] || { echo "/etc/ImageMagick-7/policy.xml is not a regular file" >&2; exit 1; }
+    echo "965d8bce789cb284298b6e250afce1edf1f71e28722680529d38584df9a652f9  /etc/ImageMagick-7/policy.xml" | timeout -k 5s 60 sha256sum -c - >/dev/null \
+      || { echo "/etc/ImageMagick-7/policy.xml is not the deny-all policy this image writes" >&2; exit 1; }
     command -v convert >/dev/null || { echo "ImageMagick convert not found (the policy test needs it)" >&2; exit 1; }
-    out="$(mktemp -d)"
-    if convert rose: "$out/x.png" 2>"$out/err" || [ -s "$out/x.png" ]; then echo "ImageMagick converted an image despite the policy" >&2; exit 1; fi
-    grep -qi "not authorized\|security policy" "$out/err" || { echo "convert failed, but not because of the policy:" >&2; cat "$out/err" >&2; exit 1; }
+    [ -z "${MAGICK_CONFIGURE_PATH:-}${MAGICK_HOME:-}" ] || { echo "MAGICK_CONFIGURE_PATH/MAGICK_HOME must be unset" >&2; exit 1; }
+    # every ImageMagick call below runs with a clean environment, fresh empty home and XDG folders, from an empty folder
+    imdir="$(mktemp -d)"; mkdir "$imdir/home" "$imdir/xdg"
+    im() { ( cd "$imdir" && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$imdir/home" XDG_CONFIG_HOME="$imdir/xdg" "$@" ); }
+    # ImageMagick reads policy.xml only from its configuration search path. Ask ImageMagick itself for that path (its configure trace lists
+    # every candidate it probes for delegates.xml; policy.xml uses the same list) and require that no candidate other than ours exists.
+    # Stealth rules are not shown by -list policy, so the files themselves are checked (direct paths: symlinks and mounts are followed).
+    trace="$(im timeout -k 5s 60 env MAGICK_DEBUG=configure convert -list delegate 2>&1)" \
+      || { echo "ImageMagick configuration probe failed or timed out" >&2; printf '%s\n' "$trace" | tail -5 >&2; exit 1; }
+    cands="$(printf '%s\n' "$trace" | sed -n 's/.*Searching for configure file: "\(.*\)delegates\.xml".*/\1policy.xml/p')" \
+      || { echo "could not parse ImageMagick's configuration search path" >&2; exit 1; }
+    [ -n "$cands" ] || { echo "could not read ImageMagick's configuration search path" >&2; exit 1; }
+    printf '%s\n' "$cands" | grep -qx /etc/ImageMagick-7/policy.xml || { echo "ImageMagick does not search /etc/ImageMagick-7" >&2; exit 1; }
+    printf '%s\n' "$cands" | while IFS= read -r f; do       # one path per line (paths may contain spaces)
+      [ "$f" = /etc/ImageMagick-7/policy.xml ] && continue
+      # absent only if the lookup itself says so: a "Permission denied" (untraversable folder) must fail, not pass
+      if err="$(LC_ALL=C stat -- "$f" 2>&1)"; then echo "unexpected ImageMagick policy file: $f" >&2; exit 1; fi
+      case "$err" in *": No such file or directory") ;; *) echo "cannot check $f: $err" >&2; exit 1 ;; esac
+    done
+    listing="$(im timeout -k 5s 60 convert -list policy 2>&1)" || { echo "ImageMagick -list policy failed or timed out" >&2; exit 1; }
+    paths="$(printf '%s\n' "$listing" | sed -n '/^Path:/p')" || { echo "could not parse the policy listing" >&2; exit 1; }
+    [ "$paths" = "$(printf '%s\n' 'Path: /etc/ImageMagick-7/policy.xml' 'Path: [built-in]')" ] \
+      || { echo "ImageMagick loads unexpected policy sources:" >&2; printf '%s\n' "$paths" >&2; exit 1; }
+    # the PNG coder IS installed, so a failed conversion below can only come from the policy
+    ls /usr/lib/*/ImageMagick-7*/modules-Q16*/coders/png.so >/dev/null 2>&1 || { echo "ImageMagick PNG coder module not found (control for the policy test)" >&2; exit 1; }
+    out="$imdir"
+    echo 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==' | base64 -d > "$out/in.png"
+    # MAGICK_DEBUG=module surfaces the real exception: the PNG module itself must be refused by the security policy
+    rc=0; im timeout -k 5s 60 env MAGICK_DEBUG=module convert in.png out.jpg 2>"$out/err" || rc=$?
+    [ "$rc" -ne 0 ] && [ ! -e "$out/out.jpg" ] || { echo "ImageMagick converted a PNG despite the policy" >&2; exit 1; }
+    [ "$rc" -eq 1 ] || { echo "convert ended with status $rc (expected 1: a refused conversion; 124 = timeout)" >&2; exit 1; }
+    grep -q "not allowed by the security policy \`PNG'" "$out/err" \
+      || { echo "convert failed, but not by a security-policy denial of the PNG module:" >&2; tail -5 "$out/err" >&2; exit 1; }
     rm -rf "$out"
     java -jar "$TIKA_PATH" --version
     [ "$ACTIVESTORAGE_ENABLE_VIPS" = true ]
