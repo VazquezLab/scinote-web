@@ -1,0 +1,7 @@
+<%# protocols.io import form: shown when the protocol's steps have files (they are not downloaded by this server). %>
+<% if steps_assets.respond_to?(:values) && steps_assets.values.flatten.compact.any? %>
+  <div class="obt-protocols-io-files-note alert alert-info" role="note" data-e2e="obt-protocols-io-files-note">
+    Files attached to the protocol's steps are not imported. Download them from protocols.io and attach them to the
+    template's steps.
+  </div>
+<% end %>

@@ -11,7 +11,7 @@
 #   --locked         the caller (r3.sh) holds the maintenance lock
 # Data: the new cluster and storage are built in data.restore-<UTC>/ and published as data/ only after verification; data/ must be absent or
 # empty (R3 moves the old one aside first). Secrets: the app secrets come from the snapshot (cluster, Rails and sync must agree);
-# secrets/restic_* and secrets/smtp_password stay the target's (from the snapshot only where the target has none); config/deploy.env must be
+# secrets/restic_*, secrets/smtp_password and secrets/protocols_io_token stay the target's (from the snapshot only where the target has none); config/deploy.env must be
 # placed in the target first (from the password manager: it names APPTAINER_BIN, ports and the Service); secrets/hc_ping is never taken from
 # a snapshot. The units are only enabled (installed templates), never started.
 . "$(dirname "$0")/common.sh"
@@ -185,7 +185,7 @@ for old in "$SCINOTE_ROOT"/data.restore-*; do [ -e "$old" ] && { log "removing a
 mkdir -p "$SECRETS"; chmod 700 "$SECRETS"
 put_secret() { cp "$stage/tree/secrets/$1" "$SECRETS/.$1.tmp"; chmod 600 "$SECRETS/.$1.tmp"; mv -f "$SECRETS/.$1.tmp" "$SECRETS/$1"; }
 for s in db_password secret_key_base obt_ticket_secret obt_internal_secret; do put_secret "$s"; done
-for s in admin_password restic_repository restic_password smtp_password; do
+for s in admin_password restic_repository restic_password smtp_password protocols_io_token; do
   [ -s "$SECRETS/$s" ] || { [ -s "$stage/tree/secrets/$s" ] && put_secret "$s"; } || true
 done
 [ -s "$SECRETS/smtp_password" ] || log "WARNING: no secrets/smtp_password: web and jobs will refuse to start until it is placed"

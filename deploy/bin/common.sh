@@ -101,8 +101,11 @@ env_flush() {
 # Every secret is loaded and checked BEFORE the file is written; the file is created 0600 via temp + rename.
 write_app_env() {
   local f="$1" mode="$2"
-  local db_pw skb ticket internal smtp_pw=""
+  local db_pw skb ticket internal smtp_pw="" pio_token=""
   case "$mode" in build|web|jobs|run) ;; *) die "write_app_env: bad mode $mode" ;; esac
+  # protocols.io import (add-on README): on only with PROTOCOLS_IO_ENABLED=true AND the owner-supplied secrets/protocols_io_token;
+  # the token reaches web (the import) and run (check_protocols_io.rb), never the worker or the build.
+  case "${PROTOCOLS_IO_ENABLED-false}" in true|false) ;; *) die "PROTOCOLS_IO_ENABLED must be true or false (deploy.env)" ;; esac
   if [ "$mode" != build ]; then
     load_secret db_pw db_password; load_secret skb secret_key_base
     load_secret ticket obt_ticket_secret; load_secret internal obt_internal_secret
@@ -110,6 +113,9 @@ write_app_env() {
     [ -n "${SMTP_ADDRESS:-}" ] && [ -n "${SMTP_DOMAIN:-}" ] && [ -n "${SMTP_USERNAME:-}" ] && [ -n "${MAIL_FROM:-}" ] && [ -n "${MAIL_REPLYTO:-}" ] \
       || die "mail settings incomplete: SMTP_ADDRESS, SMTP_DOMAIN, SMTP_USERNAME, MAIL_FROM and MAIL_REPLYTO must be set in deploy.env"
     load_secret smtp_pw smtp_password
+    if [ "${PROTOCOLS_IO_ENABLED-false}" = true ] && { [ "$mode" = web ] || [ "$mode" = run ]; }; then
+      load_secret pio_token protocols_io_token
+    fi
   fi
   ENV_BUF=""
   env_add RAILS_ENV production; env_add RAILS_SERVE_STATIC_FILES true; env_add RAILS_LOG_TO_STDOUT true; env_add RAILS_LOG_LEVEL info
@@ -146,6 +152,7 @@ write_app_env() {
     env_add SMTP_USERNAME "$SMTP_USERNAME"; env_add SMTP_PASSWORD "$smtp_pw"
     env_add SMTP_AUTH_METHOD "${SMTP_AUTH_METHOD:-login}"; env_add SMTP_ENABLE_STARTTLS_AUTO "${SMTP_ENABLE_STARTTLS_AUTO:-true}"
     env_add MAIL_FROM "$MAIL_FROM"; env_add MAIL_REPLYTO "$MAIL_REPLYTO"
+    [ -z "$pio_token" ] || env_add PROTOCOLS_IO_ACCESS_TOKEN "$pio_token"
     [ "$mode" != jobs ] || env_add SCINOTE_SCHEDULER_ENABLED true   # the scheduler runs in exactly one process: the worker
   fi
   env_flush "$f"

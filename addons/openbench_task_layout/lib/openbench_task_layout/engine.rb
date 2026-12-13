@@ -67,6 +67,12 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::LabelPreview.install!
     end
 
+    # protocols.io import: no server-side file downloads, no redirects, validated ids, cleaned preview (see protocols_io.rb).
+    config.to_prepare do
+      require_relative 'protocols_io'
+      OpenbenchTaskLayout::ProtocolsIo.install!
+    end
+
     # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
     config.after_initialize do
       OpenbenchTaskLayout::Secrets.validate!
