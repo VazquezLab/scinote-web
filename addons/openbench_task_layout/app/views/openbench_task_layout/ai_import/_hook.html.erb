@@ -1,0 +1,16 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# "Create with AI" hook (app/overrides/protocols/ai_import_hook.rb), rendered on protocols/index and my_modules/protocols.
+    Core shows two "Create with AI" buttons (templates toolbar, to users who may create templates; task page "Protocol actions"
+    menu, to users who may manage the task's protocol) whose handlers click
+    #importWithAI, which only SciNote's closed add-on renders, so here they do nothing but throw. This style hides both.
+    It sits in <body>, which Turbolinks replaces on every visit, so it applies only on these two pages.
+    The later AI import step renders the trigger (<a id="importWithAI"> + modal + script) INSTEAD of this style when the feature
+    is enabled and permitted, so core's buttons show and work again unchanged.
+    Core hooks (re-check on upgrade with test/ai_import_hidden_check.js): data-e2e "e2e-CO-topToolbar" and
+    "e2e-BT-topToolbar-import_ai" (shared/datatable/toolbar.vue, protocols/table.vue); data-e2e "e2e-DD-task-protocol-actions"
+    with its sibling .dropdown-menu > li > button > .sn-icon-ai (protocol/protocolOptions.vue; the item has no data-e2e).
+    Two separate rules: an engine without :has() drops only the second one (core's own button layout already needs :has()). %>
+<style id="obt-ai-import-hide">
+  [data-e2e="e2e-CO-topToolbar"] [data-e2e="e2e-BT-topToolbar-import_ai"] { display: none !important; }
+  [data-e2e="e2e-DD-task-protocol-actions"] ~ .dropdown-menu > li:has(> button > .sn-icon-ai) { display: none !important; }
+</style>

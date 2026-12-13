@@ -73,6 +73,15 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   replaces the button and hides the icons; `app/overrides/layouts/dashboard_new_task_focus.rb` adds the inlined focus-return
   script to `layouts/application` and `layouts/shareable_links`.
 
+- **No dead "Create with AI" buttons**: core shows "Create with AI" in the protocol templates toolbar (users who may create templates)
+  and in the task page's "Protocol actions" menu (users who may manage the task's protocol), but only SciNote's closed add-on renders the `#importWithAI` element they click, so here they did nothing
+  (a browser TypeError). `app/views/openbench_task_layout/ai_import/_hook.html.erb` (one `<style id="obt-ai-import-hide">`, added by
+  `app/overrides/protocols/ai_import_hook.rb` to `protocols/index/_protocol_preview_modal` and `my_modules/protocols`) hides both,
+  also from the tab order. The hook is not added to `protocols/index` itself: Deface re-serializes that view and breaks the Vue props
+  of `<protocols-table>`. A later local AI import renders its trigger in this partial instead of the style when enabled, which
+  shows core's buttons again. Needs CSS `:has()` (as core's own button layout does). Check: `test/ai_import_hidden_check.js`
+  (Playwright; admin + a normal member from `test/ai_import_hidden_fixtures.rb`).
+
 - **Inventory import preview saves nothing** (core fix): "Import items" -> Import preview no longer creates the new stock units,
   list items, statuses or checklist items it shows; they are created only when the import is confirmed. A confirmed import
   whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
@@ -276,6 +285,11 @@ protocols.io: `Protocol.protocols_io_enabled?` (`PROTOCOLS_IO_ACCESS_TOKEN`), `P
 `ExternalProtocolsController#show/new/create` and their JSON contract (`base_uri`, `html`; `protocolsio.js`), the iframe
 `iframe.preview-iframe` in `protocols/index/_protocolsio_modal_body`, `div.import-protocol-preview-description` and the
 `steps_assets` local in `protocol_importers/_import_form`, `ProtocolImporters::ProtocolsIo::V3::ApiClient` (HTTParty class options).
+
+Create with AI (hidden): `data-e2e="e2e-BT-topToolbar-import_ai"` inside `data-e2e="e2e-CO-topToolbar"` (`protocols/table.vue`,
+`shared/datatable/toolbar.vue`), the menu item `li > button > .sn-icon-ai` in the `.dropdown-menu` after
+`data-e2e="e2e-DD-task-protocol-actions"` (`protocol/protocolOptions.vue`; no data-e2e of its own), `div#protocol-preview-modal` in
+`protocols/index/_protocol_preview_modal` and `div.my-module-position-container`. `test/ai_import_hidden_check.js` fails if one moves.
 
 The floating Navigator relies on these core layout hooks; a redesign of them breaks it silently:
 
