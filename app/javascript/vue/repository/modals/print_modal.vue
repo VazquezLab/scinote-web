@@ -115,6 +115,7 @@ export default {
     return {
       rows: [],
       printers: [],
+      zebraDevices: [],
       templates: [],
       selectedPrinter: null,
       selectedTemplate: null,
@@ -174,8 +175,11 @@ export default {
         }
       ])).sort((temp1, temp2) => (temp1.label?.toLowerCase() > temp2.label?.toLowerCase() ? 1 : -1));
     },
+    allPrinters() {
+      return [...this.printers, ...this.zebraDevices];
+    },
     availablePrinters() {
-      return this.printers.map((i) => ([
+      return this.allPrinters.map((i) => ([
         i.id,
         i.attributes.display_name
       ]));
@@ -197,7 +201,7 @@ export default {
       }
     },
     selectPrinter(value) {
-      this.selectedPrinter = this.printers.find((i) => i.id === value);
+      this.selectedPrinter = this.allPrinters.find((i) => i.id === value);
       this.selectDefaultLabelTemplate();
     },
     selectTemplate(value) {
@@ -265,12 +269,12 @@ export default {
       });
     },
     initZebraPrinter() {
-      this.printers = this.printers.filter((printer) => !printer.id.startsWith('zebra'));
+      this.zebraDevices = [];
       this.zebraPrinters = zebraPrint.init($('#LabelPrinterSelector'), {
         clearSelectorOnFirstDevice: false,
         appendDevice: (device) => {
-          this.printers.push({
-            id: `zebra${this.printers.length}`,
+          this.zebraDevices.push({
+            id: `zebra${this.zebraDevices.length}`,
             attributes: {
               name: device.name,
               display_name: device.name,
