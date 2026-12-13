@@ -308,33 +308,44 @@ as a protocol template (text, steps, tables). Core switches it on when `PROTOCOL
 only with `PROTOCOLS_IO_ENABLED=true` in `deploy.env` and the owner-supplied `secrets/protocols_io_token` (web and `run` only).
 The token is the **client access token of a dedicated protocols.io account** (no private protocols, no workspace memberships: a
 client token also reads its owner's private content), from https://www.protocols.io/developers (sign in, copy the client access
-token). The API (v3, `https://www.protocols.io/api/v3/`) refuses every request without it (status 1218).
-What leaves the server, to www.protocols.io with the token: search terms typed by users, sort and page, the chosen protocol's id
-(`/protocols?filter=public&key=...`, `/publications?latest=20`, `/protocols/<id>`); without the token: the public page
-`/view/<uri>.html` of a previewed protocol. Nothing from SciNote's database is sent. Users' browsers load preview images from
-files.protocols.io / content.protocols.io, and imported descriptions keep their images as links to protocols.io (any https origin).
-Rate limit: 100 requests/min per token.
+token). The API refuses every request without it (status 1218).
+**API versions** (apidoc.protocols.io, read 2026-12-13): search and latest publications stay on v3 (`GET /api/v3/protocols`,
+`/api/v3/publications`; v4 has no public protocol search); the protocol detail uses v4
+(`GET /api/v4/protocols/<numeric id>?content_format=html`): steps come as HTML with a `previous_guid` chain. The preview is
+built from the same v4 data (the public `/view/<uri>.html` page is rendered in the browser now and has no protocol content for
+a server). Refused in this release (the modal's error, nothing imported): protocols whose steps have cases (branches), a step
+chain that is not one complete linear chain, rich text that is not HTML (e.g. Draft.js JSON), tables beyond 10,000 cells
+after expanding spans, and an answer for another id. Step durations are not shown (unit not documented).
+What leaves the server, to www.protocols.io with the token: search terms typed by users, sort and page, and the chosen
+protocol's numeric id (one v4 request per preview and one per import). Nothing from SciNote's database is sent. The preview loads
+nothing in the browser (no images, links, scripts or styles); imported templates keep images only from files.protocols.io /
+content.protocols.io (hot-linked) and links made absolute to protocols.io or other http(s) sites. Rate limit: 100 requests/min
+per token (answers 429 / 1266 give the modal's error).
 `lib/openbench_task_layout/protocols_io.rb` (+ `app/overrides/protocols/protocols_io.rb`): step files are never downloaded (core
-fetched any URL of the client-submitted step JSON on the server: a request forgery); the import form says so when a protocol has
-files. The API client follows no redirects (a redirect or other non-JSON answer gives the modal's 400 error); ids/uris are
-letters, digits and dashes only; the preview page is fetched without the token, only HTTP 200 `text/html`, cleaned to a small
-element/attribute allowlist (no scripts, styles, links, forms, media, event handlers; `<img>` only from the two protocols.io file
-hosts) and shown in a sandboxed iframe; a single protocol is used only if protocols.io marks it `public` (the id comes from the
-browser and the token could read its account's private protocols); an import always records the protocols.io activity and
-requested team access.
+fetched any URL of the client-submitted step JSON on the server: a request forgery); the import form always says so. The API
+client follows no redirects and parses JSON only; one checker maps every answer (3xx, 429, 1266, 1218, 1219, non-200,
+status_code != 0) to core's typed errors with a fixed local message (no upstream text reaches users or the log); ids are numeric
+only (a Deface override makes the search card's preview id the same numeric id the import uses); a protocol is used only if
+protocols.io marks it `public` (private and nonexistent give the same error); search, preview and build need read access to the
+team; v4 HTML is flattened for core's `a img i br` allowlist (list numbers, `^`/`_` for sup/sub, table cells kept for SciNote
+tables, protocol-level tables as "a | b" rows); the preview is cleaned to a small element/attribute allowlist and shown in a
+sandboxed iframe; an import always records the protocols.io activity and requested team access.
 Turn on (rehearsal root first): place the token file (600), set `PROTOCOLS_IO_ENABLED=true`, run
-`deploy/bin/scinote-run.sh exec bin/rails runner addons/openbench_task_layout/script/check_protocols_io.rb` (read-only, 4 requests;
-`PROTOCOLS_IO_OK`, `..._FAILED <step>: <error>` exit 1, `..._DISABLED` exit 3; it builds and previews the first hit for "PCR")
-and only then
-restart web; then, as a normal team member, search, preview and import one public protocol and open the template. Off / rollback:
-`PROTOCOLS_IO_ENABLED=false`, restart web. Rotation: replace the file, restart web. Locally: `.trial/secrets/protocols_io_token`.
-Checks: `spec/protocols_io_spec.rb` (rspec, offline, header says how; includes the check script), `test/protocols_io_preview_check.js`
-(real modal JS, stubbed answers from `test/protocols_io_preview_fixtures.rb`), `deploy/test/protocols-io-env-test.sh <app SIF>`. Core specs that now fail by design: the step-file downloads
-(`attachments_builder_spec` 20/24, `protocol_intermediate_object_spec` 36, `import_protocol_service_spec` 50) and the two preview
-examples of `external_protocols_controller_spec` (80/90) that stub the core client method the add-on no longer calls, and
-`protocols_io/v3/api_client_spec` 131 (its single-protocol stub has no `public` flag, so the add-on refuses it).
-Not verified without the token: core's v3 detail call `GET /api/v3/protocols/<id>` and its "components" format (current docs list
-only v4 for a single protocol); if the check fails there, keep the flag off (a v4 client would be a separate change).
+`deploy/bin/scinote-run.sh exec bin/rails runner addons/openbench_task_layout/script/check_protocols_io.rb` (read-only, 4 API
+requests; `PROTOCOLS_IO_OK`, `..._FAILED <step>: <error>` exit 1, `..._DISABLED` exit 3; it builds and previews the first hit for
+"PCR") and only then restart web; then, as a normal team member, search, preview and import one public protocol and open the
+template. **Release gate for the v4 port** (not yet done): the live check passes; one real protocol with quantities, a table, a
+file link and an image is imported and compared with protocols.io (also open the kept file link and image signed out); the
+browser check below passes. Off / rollback: `PROTOCOLS_IO_ENABLED=false`, restart web. Rotation: replace the file, restart web.
+Locally: `.trial/secrets/protocols_io_token`.
+Checks: `spec/protocols_io_spec.rb` (rspec, offline, header says how; includes the check script; its v4 fixture
+`spec/fixtures/protocols_io_v4_protocol.json` is synthetic, shaped like the documented example), `test/protocols_io_preview_check.js`
+(real modal JS, stubbed answers from `test/protocols_io_preview_fixtures.rb`; the preview frame must make no request),
+`deploy/test/protocols-io-env-test.sh <app SIF>`. Core specs that now fail by design (12): the step-file downloads
+(`attachments_builder_spec` 20/24, `protocol_intermediate_object_spec` 36, `import_protocol_service_spec` 50), the v3 detail
+(`protocols_io/v3/api_client_spec` 131/138: the detail is v4 now), core's public-page fetch, disabled (`api_client_spec` 152/159),
+the preview examples of `external_protocols_controller_spec` (80/90: they stub that fetch) and its `new` examples (138/144: no
+numeric protocol id).
 
 ## Upstream dependencies (check on every SciNote upgrade)
 
@@ -345,9 +356,13 @@ Enabled features: the flag names above and their gates (`UserGroup.enabled?`, `L
 (the add-on refuses to boot if it disappears). `test/enabled_features_check.rb` asserts all of them.
 
 protocols.io: `Protocol.protocols_io_enabled?` (`PROTOCOLS_IO_ACCESS_TOKEN`), `ProtocolImporters::AttachmentsBuilder.generate`,
-`ExternalProtocolsController#show/new/create` and their JSON contract (`base_uri`, `html`; `protocolsio.js`), the iframe
-`iframe.preview-iframe` in `protocols/index/_protocolsio_modal_body`, `div.import-protocol-preview-description` and the
-`steps_assets` local in `protocol_importers/_import_form`, `ProtocolImporters::ProtocolsIo::V3::ApiClient` (HTTParty class options).
+`ExternalProtocolsController#index/show/new/create` and their JSON contract (`base_uri`, `html`; `protocolsio.js`), the iframe
+`iframe.preview-iframe` in `protocols/index/_protocolsio_modal_body`, `div.import-protocol-preview-description` in
+`protocol_importers/_import_form`, `div.protocol-card` (`data-id`, `data-show-protocol-id`) in `protocol_importers/_protocol_card`,
+`ProtocolImporters::ProtocolsIo::V3::ApiClient` (HTTParty class options; `single_protocol`, `protocol_html_preview`, private
+`check_for_response_errors` / `with_handle_network_errors`, redefined on the class), `V3::ProtocolNormalizer#normalize_protocol` /
+`#normalize_list` (redefined, core's originals called), the normalized-hash contract of `ProtocolIntermediateObject` and
+`TablesBuilder` (drops the first row and column), the source key `protocolsio/v3`.
 
 Create with AI (hidden): `data-e2e="e2e-BT-topToolbar-import_ai"` inside `data-e2e="e2e-CO-topToolbar"` (`protocols/table.vue`,
 `shared/datatable/toolbar.vue`), the menu item `li > button > .sn-icon-ai` in the `.dropdown-menu` after

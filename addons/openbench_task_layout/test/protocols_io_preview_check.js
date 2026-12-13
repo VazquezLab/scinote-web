@@ -3,7 +3,7 @@
 // modal JS (protocols/protocolsio.js) under the app's real CSP, with the three protocols.io JSON answers stubbed by route.fulfill, so
 // no token is needed and nothing reaches protocols.io. Run with the Playwright MCP: browser_run_code_unsafe with this file as
 // `filename`. FIXTURES: the directory written by test/protocols_io_preview_fixtures.rb (modal.json, list.json, show.json, one.png;
-// show.json's html is OpenbenchTaskLayout::ProtocolsIo.clean_preview of a hostile sample). PASSWORD_FILE holds the admin password (served by route.fulfill, filled in inside the page). Returns { failures, report }.
+// show.json's html is OpenbenchTaskLayout::ProtocolsIo.render_preview of the synthetic v4 fixture plus a hostile step). PASSWORD_FILE holds the admin password (served by route.fulfill, filled in inside the page). Returns { failures, report }.
 async (page) => {
   const BASE = 'http://127.0.0.1:3000';
   const EMAIL = 'admin@example.org';
@@ -19,8 +19,7 @@ async (page) => {
     await ctx.route(/\/protocols\/protocolsio(\?|$)/, (r) => r.fulfill({ path: FIXTURES + '/modal.json', contentType: 'application/json' }));
     await ctx.route(/\/list_external_protocol(\?|$)/, (r) => r.fulfill({ path: FIXTURES + '/list.json', contentType: 'application/json' }));
     await ctx.route(/\/show_external_protocol(\?|$)/, (r) => r.fulfill({ path: FIXTURES + '/show.json', contentType: 'application/json' }));
-    await ctx.route(/^https:\/\/files\.protocols\.io\//, (r) => r.fulfill({ path: FIXTURES + '/one.png', contentType: 'image/png' }));
-    await ctx.route(/^https:\/\/(?!files\.protocols\.io)[^/]*\//, (r) => { fail('unexpected external request ' + r.request().url()); r.abort(); });
+    await ctx.route(/^https:\/\//, (r) => { fail('unexpected external request ' + r.request().url()); r.abort(); });
     const p = await ctx.newPage();
     const dialogs = [];
     const consoleErrors = [];
@@ -65,26 +64,30 @@ async (page) => {
     const frame = await (await p.$('iframe.preview-iframe')).contentFrame();
     const f = await frame.evaluate(() => ({
       text: document.body.innerText, url: location.href,
-      img: (document.querySelector('img[src^="https://files.protocols.io/"]') || {}).naturalWidth || 0,
+      imgs: document.querySelectorAll('img').length,
+      links: document.querySelectorAll('a').length,
       scripts: document.querySelectorAll('script').length,
       hrefs: document.querySelectorAll('[href]').length - document.querySelectorAll('base[href]').length
     }));
     report.frame = f;
-    if (!['Step one text', 'Linked label', 'styled', 'svgtext'].every((t) => f.text.includes(t))) fail('preview text missing');
-    if (f.img !== 1) fail('protocols.io image did not load');
+    const want = ['OBT synthetic plasmid check', 'Thaw the synthetic buffer QX', 'Step 1: Preparation', 'Hostile step text',
+      'Linked label', 'styled', 'svgtext', 'Gel image'];
+    if (!want.every((t) => f.text.includes(t))) fail('preview text missing');
+    if (f.imgs !== 0 || f.links !== 0) fail('images or links left in the preview');
     if (f.scripts !== 0 || f.hrefs !== 0) fail('scripts or links left in the preview');
+    if (/allow-scripts/.test(report.sandbox || '')) fail('sandbox allows scripts');
     // interactions inside the preview: a former link and the form submit change nothing and request nothing
     // (element clicks: the preview may be scrolled out of view)
     if (frame !== previewFrame) fail('the preview iframe was replaced');
     interacting = true;
     report.clicked = await frame.evaluate(() => {
-      const a = [...document.querySelectorAll('a')].find((x) => x.textContent.includes('Linked label'));
+      const a = [...document.querySelectorAll('*')].reverse().find((x) => x.textContent.includes('Linked label'));
       const b = document.querySelector('button');
       if (a) a.click();
       if (b) b.click();
       return { link: !!a, button: !!b };
     }).catch((e) => ({ error: String(e) }));
-    if (report.clicked.error || !report.clicked.link) fail('could not click the former link: ' + JSON.stringify(report.clicked));
+    if (report.clicked.error || !report.clicked.link) fail('could not click the former link text: ' + JSON.stringify(report.clicked));
     if (report.clicked.button) fail('a form button survived the cleaning');
     await p.waitForTimeout(1500);
     interacting = false;
@@ -100,12 +103,9 @@ async (page) => {
     report.obtRequests = after.filter((u) => (sameOrigin(u) && /\/obt-/.test(u)) || /evil\.example/.test(u));
     if (report.obtRequests.length) fail('requests from the preview: ' + report.obtRequests.join(' '));
     report.requestsAfterClick = after.filter(sameOrigin).map((u) => u.replace(BASE, ''));
-    // every request the preview frame made: only the routed protocols.io image
+    // the preview frame makes no request at all (no images, links, scripts or styles survive the cleaning)
     report.fromPreview = fromPreview;
-    // exactly the one image the cleaned sample keeps
-    if (JSON.stringify(fromPreview) !== JSON.stringify(['https://files.protocols.io/obt-check.png'])) {
-      fail('preview frame requests: ' + JSON.stringify(fromPreview));
-    }
+    if (fromPreview.length) fail('preview frame requests: ' + JSON.stringify(fromPreview));
     // the parent must not have fetched anything named in the preview (jQuery script fetches would come from the main frame)
     const parentObt = after.filter((u) => /\/obt-/.test(u) && !u.startsWith('https://files.protocols.io/'));
     if (parentObt.length) fail('requests for preview resources: ' + parentObt.join(' '));
