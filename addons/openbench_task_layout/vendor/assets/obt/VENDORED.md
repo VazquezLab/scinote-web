@@ -31,3 +31,5 @@ imports it), @tiptap/y-tiptap 3.3.1, marked 17.0.6 (@tiptap/markdown's own depen
 except to this SciNote instance and its sync server.
 
 Replaced: the earlier Toast UI Editor bundle (deprecated upstream; removed at the collaborative-Notes cutover, still in git history).
+
+Editor font (`fonts/`, MesloLGS NF WOFF2, not built here): provenance, conversion and licenses in [`fonts/README.md`](fonts/README.md).

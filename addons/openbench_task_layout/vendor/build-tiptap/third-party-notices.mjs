@@ -89,4 +89,7 @@ for (const [text, ps] of sorted) {
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   lines.push(`### ${ps.map(id).join(', ')}`, '', fence + 'text', text, fence, '');
 }
+// The editor font is not bundled by esbuild: a pointer to its own record (provenance and license texts live beside the font files).
+lines.push('## Fonts (not part of the bundles)', '', 'MesloLGS NF, the editor font: provenance, modifications and license texts in ' +
+  '[`vendor/assets/obt/fonts/README.md`](vendor/assets/obt/fonts/README.md) and [`vendor/assets/obt/fonts/LICENSE`](vendor/assets/obt/fonts/LICENSE).', '');
 process.stdout.write(lines.join('\n'));

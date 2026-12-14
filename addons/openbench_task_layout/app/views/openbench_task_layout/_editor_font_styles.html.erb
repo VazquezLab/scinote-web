@@ -1,0 +1,20 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Editor font: MesloLGS NF (vendor/assets/obt/fonts/README.md) for the editors' writing surfaces only; UI chrome keeps SciNote's font.
+    The id "font-css-pack" is load-bearing: core's TinyMCE wrappers (packs/tiny_mce.js and vue/shared/tinymce_editor.vue,
+    initCssOverrides) append $('#font-css-pack').clone() to every editor iframe's <head>, so this one element also styles the inside
+    of each TinyMCE iframe (body.mce-content-body). Nothing in core renders that id. Rendered at most once per page.
+    data-turbolinks-track="reload": Turbolinks keeps <head> styles across visits and would append a changed copy (new font digest) next to
+    the old one, leaving two elements with that id; a tracked element that changed makes Turbolinks do a full page load instead. %>
+<% unless @obt_editor_font_styles %>
+<% @obt_editor_font_styles = true %>
+<% versions = OpenbenchTaskLayout::NotesController.font_versions %>
+<% font_url = ->(face) { name = "MesloLGS-NF-#{face}.woff2"; [main_app.obt_asset_path(name), versions[name]].compact.join('?v=') } %>
+<style id="font-css-pack" data-turbolinks-track="reload">
+<% [['Regular', 400, 'normal'], ['Bold', 700, 'normal'], ['Italic', 400, 'italic'], ['BoldItalic', 700, 'italic']].each do |face, weight, style| %>
+  @font-face { font-family: "MesloLGS NF"; src: url("<%= font_url.call(face) %>") format("woff2"); font-weight: <%= weight %>; font-style: <%= style %>; font-display: swap; }
+<% end %>
+  body.mce-content-body, #obt-editor .tiptap, #obt-fallback, .label-textarea {
+    font-family: "MesloLGS NF", Menlo, Monaco, Consolas, "Courier New", monospace;
+  }
+</style>
+<% end %>

@@ -377,3 +377,11 @@ modals showing `errors.join(', ')` (`storage_locations/modals/assign.vue`) and `
 of that controller are re-implemented in the add-on (copies of core's actions plus the locked re-read): diff them against core on
 every upgrade. If an upgrade ever stores positions in another shape or on non-grid placements, revisit the index predicate. Run
 `test/storage_slot_race_check.rb` after an upgrade.
+
+## Editor font
+
+MesloLGS NF ("MesloLGS-NFPL", the powerlevel10k Nerd Font) is the default font of the editors' writing surfaces (collaborative Notes and
+its fallback, every TinyMCE editor, the label template ZPL editor); UI chrome keeps SciNote's font. Files, provenance, licenses and the
+open licensing questions to settle before publishing: `vendor/assets/obt/fonts/` (README.md, LICENSE). Wiring:
+`app/overrides/layouts/editor_font.rb`; check: `test/editor_font_check.js` (run it after a core upgrade: the TinyMCE part relies on core
+cloning `#font-css-pack` into each editor iframe).

@@ -2,12 +2,23 @@
 # frozen_string_literal: true
 
 module OpenbenchTaskLayout
-  # Serves the add-on's built assets (notes.js / notes.css). The former Toast UI Notes JSON endpoints are retired by the
-  # collaborative-Notes cutover: a tab opened before it gets 410 Gone and cannot read or write through them.
+  # Serves the add-on's built assets (notes.js / notes.css) and the editor font (FONT_FILES). The former Toast UI Notes JSON endpoints are
+  # retired by the collaborative-Notes cutover: a tab opened before it gets 410 Gone and cannot read or write through them.
   class NotesController < ::ApplicationController
     ASSET_DIR = OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt')
-    ASSET_TYPES = { '.js' => 'text/javascript', '.css' => 'text/css' }.freeze
+    ASSET_TYPES = { '.js' => 'text/javascript', '.css' => 'text/css', '.woff2' => 'font/woff2' }.freeze
     ASSET_FILES = %w(notes.js notes.css notes-boot.js float-nav.js).freeze   # only the shipped files, by exact name
+    # editor font (vendor/assets/obt/fonts/README.md): served name => path below ASSET_DIR
+    FONT_FILES = %w(Regular Bold Italic BoldItalic).to_h { |f| ["MesloLGS-NF-#{f}.woff2", "fonts/MesloLGS-NF-#{f}.woff2"] }.freeze
+
+    # served font name => first 12 hex digits of its sha256 (the `?v=` of its URL), computed once per process, not per page render;
+    # nil for a missing file (its URL then has no version and the asset action answers 404)
+    def self.font_versions
+      @font_versions ||= FONT_FILES.to_h do |name, file|
+        path = ASSET_DIR.join(file)
+        [name, path.file? ? Digest::SHA256.file(path).hexdigest[0, 12] : nil]
+      end.freeze
+    end
     GONE = { error: 'gone', message: 'Notes moved to the collaborative editor; reload the page' }.freeze
 
     # Rails refuses non-XHR GETs that return JavaScript (cross-origin <script> protection); the asset action serves static, non-secret
@@ -19,8 +30,9 @@ module OpenbenchTaskLayout
 
     def asset
       name = params[:file].to_s
-      path = ASSET_DIR.join(name)
-      return head :not_found unless ASSET_FILES.include?(name) && path.file?
+      file = ASSET_FILES.include?(name) ? name : FONT_FILES[name]
+      path = file && ASSET_DIR.join(file)
+      return head :not_found unless path&.file?
 
       expires_in 1.hour, public: false
       send_file path, type: ASSET_TYPES[File.extname(name)], disposition: 'inline'
