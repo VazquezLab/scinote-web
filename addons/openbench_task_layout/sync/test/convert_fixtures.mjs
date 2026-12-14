@@ -214,5 +214,96 @@ ok('schema v2 fingerprint listed as compatible', COMPATIBLE_SCHEMA_FPS.includes(
   ok('token in a callout title stays text; in the content it is a mention', j.includes('"type":"detailsSummary","content":[{"type":"text","text":"[@user~a1B]"}]') && j.includes('"type":"mention"'), j);
 }
 
+// 14. schema v4: science blocks (plan-v35..v38). Mirror shape: div.obt-block--<kind> > p.obt-block__title + pre.obt-block__data
+{
+  const e = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const blk = (kind, title, data) => `<div class="obt-block obt-block--${kind}"><p class="obt-block__title">${title}</p><pre class="obt-block__data">${e(data)}</pre></div>`;
+  const view = '{"name":"Overview","zoom":1.25,"pan":{"x":10,"y":-5.5},"positions":{"a":{"x":1,"y":2},"b":{"x":30,"y":4}}}';
+  const net = `{"format":"obt-network/1","elements":[{"data":{"id":"a","label":"Gene A"}},{"data":{"id":"b"}},{"data":{"id":"ab","source":"a","target":"b"}}],"views":[{"id":"vone0000000","data":${view}},{"id":"vtwo0000000","data":${view}}],"lastView":"vtwo0000000"}`;
+  const B = {
+    structure: blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1CRN","style":"cartoon"}'),
+    structureEmpty: blk('structure', 'Protein structure (no PDB ID)', '{"pdbId":null,"style":"cartoon"}'),
+    timer: blk('timer', 'Timer: Incubate at 37 °C — 30 min', '{"id":"tabcdefghij","label":"Incubate at 37 °C","seconds":1800}'),
+    timerEmpty: blk('timer', 'Timer — 1 min', '{"id":null,"label":"","seconds":60}'),
+    alignment: blk('alignment', 'Sequence alignment: 2 sequences, 8 columns', '>seq_one synthetic\nACGT--GT\n>seq_two\nACGTTTGT'),
+    alignmentEmpty: blk('alignment', 'Sequence alignment (empty)', ''),
+    network: blk('network', 'Network: 2 nodes, 1 edge (2 saved views)', net),
+    networkEmpty: blk('network', 'Network: 0 nodes, 0 edges', '{"format":"obt-network/1","elements":[],"views":[],"lastView":null}')
+  };
+  const TYPE = { structure: 'obtStructure', timer: 'obtTimer', alignment: 'obtAlignment', network: 'obtNetwork' };
+  for (const [name, html] of Object.entries(B)) {
+    const c = htmlToUpdate(`<p>before</p>${html}<p>after</p>`);
+    ok(`block ${name}: lossless`, !c.report.lossy, JSON.stringify(c.report));
+    ok(`block ${name}: a block node`, c.json.content[1]?.type === TYPE[name.replace(/Empty$/, '')], JSON.stringify(c.json.content[1]).slice(0, 200));
+    const d = docFrom(c.update), m = ydocToHtml(d);
+    ok(`block ${name}: mirror identical`, m === `<p>before</p>${html}<p>after</p>`, m);
+    ok(`block ${name}: schemaIssues clean`, schemaIssues(d).length === 0, JSON.stringify(schemaIssues(d)));
+    const rs = restoredState(Y.encodeStateAsUpdate(d));
+    ok(`block ${name}: restorable`, rs.issues.length === 0 && rs.html === m, JSON.stringify(rs.issues));
+    ok(`block ${name}: reseed same document`, JSON.stringify(htmlToUpdate(m).json) === JSON.stringify(c.json));
+  }
+  ok('network views are child nodes with their ids', JSON.stringify(htmlToUpdate(B.network).json).includes('"type":"obtNetworkView","attrs":{"viewId":"vone0000000","data":"{\\"name\\":\\"Overview\\"'));
+  const all = Object.values(B).join(''), once = roundTrip(all);
+  ok('v4 mirror is a fixed point', once === roundTrip(once));
+  // strict: anything but the exact shape, title and data is not a block (lossy, reported)
+  for (const [name, html] of [
+    ['title mismatch', blk('structure', 'Protein structure 1CRN', '{"pdbId":"1CRN","style":"cartoon"}')],
+    ['lower-case id', blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1crn","style":"cartoon"}')],
+    ['extra key', blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1CRN","style":"cartoon","x":1}')],
+    ['invalid JSON', blk('timer', 'Timer — 1 min', '{"id":null,"label":"",')],
+    ['pretty JSON', blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId": "1CRN", "style": "cartoon"}')],
+    ['missing title', '<div class="obt-block obt-block--structure"><pre class="obt-block__data">{"pdbId":"1CRN","style":"cartoon"}</pre></div>'],
+    ['extra element', blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1CRN","style":"cartoon"}').replace('</pre>', '</pre><p>x</p>')],
+    ['extra attribute', blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1CRN","style":"cartoon"}').replace('class="obt-block obt-block--structure"', 'class="obt-block obt-block--structure" style="color: red"')],
+    ['unknown kind', blk('plot', 'Plot', '{}')],
+    ['invalid FASTA', blk('alignment', 'Sequence alignment: 1 sequence, 4 columns', '>a\nAC1T')],
+    ['201 sequences', blk('alignment', 'Sequence alignment: 201 sequences, 1 column', Array.from({ length: 201 }, (_, i) => `>s${i}\nA`).join('\n'))],
+    ['dangling edge', blk('network', 'Network: 1 node, 1 edge', '{"format":"obt-network/1","elements":[{"data":{"id":"a"}},{"data":{"id":"e","source":"a","target":"zz"}}],"views":[],"lastView":null}')],
+    ['501 elements', blk('network', 'Network: 501 nodes, 0 edges', JSON.stringify({ format: 'obt-network/1', elements: Array.from({ length: 501 }, (_, i) => ({ data: { id: `n${i}` } })), views: [], lastView: null }))],
+    ['duplicate view ids', blk('network', 'Network: 0 nodes, 0 edges (2 saved views)', JSON.stringify({ format: 'obt-network/1', elements: [], views: [0, 1].map((i) => ({ id: 'vsame000000', data: { name: `V${i}`, zoom: 1, pan: { x: 0, y: 0 }, positions: {} } })), lastView: null }))],
+    ['comment inside the title', blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1CRN","style":"cartoon"}').replace('Protein structure 1CRN', 'Protein structure 1CRN<!-- x -->')],
+    ['network without format', blk('network', 'Network: 0 nodes, 0 edges', '{"elements":[],"views":[],"lastView":null}')]])
+    ok(`block ${name}: reported lossy, not a block`, htmlToUpdate(html).report.lossy && !JSON.stringify(htmlToUpdate(html).json).includes('"type":"obt'), JSON.stringify(htmlToUpdate(html).report));
+  // more than LIMITS.networkViews (10) views - two offline saves past the creation cap - still reads and round-trips (the cap is for creating)
+  {
+    const over = blk('network', 'Network: 0 nodes, 0 edges (11 saved views)', JSON.stringify({ format: 'obt-network/1', elements: [], views: Array.from({ length: 11 }, (_, i) => ({ id: `vview${String(i).padStart(6, '0')}`, data: { name: `V${i}`, zoom: 1, pan: { x: 0, y: 0 }, positions: {} } })), lastView: null }));
+    const c = htmlToUpdate(over);
+    ok('11 views (over the creation cap): lossless block', !c.report.lossy && c.json.content[0]?.type === 'obtNetwork' && c.json.content[0].content.length === 11, JSON.stringify(c.report));
+    ok('11 views: mirror identical', ydocToHtml(docFrom(htmlToUpdate(`<p>x</p>${over}<p>y</p>`).update)) === `<p>x</p>${over}<p>y</p>`);
+  }
+  // ProseMirror's clipboard marker on a copied block: the editor reads it as the block (paste), the converter still reports it (a stored
+  // mirror never has it: core's sanitizer strips data-*), so it never reseeds a note
+  ok('clipboard attribute: reported lossy by the converter', htmlToUpdate(blk('structure', 'Protein structure 1CRN (cartoon)', '{"pdbId":"1CRN","style":"cartoon"}').replace('class="obt-block obt-block--structure"', 'class="obt-block obt-block--structure" data-pm-slice="0 0 []"')).report.lossy);
+  // junk attribute values (only a tampered client can write them) read as the normalised empty block EVERYWHERE (v34 §13 precedent)
+  {
+    const d = docFrom(htmlToUpdate(B.structure + B.timer + B.alignment + B.network).update);
+    const f = d.getXmlFragment('default');
+    f.get(0).setAttribute('pdbId', 'NOPE!'); f.get(1).setAttribute('seconds', -5); f.get(2).setAttribute('fasta', '>a\n12');
+    f.get(3).setAttribute('elements', '{"x":1}'); f.get(3).get(0).setAttribute('data', 'not json');
+    const m = ydocToHtml(d);
+    ok('junk: structure shows no PDB ID', m.includes('<p class="obt-block__title">Protein structure (no PDB ID)</p>'), m);
+    ok('junk: timer falls back to 1 min', m.includes('{&quot;id&quot;:&quot;tabcdefghij&quot;,&quot;label&quot;:&quot;Incubate at 37 °C&quot;,&quot;seconds&quot;:60}') || m.includes('"seconds":60'), m);
+    ok('junk: alignment empty, network without elements, unreadable view left out', m.includes('Sequence alignment (empty)') && m.includes('Network: 0 nodes, 0 edges (1 saved view)'), m);
+    ok('junk: no schema lock', schemaIssues(d).length === 0, JSON.stringify(schemaIssues(d)));
+    ok('junk: reseed lossless', !htmlToUpdate(m).report.lossy, JSON.stringify(htmlToUpdate(m).report));
+    const rs = restoredState(Y.encodeStateAsUpdate(d));
+    ok('junk: restore works and shows the same', rs.issues.length === 0 && rs.html === m, JSON.stringify(rs.issues));
+  }
+  // what core's sanitizer stores is the same markup (div / p / pre + class kept) -> the copy reseeds to the same document
+  ok('v4 mirror with every block reseeds to the same document', JSON.stringify(htmlToUpdate(ydocToHtml(docFrom(htmlToUpdate(all).update))).json) === JSON.stringify(htmlToUpdate(all).json));
+  ok('schema v3 fingerprint listed as compatible', COMPATIBLE_SCHEMA_FPS.includes('e5d612e09b9091c2') && SCHEMA_FP !== 'e5d612e09b9091c2');
+}
+// 15. rollout: a Yjs state WRITTEN BY THE SCHEMA-v3 CONVERTER (fixtures/v3_state.json, generated with the pre-change bundle) opens,
+// mirrors identically and restores under v4
+{
+  const v3 = JSON.parse(readFileSync(new URL('./fixtures/v3_state.json', import.meta.url), 'utf8'));
+  const d = docFrom(Buffer.from(v3.state, 'base64'));
+  ok('v3 state: fingerprint listed compatible', COMPATIBLE_SCHEMA_FPS.includes(v3.fp));
+  ok('v3 state: no schema issues under v4', schemaIssues(d).length === 0, JSON.stringify(schemaIssues(d)));
+  ok('v3 state: v4 mirror identical to the v3 mirror', ydocToHtml(d) === v3.mirror, `\n${ydocToHtml(d)}\n${v3.mirror}`);
+  const rs = restoredState(Buffer.from(v3.state, 'base64'));
+  ok('v3 state: restorable under v4', rs.issues.length === 0 && rs.html === v3.mirror, JSON.stringify(rs.issues));
+}
+
 console.log(`SUMMARY: ${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

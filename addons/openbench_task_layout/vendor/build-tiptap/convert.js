@@ -15,14 +15,16 @@ import { schemaExtensions, schemaFingerprint, SCHEMA_VERSION, FIELD } from './sc
 export const SCHEMA_FP = schemaFingerprint();
 // Fingerprints of EARLIER schemas whose stored notes have been VERIFIED to be edited safely by this one (add one only after checking
 // that its attribute semantics are unchanged); any other recorded fingerprint locks the note read-only.
-export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b"];   // + v2 (schema v3 only adds the three callout node types: checked by test/schema_v3_additions_check.mjs)   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
+export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2"];   // + v3 (schema v4 only adds the five science node types: test/schema_v4_additions_check.mjs)   // + v2 (schema v3 only adds the three callout node types: checked by test/schema_v3_additions_check.mjs)   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
 // EXPLICIT conversion version: bump on ANY change to how HTML becomes a document (parse rules, token handling, normalization).
 // It is part of the room identity, so a different conversion of the same HTML is a different note history (never merged).
-export const CONVERT_VERSION = 2;   // 2: Critical / Pause callout markup (callout.js) parses to details nodes
+export const CONVERT_VERSION = 3;   // 2: Critical / Pause callout markup (callout.js) parses to details nodes
+                                    // 3: science block markup (science.js) parses to block nodes
 import { ObtMention, validMention, tokenFor } from './mention-node.js';
 import { PRESERVED_PROPS, parseDecls } from './legacy.js';
 import { canon, canonDiff } from './canon.js';
 import { withLabels } from './callout.js';
+import { BLOCK_TYPES, blockParts } from './science.js';
 export const canonApi = { canon, canonDiff };
 
 // The mirror writes mentions as SciNote's own token text, which core renders/links with its own permission checks.
@@ -52,9 +54,9 @@ const INLINE_STYLE_PROPS = new Set(['color', 'background-color', 'text-decoratio
 const BLOCK_ATTRS = ['style=block', 'dir'];
 const CELL = ['colspan', 'rowspan', 'colwidth', 'data-colwidth', ...BLOCK_ATTRS];
 const SUPPORTED = {
-  p: [...BLOCK_ATTRS, 'class=callout-summary'], h1: BLOCK_ATTRS, h2: BLOCK_ATTRS, h3: BLOCK_ATTRS, h4: BLOCK_ATTRS, h5: BLOCK_ATTRS, h6: BLOCK_ATTRS,
-  blockquote: BLOCK_ATTRS, ul: BLOCK_ATTRS, ol: ['start', 'type', ...BLOCK_ATTRS], li: [...BLOCK_ATTRS, 'class=task'], hr: [], br: [], div: ['class=callout'],
-  strong: [], b: [], em: [], i: [], s: [], strike: [], del: [], u: [], sub: [], sup: [], code: ['class=language-under-pre'], pre: ['class=language'],
+  p: [...BLOCK_ATTRS, 'class=callout-summary', 'class=block-title'], h1: BLOCK_ATTRS, h2: BLOCK_ATTRS, h3: BLOCK_ATTRS, h4: BLOCK_ATTRS, h5: BLOCK_ATTRS, h6: BLOCK_ATTRS,
+  blockquote: BLOCK_ATTRS, ul: BLOCK_ATTRS, ol: ['start', 'type', ...BLOCK_ATTRS], li: [...BLOCK_ATTRS, 'class=task'], hr: [], br: [], div: ['class=callout', 'class=block'],
+  strong: [], b: [], em: [], i: [], s: [], strike: [], del: [], u: [], sub: [], sup: [], code: ['class=language-under-pre'], pre: ['class=language', 'class=block-data'],
   a: ['href', 'target', 'rel', 'id'], img: ['src', 'alt', 'title', 'width', 'height', 'data-mce-token', 'data-source-type', 'class=img-responsive'],
   table: ['style=block', 'border'], thead: [], tbody: [], tfoot: [], tr: ['style=block'], th: CELL, td: CELL,
   colgroup: [], col: ['style=width'],
@@ -72,6 +74,9 @@ function conversionIssues(root) {
         || (name === 'style' && allowed.includes('style=inline') && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== 'text-decoration' || /^(underline|line-through)$/.test(v))))
         || (name === 'class' && allowed.includes('class=callout') && /^obt-callout( obt-callout--(critical|pause))?$|^obt-callout__content$/.test(value.trim()))
         || (name === 'class' && allowed.includes('class=callout-summary') && /^obt-callout__(summary|label)$/.test(value.trim()))
+        || (name === 'class' && allowed.includes('class=block') && /^obt-block obt-block--(structure|alignment|timer|network)$/.test(value))   // science blocks (science.js)
+        || (name === 'class' && allowed.includes('class=block-title') && value === 'obt-block__title')
+        || (name === 'class' && allowed.includes('class=block-data') && value === 'obt-block__data')
         || (name === 'class' && allowed.includes('class=language-under-pre') && el.parentElement?.tagName.toLowerCase() === 'pre' && /^language-[\w+-]{1,30}$/.test(value.trim()))
         || (name === 'style' && allowed.includes('style=width') && (value.trim() === '' || WIDTH_STYLE.test(value)))
         || (name === 'class' && allowed.includes('class=obt-mention') && value.trim() === 'obt-mention')
@@ -85,7 +90,9 @@ function conversionIssues(root) {
   return [...issues].sort();
 }
 const norm = (t) => (t || '').replace(/\s+/g, ' ').trim();
-const jsonText = (n) => (n.type === 'text' ? n.text : n.type === 'mention' ? ' ' : (n.content || []).map(jsonText).join(' '));
+// (a science block's text is its generated title + data, as in its mirror)
+const jsonText = (n) => (n.type === 'text' ? n.text : n.type === 'mention' ? ' ' : BLOCK_TYPES.includes(n.type) ? (({ title, data }) => `${title} ${data}`)(blockParts(n))
+  : (n.content || []).map(jsonText).join(' '));
 
 // Apply the normalizations the browser editor would otherwise perform on load (each would be an unrequested write by the first
 // editor who merely opens the note): prosemirror-tables' fixTables, and TrailingNode's empty paragraph after a non-paragraph last block.

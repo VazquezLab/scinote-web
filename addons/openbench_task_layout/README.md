@@ -47,10 +47,34 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   normally; open tabs of the old build go read-only and reload). Markdown export now keeps sub/superscripts (`H<sub>2</sub>O`), writes code
   blocks with tilde fences (a "```" line inside no longer breaks re-import), normalizes import languages to one word, and asks before
   exporting merged table cells / shortening legacy code languages. Not in this phase: drag handle / block moves (Yjs has no move: a
-  collaborator's concurrent edit in a moved block could be lost), font size / family, science blocks (phase 1b).
+  collaborator's concurrent edit in a moved block could be lost), font size / family.
   Checks: `test/notes_toolbar_v23_check.js` (Playwright, two editors + viewer), `test/notes_markdown_v23_unit.mjs`,
   `test/schema_v3_additions_check.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
   `test/notes_toolbar_v23_reseed.mjs`, rollout / restore `test/notes_toolbar_v23_rollout_check.js` (fixture `test/notes_toolbar_v23_fixtures.rb`).
+- **Science blocks** (phase 1b, editor schema v4, additions only): Insert -> **Timer…**, **Protein structure…**, **Sequence
+  alignment…**, **Network / pathway…** (also on "+" and "/"), More -> **Aggregate time**. Each block is one atom stored for SciNote as
+  `<div class="obt-block obt-block--<kind>"><p class="obt-block__title">generated title</p><pre
+  class="obt-block__data">data</pre></div>` (kept by core's sanitizer, so the fallback, version viewer, reports, copies and shareable
+  links show the title and the data) and in Markdown as one fenced block (`obt-structure`, `obt-timer`, `obt-alignment`,
+  `cytoscape-json`). *Protein structure*: a PDB ID + style; the 3D view (Mol*, `notes-molstar.js`, loaded only on "Load 3D structure")
+  downloads `https://files.rcsb.org/download/<ID>.cif` on that click only - the ONLY request any Notes code makes outside this SciNote
+  instance (`connect-src` is extended by exactly that host, app-wide); offline / no WebGL show a message and the RCSB link. *Sequence
+  alignment*: FASTA (at most 200 sequences, 10,000 residues each and 512 KB in all), residue colours, 100-column pages, plain-text
+  view. *Network*: Cytoscape.js elements JSON (at most 500 elements; `notes-cytoscape.js` loaded on "Show interactive view"), up to 10
+  named views saved in the note (each a separate child holding its name and geometry as one value, so two people saving different
+  views both keep theirs, and replacing a view that someone else re-saved meanwhile is refused), the last picked view, and a text list
+  of nodes and edges. The 10-view limit applies to saving a new view: two offline saves may leave 11 or more, which are all kept,
+  shown and deletable. *Timer*: the note stores only label + duration; the countdown is per person and per browser (local storage),
+  never written to the note. *Aggregate time*: sums the durations in the selection ("5 min", "1:30 h", ranges count their larger end,
+  "1 h 30 min" is one duration, timers in the selection included) and inserts the total as plain text. Edit dialogs refuse a save if
+  someone changed the block meanwhile ("Updated by a collaborator" marks the block). Checks: `test/notes_science_blocks_check.js`
+  (Playwright, two editors + viewer, synthetic mmCIF via route), `test/notes_science_blocks_unit.mjs`,
+  `test/schema_v4_additions_check.mjs`, `sync/test/convert_fixtures.mjs` (sections 14-15), `sync/test/size_limit_check.mjs` (case k),
+  real path `test/notes_science_blocks_realpath.rb` + `test/notes_science_blocks_reseed.mjs`.
+- **Known limitations of science blocks.** A block's data is replaced as a whole: two people editing the same block's data at the same
+  moment -> the later save wins (the other sees "Updated by a collaborator"; a stale dialog refuses to save). A copied or imported timer
+  gets a new id (its countdown starts fresh). The whole note must still fit core's 1,000,000-character description, so a few large
+  alignments can fill it (the 512 KB alignment cap keeps one block well under it).
 - **Restore an earlier version** (Versions -> "Restore this version"): periodic snapshots taken since the feature exists and every
   "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the

@@ -186,6 +186,10 @@ export function insertBlock(editor, range, kind, arg) {
     case 'table': return place(editor, range, [buildTable(editor, arg.rows, arg.cols, arg.header)], 4);
     case 'plate': return place(editor, range, [buildPlate(editor, arg)], 4);
     case 'critical': case 'pause': return place(editor, range, [buildCallout(editor, kind)], 4);
+    // science blocks (science-views.js builds the node; the caret goes right after the atom)
+    case 'science': return place(editor, range, [arg], arg.nodeSize);
+    // a fixed text paragraph (Aggregate time)
+    case 'text': return place(editor, range, [p(editor, arg)], 1 + arg.length);
     case 'heading': return place(editor, range, [s.nodes.heading.create({ level: arg })], 1);
     case 'paragraph': return place(editor, range, [p(editor)], 1);
     case 'bulletList': case 'orderedList': {

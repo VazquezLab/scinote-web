@@ -289,6 +289,38 @@ try {
       rails.handlers.delete(202); A.close();
     }
   }
+  // k. science blocks (plan-v38 §10): A inserts one ~400 KB alignment, B (offline) inserts two; the merge exceeds the 1,000,000-character
+  //    HTML cap and is refused (no store request); deleting one block saves again. Then a lowered room cap is crossed by one block.
+  if (run('k')) {
+    const residues = 'ACDEFGHIKLMNPQRSTVWY'.repeat(500);                       // 10,000 synthetic residues
+    const fasta = (tag) => Array.from({ length: 40 }, (_, i) => `>${tag}${i}\n${residues}`).join('\n');   // ~400 KB, valid (40 x 10,000)
+    const block = (doc, tag) => doc.transact(() => { const el = new Y.XmlElement('obtAlignment'); el.setAttribute('fasta', fasta(tag)); doc.getXmlFragment('default').push([el]); });
+    const A = await client(S, 108), B = await client(S, 108);
+    A.clear(); A.para('science blocks over the cap');
+    ok('k: base saved', await saved(A));
+    const offline = new Y.Doc(); Y.applyUpdate(offline, Y.encodeStateAsUpdate(B.doc));   // B's state when it went offline
+    block(offline, 'b'); block(offline, 'c');
+    block(A.doc, 'a');
+    ok('k: A alone (one block) is saved', await saved(A));
+    const posts = storesOf(108).length;
+    Y.applyUpdate(B.doc, Y.encodeStateAsUpdate(offline));                    // B comes back: its two blocks merge with A's
+    ok('k: merged room holds three alignment blocks', !!await waitFor(() => A.frag().toArray().filter((n) => n.nodeName === 'obtAlignment').length === 3, 10_000));
+    const sq = A.flush(); const r = await A.reply(sq);
+    ok('k: merged note refused with the rendered-HTML count', r?.flushError === sq && /too large/.test(r.message) && r.message.includes('limit 1,000,000') && r.message.includes('rendered HTML'), JSON.stringify(r).slice(0, 300));
+    ok('k: no store request for the merged state', storesOf(108).length === posts);
+    A.doc.transact(() => { const f = A.frag(); for (let i = f.length - 1; i >= 0; i--) if (f.get(i).nodeName === 'obtAlignment') { f.delete(i, 1); break; } });
+    ok('k: after deleting one block the note is saved again', await saved(A));
+    const last = storesOf(108).at(-1);
+    ok('k: stored HTML carries two block mirrors', last && (last.body.html.match(/class="obt-block obt-block--alignment"/g) || []).length === 2);
+    A.close(); B.close(); offline.destroy();
+    const T2 = await startSync({ OBT_MAX_DOC_BYTES: '380000' });      // HARD ceiling 475,000: the block lands between save cap and ceiling
+    const C = await client(T2, 203);
+    C.clear(); C.para('small'); ok('k: lowered-cap room: base saved', await saved(C));
+    block(C.doc, 'd');                                                          // ~400 KB Yjs state: over the save cap, under the memory ceiling
+    const s2 = C.flush(); const r2 = await C.reply(s2);
+    ok('k: one block over the lowered room cap -> generic size message, no store request', r2?.flushError === s2 && r2.message === MSG_B && storesOf(203).length === 1, JSON.stringify(r2).slice(0, 300));
+    C.close();
+  }
   if (run('h')) {
     const E = await startSync({ OBT_MAX_STORE_BODY: '90000' });
     rails.seeds.set(301, `<p>${'b'.repeat(30_000)}</p>`);           // first save carries seed_html: ~40 KB base64 state + ~30 KB HTML + ~30 KB seed

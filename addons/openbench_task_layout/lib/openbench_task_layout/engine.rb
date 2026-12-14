@@ -103,6 +103,14 @@ module OpenbenchTaskLayout
         current = Array(policy&.directives&.[]('connect-src'))
         policy&.connect_src(*(current + [origin]).uniq)
       end
+      # Protein structure blocks (plan-v35): after a click, the browser downloads the mmCIF file from RCSB PDB. Only that one origin,
+      # connect-src only. App-wide on purpose: Turbolinks keeps the first page's CSP for later pages, so a per-page policy would fail.
+      rcsb = 'https://files.rcsb.org'
+      list = ::Extends::EXTERNAL_CONNECT_SERVICES
+      list << rcsb unless list.include?(rcsb)
+      policy = Rails.application.config.content_security_policy
+      current = Array(policy&.directives&.[]('connect-src'))
+      policy&.connect_src(*(current + [rcsb]).uniq)
     end
 
     # Routes are added to the host app, so SciNote's config/routes.rb stays untouched.

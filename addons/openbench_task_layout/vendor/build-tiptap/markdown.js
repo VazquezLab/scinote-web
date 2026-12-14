@@ -10,6 +10,8 @@ import Underline from '@tiptap/extension-underline';
 import { CodeBlock } from '@tiptap/extension-code-block';
 import Blockquote from '@tiptap/extension-blockquote';
 import { MD_KIND } from './callout.js';
+import { FENCES } from './science.js';
+import { parseStructure, parseTimer, parseAlignment, parseNetwork, newId } from './blocks.js';
 import { schemaExtensions } from './schema.js';
 import { MD_TOKEN, validMention, tokenFor } from './mention-node.js';
 
@@ -28,11 +30,31 @@ const MdUnderline = Underline.extend({ markdownTokenizer: { ...Underline.config.
 // (`python linenos` -> python, anything else -> none); export writes a TILDE fence one longer than the longest tilde run in the body
 // (a "```" line inside the code can no longer end it).
 export const normLanguage = (lang) => { const w = String(lang || '').trim().split(/\s+/)[0] || ''; return /^[\w+-]{1,30}$/.test(w) ? w : null; };
+// Science blocks (science.js): a fence whose info string is EXACTLY a reserved word and whose body is valid as written becomes the
+// block; anything else stays a code block. An ORDINARY code block whose language is a reserved word is exported as `<lang> obt-code`, so
+// it never turns into a block on re-import (the language normalisation below restores `<lang>`). Imported timers get fresh ids (a copy
+// never shares another timer's local countdown).
+const RESERVED = Object.fromEntries(Object.entries(FENCES).map(([type, word]) => [word, type]));
+function scienceBlock(token, h) {
+  // the info string AS WRITTEN (token.lang is unescaped by marked: "obt\\-timer" must not count)
+  const info = /^ {0,3}(?:`{3,}|~{3,})([^\n]*)/.exec(String(token.raw || ''))?.[1].trim() ?? '';
+  const type = Object.hasOwn(RESERVED, info) ? RESERVED[info] : null;
+  if (!type) return null;
+  const body = String(token.text || '');
+  switch (type) {
+    case 'obtStructure': { const a = parseStructure(body); return a && h.createNode(type, a); }
+    case 'obtAlignment': { const a = parseAlignment(body); return a && h.createNode(type, a); }
+    case 'obtTimer': { const a = parseTimer(body); return a && h.createNode(type, { ...a, timerId: newId('t') }); }
+    case 'obtNetwork': { const n = parseNetwork(body, { exact: false }); return n && h.createNode(type, n.attrs, n.views.map((v) => h.createNode('obtNetworkView', v))); }
+    default: return null;
+  }
+}
 const MdCodeBlock = CodeBlock.extend({
   parseMarkdown: (token, h) => {
     // (a fence may be indented up to 3 spaces, also inside list items: marked already classified the token as code)
     const raw = String(token.raw || '').replace(/^[ \t]+/, '');
     if (!raw.startsWith('```') && !raw.startsWith('~~~') && token.codeBlockStyle !== 'indented') return [];
+    if (token.codeBlockStyle !== 'indented') { const b = scienceBlock(token, h); if (b) return b; }
     return h.createNode('codeBlock', { language: normLanguage(token.lang) }, token.text ? [h.createTextNode(token.text)] : []);
   },
   renderMarkdown: (node) => {
@@ -40,7 +62,7 @@ const MdCodeBlock = CodeBlock.extend({
     let longest = 0, run = 0;                          // bounded scan (no spread of a huge match list)
     for (let i = 0; i < text.length; i++) { run = text[i] === '~' ? run + 1 : 0; if (run > longest) longest = run; }
     const fence = '~'.repeat(Math.max(3, longest + 1)), lang = normLanguage(node.attrs?.language);
-    return `${fence}${lang ? ` ${lang}` : ''}\n${text}\n${fence}`;
+    return `${fence}${lang ? ` ${lang}${Object.hasOwn(RESERVED, lang) ? ' obt-code' : ''}` : ''}\n${text}\n${fence}`;
   }
 });
 // Callouts (callout.js) are exported as a blockquote whose FIRST paragraph is exactly the marker line `[!CRITICAL] title`; on import such

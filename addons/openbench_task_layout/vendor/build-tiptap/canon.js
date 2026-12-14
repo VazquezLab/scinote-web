@@ -81,7 +81,8 @@ export function canon(html) {
         if (tag === 'colgroup') { walk(child, marks, pre, parentTag); continue; }
         // Critical / Pause callouts (callout.js): the callout and its content wrapper are structure (any other div is a transparent
         // wrapper); the class string is part of the token, so a changed kind or an unknown class is a difference
-        if (tag === 'div' && /(^|\s)obt-callout(__content)?(\s|$|--)/.test(child.getAttribute('class') || '')) {
+        // science blocks (science.js) likewise: `div.obt-block…` is structure, its title paragraph and data <pre> are ordinary blocks with class
+        if (tag === 'div' && /(^|\s)(obt-callout(__content)?(\s|$|--)|obt-block(\s|$))/.test(child.getAttribute('class') || '')) {
           out.push({ t: 'open', tag: 'div', cls: (child.getAttribute('class') || '').trim().replace(/\s+/g, ' '), s: normDecls(child.getAttribute('style')) });
           walk(child, marks, pre, 'div');
           out.push({ t: 'close', tag: 'div' });

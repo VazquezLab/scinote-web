@@ -17,6 +17,7 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import { watchConcurrentDuplicates } from './concurrent-dupes.js';
 import { mentionExtension, createNameStore, createResolver, closeMentionPicker } from './mention-ui.js';
 import { BrowserDetails } from './callout-view.js';
+import { scienceBrowserExtensions, remotePlugin, freshTimerIds, dropTimerCopy } from './science-views.js';
 import { createMenuShells, createToolbar, shortcutExtension } from './toolbar.js';
 import { slashExtension, closeSlash } from './slash.js';
 import { openPanel } from './ui.js';
@@ -143,8 +144,16 @@ async function main(root, statusEl, DEBUG, token) {
       };
     }
   });
+  // Science blocks (plan-v35): node views with local viewers; persisting controls only while editable (re-checked at commit)
+  const scienceCtx = {
+    editor: () => editor, canWrite: () => !!editor && !editor.isDestroyed && editor.isEditable && !stopped && !restoring,
+    owner: () => tb?.owner || null, notice: (t) => showNotice(t), say: (t) => tb?.say(t),
+    assets: () => ({ molstar: root.dataset.molstarUrl, cytoscape: root.dataset.cytoscapeUrl }),
+    storageKey: () => (cfg.user_id && cfg.doc ? `${cfg.user_id}:${cfg.doc}` : null)
+  };
+  const science = scienceBrowserExtensions(scienceCtx);
   // the SAME schema as the sync server; its fingerprint is sent on every authentication (another schema = read-only + reload)
-  const SCHEMA_FP = schemaFingerprint(schemaExtensions(mention, BrowserImage, BrowserDetails));
+  const SCHEMA_FP = schemaFingerprint(schemaExtensions(mention, BrowserImage, BrowserDetails, science));
   // Room identity (sha256 of the HTML the note was seeded from), announced by the server on connect. A local copy or draft built on
   // another identity is NEVER merged (server refuses it; drafts are keyed by it).
   let roomId = null;
@@ -1039,6 +1048,10 @@ async function main(root, statusEl, DEBUG, token) {
       blk('hr', 'Divider', 'Insert', ['divider', 'hr', 'line', 'rule'], 'divider'),
       blk('critical', 'Critical point', 'Lab blocks', ['critical', 'warning', 'caution'], 'critical'),
       blk('pause', 'Pause point', 'Lab blocks', ['pause', 'stop', 'freeze'], 'pause'),
+      ch('timer', 'Timer…', 'Lab blocks', ['timer', 'countdown', 'clock', 'incubation'], tb.timerChooser),
+      ch('structure', 'Protein structure…', 'Science', ['structure', 'protein', 'pdb', '3d', 'molecule'], tb.structureChooser),
+      ch('alignment', 'Sequence alignment…', 'Science', ['alignment', 'fasta', 'msa', 'sequences'], tb.alignmentChooser),
+      ch('network', 'Network / pathway…', 'Science', ['network', 'pathway', 'graph', 'cytoscape'], tb.networkChooser),
       { id: 'symbol', label: 'Symbol…', group: 'Inline', keywords: ['symbol', 'micro', 'degree', 'greek'], scope: 'inline', run: (t, r) => tb.symbolChooser(t, r || bar.getBoundingClientRect(), null) },
       { id: 'image', label: 'Insert image…', group: 'Inline', keywords: ['image', 'picture', 'photo', 'gel'], scope: 'inline', run: (t) => pickImage(t) }
     ];
@@ -1117,10 +1130,14 @@ async function main(root, statusEl, DEBUG, token) {
       handleDOMEvents: { paste: (view, e) => route(view, e.clipboardData, e, view.composing, () => view.state.selection.to),
                          drop: (view, e) => { const at = view.posAtCoords({ left: e.clientX, top: e.clientY }); return route(view, e.dataTransfer, e, !at, () => at.pos); } },
       transformPastedHTML: (html) => { const r = stripDroppedImages(html); droppedImages = r.count; return r.html; },
+      // a pasted / dropped COPY of a timer gets a fresh id (its local countdown is its own); an internal move keeps it
+      // timer copies get fresh ids: paste here; an internal drag only at its drop, once copy vs move is known (dropTimerCopy)
+      transformPasted: (slice, view) => (view?.dragging && slice === view.dragging.slice ? slice : freshTimerIds(slice)),
       handlePaste: (view, e, slice) => leftOut(e.clipboardData, slice),
-      handleDrop: (view, e, slice) => leftOut(e.dataTransfer, slice)
+      handleDrop: (view, e, slice, moved) => leftOut(e.dataTransfer, slice) || dropTimerCopy(view, e, slice, moved)
     },
-    extensions: [...schemaExtensions(mention, BrowserImage, BrowserDetails), Collaboration.configure({ document: ydoc }), sizeGuard,
+    extensions: [...schemaExtensions(mention, BrowserImage, BrowserDetails, science), Collaboration.configure({ document: ydoc }), sizeGuard,
+      Extension.create({ name: 'obtRemoteBlock', addProseMirrorPlugins: () => [remotePlugin()] }),
       ...shells.extensions, shortcutExtension(tbHolder),
       slashExtension({ registry: () => slashRegistry(), liveRegion: el('obt-mention-live'), onOpen: (ed) => closeMentionPicker(ed),
                        owner: { open: (pp) => (tb ? tb.owner.open(pp) : pp), release: (pp) => tb?.owner.release(pp) } })]

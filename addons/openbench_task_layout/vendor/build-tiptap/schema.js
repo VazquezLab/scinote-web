@@ -11,15 +11,17 @@ import Superscript from '@tiptap/extension-superscript';
 import { ObtMention } from './mention-node.js';
 import { PreservedAttrs, ObtTable, ObtAnchor, ObtImage, ObtTextStyle, ObtLink, ObtTaskList, ObtTaskItem } from './legacy.js';
 import { ObtDetails, ObtDetailsSummary, ObtDetailsContent } from './callout.js';
+import { scienceExtensions } from './science.js';
 
 // EXPLICIT compatibility version: bump on ANY change to the editor schema's meaning that the structural fingerprint below cannot see
 // (attribute semantics, parse/render rules, normalization plugins such as TrailingNode / fixTables, extension options).
 // The fingerprint is a second, automatic line of defence for structural drift between builds.
-export const SCHEMA_VERSION = 3;   // 2: lossless coverage of SciNote's TinyMCE output (additions only; v1 notes are compatible)
+export const SCHEMA_VERSION = 4;   // 2: lossless coverage of SciNote's TinyMCE output (additions only; v1 notes are compatible)
                                    // 3: Critical / Pause callouts (details nodes; additions only)
+                                   // 4: science blocks: structure, alignment, timer, network (+ its views) (additions only)
 
-// (the browser passes UI variants of the mention, image and callout nodes: same schema, plus node views)
-export const schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails) => [
+// (the browser passes UI variants of the mention, image, callout and science nodes: same schema, plus node views)
+export const schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails, science = scienceExtensions()) => [
   StarterKit.configure({ undoRedo: false, link: false }),
   ObtLink.configure({ openOnClick: false, autolink: true }),
   ObtTaskList, ObtTaskItem,
@@ -29,6 +31,7 @@ export const schemaExtensions = (mention = ObtMention, image = ObtImage, details
   ObtTextStyle, TextStyleKit.configure({ textStyle: false, lineHeight: false, fontSize: false, fontFamily: false }),
   Subscript, Superscript,
   details, ObtDetailsSummary, ObtDetailsContent,
+  ...science,
   image, ObtAnchor, PreservedAttrs,
   mention
 ];

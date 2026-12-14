@@ -7,7 +7,8 @@ module OpenbenchTaskLayout
   class NotesController < ::ApplicationController
     ASSET_DIR = OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt')
     ASSET_TYPES = { '.js' => 'text/javascript', '.css' => 'text/css', '.woff2' => 'font/woff2' }.freeze
-    ASSET_FILES = %w(notes.js notes.css notes-boot.js float-nav.js).freeze   # only the shipped files, by exact name
+    ASSET_FILES = %w(notes.js notes.css notes-boot.js float-nav.js notes-molstar.js notes-cytoscape.js).freeze   # only the shipped files, by exact name
+    # (notes-molstar.js / notes-cytoscape.js: the 3D-structure and network viewers, loaded by notes.js only on a click)
     # editor font (vendor/assets/obt/fonts/README.md): served name => path below ASSET_DIR
     FONT_FILES = %w(Regular Bold Italic BoldItalic).to_h { |f| ["MesloLGS-NF-#{f}.woff2", "fonts/MesloLGS-NF-#{f}.woff2"] }.freeze
 

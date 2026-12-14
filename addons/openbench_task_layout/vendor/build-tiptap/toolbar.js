@@ -9,6 +9,8 @@ import FloatingMenu from '@tiptap/extension-floating-menu';
 import { createPopupOwner, openMenu, openPanel, buildFilterList } from './ui.js';
 import { captureTarget, resolveTarget, resolveInlineQuery, insertBlock, insertTextAt, codeMarkAvailable, linkRange, COLORS, HIGHLIGHTS, SYMBOLS, PLATES } from './commands.js';
 import { anchorAt } from './upload.js';
+import { structureDialog, timerDialog, alignmentDialog, networkDialog, blockNode, selectionDurations } from './science-views.js';
+import { sumDurations, humanDuration } from './blocks.js';
 import { ySyncPluginKey, relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
@@ -57,7 +59,34 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     if (insertBlock(editor, range, kind, arg)) say(`${LABEL[kind] || 'Block'} inserted`);
   };
   const LABEL = { section: 'Section', divider: 'Divider', codeBlock: 'Code block', quote: 'Quote', table: 'Table', plate: 'Well plate',
-    critical: 'Critical point', pause: 'Pause point' };
+    critical: 'Critical point', pause: 'Pause point', text: 'Total' };
+  // science blocks (plan-v35): a dialog, then ONE insertion at the target captured when the command started
+  const SCIENCE_NAMES = { obtStructure: 'Protein structure', obtTimer: 'Timer', obtAlignment: 'Sequence alignment', obtNetwork: 'Network' };
+  const science = (type, dialog) => (target, anchor, back) => dialog(scienceCtx, anchor, {}, (attrs) => {
+    if (!editable()) return 'Editing is not possible right now; nothing was inserted.';
+    const range = resolveTarget(editor, target);
+    if (!range) return GONE;
+    const node = blockNode(editor.schema, type, type === 'obtNetwork' ? { elements: attrs.elements, lastView: null } : attrs);
+    if (!insertBlock(editor, range, 'science', node)) return 'Nothing was inserted.';
+    say(`${SCIENCE_NAMES[type]} inserted`);
+    return null;
+  });
+  const scienceCtx = { owner: () => owner, editor: () => editor, canWrite: () => editable(), notice, say };
+  const structureChooser = science('obtStructure', structureDialog), timerChooser = science('obtTimer', timerDialog);
+  const alignmentChooser = science('obtAlignment', alignmentDialog), networkChooser = science('obtNetwork', networkDialog);
+  // Aggregate time: a fixed paragraph after the selection's last top-level block
+  // (the total is computed from the selection as it was when the menu opened, like the insertion target: a collaborator's edit while the
+  // menu is open can make the editor restore a table cell selection as a plain text selection, which would total only one cell)
+  const captureDurations = () => (editor.state.selection.empty ? null : selectionDurations(editor.state, sumDurations));
+  function aggregateTime(target, captured = captureDurations()) {
+    if (!editable()) return;
+    if (!captured) { notice('Select the steps to total first (text with durations such as "5 min", or timer blocks).'); return; }
+    const r = captured;
+    if (!r.count) { notice('No durations were found in the selection (e.g. "5 min", "1.5 h", "1:30 h", or timer blocks); nothing was inserted.'); return; }
+    const day = new Date().toISOString().slice(0, 10);
+    const text = `Sum of selected durations: ${humanDuration(r.seconds)} (${r.count} duration${r.count === 1 ? '' : 's'}${r.ranges ? `; ranges count their upper bound` : ''}, computed ${day})`;
+    runBlock(target, 'text', text);
+  }
   const anchorRect = (el) => (el && el.isConnected ? el.getBoundingClientRect() : (() => { try { const c = editor.view.coordsAtPos(editor.state.selection.from); return { left: c.left, right: c.right, top: c.top, bottom: c.bottom }; } catch { return { left: 16, top: 16, right: 16, bottom: 16 }; } })());
   const done = (back) => (how) => { if (back?.getAttribute('aria-haspopup')) back.setAttribute('aria-expanded', 'false'); if (how === 'escape' || how === 'run' || how === 'tab') { if (back && back.isConnected && back.offsetParent !== null && !back.closest('.obt-bubble, .obt-floating') && how !== 'run') back.focus(); else focusEditor(); } };
 
@@ -150,18 +179,23 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
       { label: 'Quote', run: () => runBlock(target, 'quote') },
       { label: 'Divider', run: () => runBlock(target, 'divider') },
       { separator: true },
+      { label: 'Timer…', run: () => timerChooser(target, anchor, back) },
+      { label: 'Protein structure…', run: () => structureChooser(target, anchor, back) },
+      { label: 'Sequence alignment…', run: () => alignmentChooser(target, anchor, back) },
+      { label: 'Network / pathway…', run: () => networkChooser(target, anchor, back) },
+      { separator: true },
       soon('Attachment (file)'), soon('Sub-Template'), soon('Saved search'), soon('Registration table'), soon('Mixture prep table'),
-      soon('Lookup table'), soon('Timer'), soon('Protein structure (PDB)'), soon('Sequence alignment (FASTA)'), soon('Pathway / network')
+      soon('Lookup table')
     ];
   }
   // block scope: offered only when the caret is in a top-level block (not inside a table cell, list item, quote or another callout)
   const topLevel = () => editor.state.selection.$from.depth <= 1 && editor.state.selection.$to.depth <= 1;
   const scoped = (label, kind, target) => (topLevel() ? { label, run: () => runBlock(target, kind) }
     : { label, disabled: true, hint: '— not inside lists, tables, quotes or callouts', title: 'Place the cursor in a top-level paragraph' });
-  const moreItems = (target) => [
+  const moreItems = (target, durations = captureDurations()) => [
     scoped('Critical point', 'critical', target),
     scoped('Pause point', 'pause', target),
-    soon('Aggregate time')
+    { label: 'Aggregate time', run: () => aggregateTime(target, durations), title: 'Sum the durations in the selection and insert the total as text' }
   ];
   function headingItems() {
     const level = [1, 2, 3].find((l) => editor.isActive('heading', { level: l })) || 0;
@@ -264,7 +298,8 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parent.content.size) return;
     const target = captureTarget(editor, { kind: 'replace', from: $from.before(1), text: '' });
     const r = plus.getBoundingClientRect();
-    menu('Insert block', [...insertItems(target, r, null).slice(0, 8), { separator: true }, ...moreItems(target).slice(0, 2)], r, null);
+    const working = insertItems(target, r, null).filter((it) => !it.separator && !it.disabled);
+    menu('Insert block', [...working.slice(0, 8), { separator: true }, ...working.slice(8), { separator: true }, ...moreItems(target).slice(0, 2)], r, null);
   });
   plus.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); focusEditor(); } });
   floating.append(plus);
@@ -342,6 +377,7 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
   }
   const destroy = () => { closeAll('teardown'); ro?.disconnect(); cancelAnimationFrame(raf); dom.removeEventListener('pointerdown', onPointer); dom.removeEventListener('keydown', onKey); };
   return { owner, setVisible, closeAll, destroy, shortcuts, runBlock, insertItems, tableChooser, plateChooser, symbolChooser, say,
+    structureChooser, timerChooser, alignmentChooser, networkChooser, aggregateTime,
     blockRun: (target, kind, arg) => runBlock(target, kind, arg) };
 }
 

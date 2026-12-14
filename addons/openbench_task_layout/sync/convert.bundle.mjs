@@ -1914,13 +1914,13 @@ var Mark = class _Mark {
   /**
   Deserialize a mark from JSON.
   */
-  static fromJSON(schema2, json) {
-    if (!json)
+  static fromJSON(schema2, json2) {
+    if (!json2)
       throw new RangeError("Invalid input for Mark.fromJSON");
-    let type = schema2.marks[json.type];
+    let type = schema2.marks[json2.type];
     if (!type)
-      throw new RangeError(`There is no mark type ${json.type} in this schema`);
-    let mark = type.create(json.attrs);
+      throw new RangeError(`There is no mark type ${json2.type} in this schema`);
+    let mark = type.create(json2.attrs);
     return mark;
   }
   /**
@@ -2008,23 +2008,23 @@ var Slice = class _Slice {
   toJSON() {
     if (!this.content.size)
       return null;
-    let json = { content: this.content.toJSON() };
+    let json2 = { content: this.content.toJSON() };
     if (this.openStart > 0)
-      json.openStart = this.openStart;
+      json2.openStart = this.openStart;
     if (this.openEnd > 0)
-      json.openEnd = this.openEnd;
-    return json;
+      json2.openEnd = this.openEnd;
+    return json2;
   }
   /**
   Deserialize a slice from its JSON representation.
   */
-  static fromJSON(schema2, json) {
-    if (!json)
+  static fromJSON(schema2, json2) {
+    if (!json2)
       return _Slice.empty;
-    let openStart = json.openStart || 0, openEnd = json.openEnd || 0;
+    let openStart = json2.openStart || 0, openEnd = json2.openEnd || 0;
     if (typeof openStart != "number" || typeof openEnd != "number")
       throw new RangeError("Invalid input for Slice.fromJSON");
-    return new _Slice(Fragment.fromJSON(schema2, json.content), openStart, openEnd);
+    return new _Slice(Fragment.fromJSON(schema2, json2.content), openStart, openEnd);
   }
   /**
   Create a slice from a fragment by taking the maximum possible
@@ -2867,22 +2867,22 @@ var Node2 = class _Node {
   /**
   Deserialize a node from its JSON representation.
   */
-  static fromJSON(schema2, json) {
-    if (!json)
+  static fromJSON(schema2, json2) {
+    if (!json2)
       throw new RangeError("Invalid input for Node.fromJSON");
     let marks = void 0;
-    if (json.marks) {
-      if (!Array.isArray(json.marks))
+    if (json2.marks) {
+      if (!Array.isArray(json2.marks))
         throw new RangeError("Invalid mark data for Node.fromJSON");
-      marks = json.marks.map(schema2.markFromJSON);
+      marks = json2.marks.map(schema2.markFromJSON);
     }
-    if (json.type == "text") {
-      if (typeof json.text != "string")
+    if (json2.type == "text") {
+      if (typeof json2.text != "string")
         throw new RangeError("Invalid text node in JSON");
-      return schema2.text(json.text, marks);
+      return schema2.text(json2.text, marks);
     }
-    let content = Fragment.fromJSON(schema2, json.content);
-    let node = schema2.nodeType(json.type).create(json.attrs, content, marks);
+    let content = Fragment.fromJSON(schema2, json2.content);
+    let node = schema2.nodeType(json2.type).create(json2.attrs, content, marks);
     return node;
   }
 };
@@ -3707,8 +3707,8 @@ var Schema = class {
       let type = this.marks[prop], excl = type.spec.excludes;
       type.excluded = excl == null ? [type] : excl == "" ? [] : gatherMarks(this, excl.split(" "));
     }
-    this.nodeFromJSON = (json) => Node2.fromJSON(this, json);
-    this.markFromJSON = (json) => Mark.fromJSON(this, json);
+    this.nodeFromJSON = (json2) => Node2.fromJSON(this, json2);
+    this.markFromJSON = (json2) => Mark.fromJSON(this, json2);
     this.topNodeType = this.nodes[this.spec.topNode || "doc"];
     this.cached.wrappings = /* @__PURE__ */ Object.create(null);
   }
@@ -4971,13 +4971,13 @@ var Step = class {
   Deserialize a step from its JSON representation. Will call
   through to the step class' own implementation of this method.
   */
-  static fromJSON(schema2, json) {
-    if (!json || !json.stepType)
+  static fromJSON(schema2, json2) {
+    if (!json2 || !json2.stepType)
       throw new RangeError("Invalid input for Step.fromJSON");
-    let type = stepsByID[json.stepType];
+    let type = stepsByID[json2.stepType];
     if (!type)
-      throw new RangeError(`No step type ${json.stepType} defined`);
-    return type.fromJSON(schema2, json);
+      throw new RangeError(`No step type ${json2.stepType} defined`);
+    return type.fromJSON(schema2, json2);
   }
   /**
   To be able to serialize steps to JSON, each step needs a string
@@ -5098,10 +5098,10 @@ var AddMarkStep = class _AddMarkStep extends Step {
   /**
   @internal
   */
-  static fromJSON(schema2, json) {
-    if (typeof json.from != "number" || typeof json.to != "number")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.from != "number" || typeof json2.to != "number")
       throw new RangeError("Invalid input for AddMarkStep.fromJSON");
-    return new _AddMarkStep(json.from, json.to, schema2.markFromJSON(json.mark));
+    return new _AddMarkStep(json2.from, json2.to, schema2.markFromJSON(json2.mark));
   }
 };
 Step.jsonID("addMark", AddMarkStep);
@@ -5152,10 +5152,10 @@ var RemoveMarkStep = class _RemoveMarkStep extends Step {
   /**
   @internal
   */
-  static fromJSON(schema2, json) {
-    if (typeof json.from != "number" || typeof json.to != "number")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.from != "number" || typeof json2.to != "number")
       throw new RangeError("Invalid input for RemoveMarkStep.fromJSON");
-    return new _RemoveMarkStep(json.from, json.to, schema2.markFromJSON(json.mark));
+    return new _RemoveMarkStep(json2.from, json2.to, schema2.markFromJSON(json2.mark));
   }
 };
 Step.jsonID("removeMark", RemoveMarkStep);
@@ -5196,10 +5196,10 @@ var MarkSetStep = class _MarkSetStep extends Step {
   toJSON() {
     return { stepType: "markSet", steps: this.steps.map((s) => s.toJSON()) };
   }
-  static fromJSON(schema2, json) {
-    if (!Array.isArray(json.steps) || !json.steps.every((s) => s.stepType == "addMark" || s.stepType == "removeMark"))
+  static fromJSON(schema2, json2) {
+    if (!Array.isArray(json2.steps) || !json2.steps.every((s) => s.stepType == "addMark" || s.stepType == "removeMark"))
       throw new RangeError("Invalid JSON for MarkSetStep");
-    return new _MarkSetStep(json.steps.map((s) => Step.fromJSON(schema2, s)));
+    return new _MarkSetStep(json2.steps.map((s) => Step.fromJSON(schema2, s)));
   }
 };
 Step.jsonID("markSet", MarkSetStep);
@@ -5242,10 +5242,10 @@ var AddNodeMarkStep = class _AddNodeMarkStep extends Step {
   /**
   @internal
   */
-  static fromJSON(schema2, json) {
-    if (typeof json.pos != "number")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.pos != "number")
       throw new RangeError("Invalid input for AddNodeMarkStep.fromJSON");
-    return new _AddNodeMarkStep(json.pos, schema2.markFromJSON(json.mark));
+    return new _AddNodeMarkStep(json2.pos, schema2.markFromJSON(json2.mark));
   }
 };
 Step.jsonID("addNodeMark", AddNodeMarkStep);
@@ -5281,10 +5281,10 @@ var RemoveNodeMarkStep = class _RemoveNodeMarkStep extends Step {
   /**
   @internal
   */
-  static fromJSON(schema2, json) {
-    if (typeof json.pos != "number")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.pos != "number")
       throw new RangeError("Invalid input for RemoveNodeMarkStep.fromJSON");
-    return new _RemoveNodeMarkStep(json.pos, schema2.markFromJSON(json.mark));
+    return new _RemoveNodeMarkStep(json2.pos, schema2.markFromJSON(json2.mark));
   }
 };
 Step.jsonID("removeNodeMark", RemoveNodeMarkStep);
@@ -5337,20 +5337,20 @@ var ReplaceStep = class _ReplaceStep extends Step {
     }
   }
   toJSON() {
-    let json = { stepType: "replace", from: this.from, to: this.to };
+    let json2 = { stepType: "replace", from: this.from, to: this.to };
     if (this.slice.size)
-      json.slice = this.slice.toJSON();
+      json2.slice = this.slice.toJSON();
     if (this.structure)
-      json.structure = true;
-    return json;
+      json2.structure = true;
+    return json2;
   }
   /**
   @internal
   */
-  static fromJSON(schema2, json) {
-    if (typeof json.from != "number" || typeof json.to != "number")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.from != "number" || typeof json2.to != "number")
       throw new RangeError("Invalid input for ReplaceStep.fromJSON");
-    return new _ReplaceStep(json.from, json.to, Slice.fromJSON(schema2, json.slice), !!json.structure);
+    return new _ReplaceStep(json2.from, json2.to, Slice.fromJSON(schema2, json2.slice), !!json2.structure);
   }
 };
 ReplaceStep.MAP_BIAS = 1;
@@ -5406,7 +5406,7 @@ var ReplaceAroundStep = class _ReplaceAroundStep extends Step {
     return new _ReplaceAroundStep(from3.pos, to.pos, gapFrom, gapTo, this.slice, this.insert, this.structure);
   }
   toJSON() {
-    let json = {
+    let json2 = {
       stepType: "replaceAround",
       from: this.from,
       to: this.to,
@@ -5415,18 +5415,18 @@ var ReplaceAroundStep = class _ReplaceAroundStep extends Step {
       insert: this.insert
     };
     if (this.slice.size)
-      json.slice = this.slice.toJSON();
+      json2.slice = this.slice.toJSON();
     if (this.structure)
-      json.structure = true;
-    return json;
+      json2.structure = true;
+    return json2;
   }
   /**
   @internal
   */
-  static fromJSON(schema2, json) {
-    if (typeof json.from != "number" || typeof json.to != "number" || typeof json.gapFrom != "number" || typeof json.gapTo != "number" || typeof json.insert != "number")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.from != "number" || typeof json2.to != "number" || typeof json2.gapFrom != "number" || typeof json2.gapTo != "number" || typeof json2.insert != "number")
       throw new RangeError("Invalid input for ReplaceAroundStep.fromJSON");
-    return new _ReplaceAroundStep(json.from, json.to, json.gapFrom, json.gapTo, Slice.fromJSON(schema2, json.slice), json.insert, !!json.structure);
+    return new _ReplaceAroundStep(json2.from, json2.to, json2.gapFrom, json2.gapTo, Slice.fromJSON(schema2, json2.slice), json2.insert, !!json2.structure);
   }
 };
 Step.jsonID("replaceAround", ReplaceAroundStep);
@@ -6260,10 +6260,10 @@ var AttrStep = class _AttrStep extends Step {
   toJSON() {
     return { stepType: "attr", pos: this.pos, attr: this.attr, value: this.value };
   }
-  static fromJSON(schema2, json) {
-    if (typeof json.pos != "number" || typeof json.attr != "string")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.pos != "number" || typeof json2.attr != "string")
       throw new RangeError("Invalid input for AttrStep.fromJSON");
-    return new _AttrStep(json.pos, json.attr, json.value);
+    return new _AttrStep(json2.pos, json2.attr, json2.value);
   }
 };
 Step.jsonID("attr", AttrStep);
@@ -6296,10 +6296,10 @@ var DocAttrStep = class _DocAttrStep extends Step {
   toJSON() {
     return { stepType: "docAttr", attr: this.attr, value: this.value };
   }
-  static fromJSON(schema2, json) {
-    if (typeof json.attr != "string")
+  static fromJSON(schema2, json2) {
+    if (typeof json2.attr != "string")
       throw new RangeError("Invalid input for DocAttrStep.fromJSON");
-    return new _DocAttrStep(json.attr, json.value);
+    return new _DocAttrStep(json2.attr, json2.value);
   }
 };
 Step.jsonID("docAttr", DocAttrStep);
@@ -6734,13 +6734,13 @@ var Selection = class {
   Deserialize the JSON representation of a selection. Must be
   implemented for custom classes (as a static class method).
   */
-  static fromJSON(doc3, json) {
-    if (!json || !json.type)
+  static fromJSON(doc3, json2) {
+    if (!json2 || !json2.type)
       throw new RangeError("Invalid input for Selection.fromJSON");
-    let cls = classesById[json.type];
+    let cls = classesById[json2.type];
     if (!cls)
-      throw new RangeError(`No selection type ${json.type} defined`);
-    return cls.fromJSON(doc3, json);
+      throw new RangeError(`No selection type ${json2.type} defined`);
+    return cls.fromJSON(doc3, json2);
   }
   /**
   To be able to deserialize selections from JSON, custom selection
@@ -6828,10 +6828,10 @@ var TextSelection = class _TextSelection extends Selection {
   /**
   @internal
   */
-  static fromJSON(doc3, json) {
-    if (typeof json.anchor != "number" || typeof json.head != "number")
+  static fromJSON(doc3, json2) {
+    if (typeof json2.anchor != "number" || typeof json2.head != "number")
       throw new RangeError("Invalid input for TextSelection.fromJSON");
-    return new _TextSelection(doc3.resolve(json.anchor), doc3.resolve(json.head));
+    return new _TextSelection(doc3.resolve(json2.anchor), doc3.resolve(json2.head));
   }
   /**
   Create a text selection from non-resolved positions.
@@ -6917,10 +6917,10 @@ var NodeSelection = class _NodeSelection extends Selection {
   /**
   @internal
   */
-  static fromJSON(doc3, json) {
-    if (typeof json.anchor != "number")
+  static fromJSON(doc3, json2) {
+    if (typeof json2.anchor != "number")
       throw new RangeError("Invalid input for NodeSelection.fromJSON");
-    return new _NodeSelection(doc3.resolve(json.anchor));
+    return new _NodeSelection(doc3.resolve(json2.anchor));
   }
   /**
   Create a node selection from non-resolved positions.
@@ -7426,8 +7426,8 @@ var EditorState = class _EditorState {
   to deserialize the state of plugins, by associating plugin
   instances with the property names they use in the JSON object.
   */
-  static fromJSON(config, json, pluginFields) {
-    if (!json)
+  static fromJSON(config, json2, pluginFields) {
+    if (!json2)
       throw new RangeError("Invalid input for EditorState.fromJSON");
     if (!config.schema)
       throw new RangeError("Required config field 'schema' missing");
@@ -7435,18 +7435,18 @@ var EditorState = class _EditorState {
     let instance = new _EditorState($config);
     $config.fields.forEach((field) => {
       if (field.name == "doc") {
-        instance.doc = Node2.fromJSON(config.schema, json.doc);
+        instance.doc = Node2.fromJSON(config.schema, json2.doc);
       } else if (field.name == "selection") {
-        instance.selection = Selection.fromJSON(instance.doc, json.selection);
+        instance.selection = Selection.fromJSON(instance.doc, json2.selection);
       } else if (field.name == "storedMarks") {
-        if (json.storedMarks)
-          instance.storedMarks = json.storedMarks.map(config.schema.markFromJSON);
+        if (json2.storedMarks)
+          instance.storedMarks = json2.storedMarks.map(config.schema.markFromJSON);
       } else {
         if (pluginFields)
           for (let prop in pluginFields) {
             let plugin = pluginFields[prop], state = plugin.spec.state;
-            if (plugin.key == field.name && state && state.fromJSON && Object.prototype.hasOwnProperty.call(json, prop)) {
-              instance[field.name] = state.fromJSON.call(plugin, config, json[prop], instance);
+            if (plugin.key == field.name && state && state.fromJSON && Object.prototype.hasOwnProperty.call(json2, prop)) {
+              instance[field.name] = state.fromJSON.call(plugin, config, json2[prop], instance);
               return;
             }
           }
@@ -19929,7 +19929,7 @@ var foldDigest = (digest2) => {
   for (let i = hashBytes; i < digest2.length; i++) digest2[i % hashBytes] = digest2[i % hashBytes] ^ digest2[i];
   return digest2.slice(0, hashBytes);
 };
-var hashOfJSON = (json) => toBase64(foldDigest(digest(encodeAny(json))));
+var hashOfJSON = (json2) => toBase64(foldDigest(digest(encodeAny(json2))));
 var marksToAttributes = (marks, meta) => {
   const pattrs = {};
   marks.forEach((mark) => {
@@ -20757,8 +20757,8 @@ var CellSelection = class CellSelection2 extends Selection {
       head: this.$headCell.pos
     };
   }
-  static fromJSON(doc3, json) {
-    return new CellSelection2(doc3.resolve(json.anchor), doc3.resolve(json.head));
+  static fromJSON(doc3, json2) {
+    return new CellSelection2(doc3.resolve(json2.anchor), doc3.resolve(json2.head));
   }
   static create(doc3, anchorCell, headCell = anchorCell) {
     return new CellSelection2(doc3.resolve(anchorCell), doc3.resolve(headCell));
@@ -24994,10 +24994,10 @@ var GapCursor = class _GapCursor extends Selection {
   /**
   @internal
   */
-  static fromJSON(doc3, json) {
-    if (typeof json.pos != "number")
+  static fromJSON(doc3, json2) {
+    if (typeof json2.pos != "number")
       throw new RangeError("Invalid input for GapCursor.fromJSON");
-    return new _GapCursor(doc3.resolve(json.pos));
+    return new _GapCursor(doc3.resolve(json2.pos));
   }
   /**
   @internal
@@ -29727,9 +29727,404 @@ var ObtDetailsContent = DetailsContent.extend({
   renderMarkdown: null
 });
 
+// blocks.js
+var LIMITS = {
+  alignmentSequences: 200,
+  alignmentResidues: 1e4,
+  alignmentBytes: 512 * 1024,
+  alignmentName: 100,
+  networkElements: 500,
+  networkElementsBytes: 128 * 1024,
+  networkViews: 10,
+  networkViewBytes: 64 * 1024,
+  /* (>= the largest valid view: 500 positions of 64-character ids at +-1e7) */
+  networkLabel: 200,
+  viewName: 60,
+  zoomMin: 0.05,
+  zoomMax: 20,
+  /* (the viewer's own zoom bounds: every stored view can be restored) */
+  timerLabel: 80,
+  timerMax: 7 * 24 * 3600
+};
+var has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var plainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+var exactKeys = (o, required, optional = []) => plainObject(o) && required.every((k) => has(o, k)) && Object.keys(o).every((k) => required.includes(k) || optional.includes(k));
+var utf8Length = (s) => {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    n += c < 128 ? 1 : c < 2048 ? 2 : c >= 55296 && c < 56320 ? (i++, 4) : 3;
+  }
+  return n;
+};
+var cleanText = (v, max3) => typeof v === "string" && v.length <= max3 && !/[\u0000-\u001f\u007f]/.test(v) && v === v.trim() ? v : null;
+var round1 = (x) => Math.round(x * 10) / 10;
+var finite = (x, lim = 1e7) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= lim;
+var json = (v) => JSON.stringify(v);
+var tryJson = (text) => {
+  try {
+    return { ok: true, v: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+};
+var STRUCTURE_STYLES = ["cartoon", "sticks", "surface"];
+var PDB_ID = /^[0-9][A-Za-z0-9]{3}$/;
+function normStructure(a) {
+  const id = typeof a?.pdbId === "string" && PDB_ID.test(a.pdbId) ? a.pdbId.toUpperCase() : null;
+  return { pdbId: id, style: STRUCTURE_STYLES.includes(a?.style) ? a.style : "cartoon" };
+}
+var structureData = (a) => {
+  const n = normStructure(a);
+  return json({ pdbId: n.pdbId, style: n.style });
+};
+var structureTitle = (a) => {
+  const n = normStructure(a);
+  return n.pdbId ? `Protein structure ${n.pdbId} (${n.style})` : "Protein structure (no PDB ID)";
+};
+function parseStructure(text) {
+  const r = tryJson(text);
+  if (!r.ok || !exactKeys(r.v, ["pdbId", "style"])) return null;
+  const n = normStructure(r.v);
+  return n.pdbId === r.v.pdbId && n.style === r.v.style ? n : null;
+}
+var LOCAL_ID = /^[a-z][a-z0-9]{6,15}$/;
+function normTimer(a) {
+  const label = cleanText(a?.label, LIMITS.timerLabel) ?? "";
+  const s = a?.seconds;
+  return {
+    timerId: typeof a?.timerId === "string" && LOCAL_ID.test(a.timerId) ? a.timerId : null,
+    label,
+    seconds: Number.isInteger(s) && s >= 1 && s <= LIMITS.timerMax ? s : 60
+  };
+}
+var timerData = (a) => {
+  const n = normTimer(a);
+  return json({ id: n.timerId, label: n.label, seconds: n.seconds });
+};
+function humanDuration(sec) {
+  const s = Math.round(sec), d = Math.floor(s / 86400), h2 = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  const parts = [d && `${d} d`, h2 && `${h2} h`, m && `${m} min`, r && `${r} s`].filter(Boolean);
+  return parts.length ? parts.join(" ") : "0 s";
+}
+var timerTitle = (a) => {
+  const n = normTimer(a);
+  return `Timer${n.label ? `: ${n.label}` : ""} \u2014 ${humanDuration(n.seconds)}`;
+};
+function parseTimer(text) {
+  const r = tryJson(text);
+  if (!r.ok || !exactKeys(r.v, ["id", "label", "seconds"])) return null;
+  const n = normTimer({ timerId: r.v.id, label: r.v.label, seconds: r.v.seconds });
+  return n.timerId === r.v.id && n.label === r.v.label && n.seconds === r.v.seconds ? n : null;
+}
+var fastaText = (t) => String(t ?? "").replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/[ \t]+$/, "")).join("\n").replace(/^\n+|\n+$/g, "");
+var RESIDUES = /^[A-Za-z*.-]*$/;
+function parseFasta(input) {
+  const text = fastaText(input), errors = [], seqs = [];
+  if (utf8Length(text) > LIMITS.alignmentBytes) errors.push(`The alignment is larger than ${LIMITS.alignmentBytes / 1024} KB.`);
+  let cur = null;
+  text.split("\n").forEach((line, i) => {
+    if (errors.length > 20) return;
+    if (line.startsWith(">")) {
+      const name = line.slice(1).trim();
+      if (!name) errors.push(`Line ${i + 1}: a sequence header needs a name.`);
+      else if (name.length > LIMITS.alignmentName || /[\u0000-\u001f\u007f]/.test(name)) errors.push(`Line ${i + 1}: the name is longer than ${LIMITS.alignmentName} characters.`);
+      cur = { name, seq: "" };
+      seqs.push(cur);
+      return;
+    }
+    const r = line.replace(/[ \t]+/g, "");
+    if (!r) return;
+    if (!cur) {
+      errors.push(`Line ${i + 1}: sequence text before the first ">name" header.`);
+      return;
+    }
+    if (!RESIDUES.test(r)) errors.push(`Line ${i + 1}: only letters, "-", "." and "*" are allowed in a sequence.`);
+    cur.seq += r;
+  });
+  if (seqs.length > LIMITS.alignmentSequences) errors.push(`${seqs.length} sequences: at most ${LIMITS.alignmentSequences} are allowed.`);
+  const long = seqs.find((s) => s.seq.length > LIMITS.alignmentResidues);
+  if (long) errors.push(`Sequence "${long.name.slice(0, 40)}" has ${long.seq.length} residues: at most ${LIMITS.alignmentResidues} are allowed.`);
+  const empty2 = seqs.find((s) => !s.seq.length);
+  if (empty2) errors.push(`Sequence "${empty2.name.slice(0, 40)}" is empty.`);
+  return { seqs, errors, text };
+}
+var normAlignment = (a) => {
+  const f = typeof a?.fasta === "string" ? parseFasta(a.fasta) : null;
+  return { fasta: f && !f.errors.length && f.text === a.fasta ? a.fasta : "" };
+};
+function alignmentTitle(a) {
+  const { fasta } = normAlignment(a);
+  if (!fasta) return "Sequence alignment (empty)";
+  const { seqs } = parseFasta(fasta), cols = Math.max(...seqs.map((s) => s.seq.length));
+  return `Sequence alignment: ${seqs.length} sequence${seqs.length === 1 ? "" : "s"}, ${cols} column${cols === 1 ? "" : "s"}`;
+}
+function parseAlignment(text) {
+  const f = parseFasta(text);
+  return !f.errors.length && f.text === text ? { fasta: text } : null;
+}
+var NETWORK_FORMAT = "obt-network/1";
+var ELEMENT_ID = /^[\w.:-]{1,64}$/;
+function checkElements(els) {
+  const errors = [];
+  if (!Array.isArray(els)) return { errors: ["The data must be a JSON array of elements."], elements: [] };
+  if (els.length > LIMITS.networkElements) errors.push(`${els.length} elements: at most ${LIMITS.networkElements} are allowed.`);
+  const ids = /* @__PURE__ */ new Set(), nodes = /* @__PURE__ */ new Set();
+  els.forEach((e, i) => {
+    if (errors.length > 20) return;
+    const d = e?.data;
+    if (!exactKeys(e, ["data"]) || !exactKeys(d, ["id"], ["label", "source", "target"])) {
+      errors.push(`Element ${i + 1}: expected {"data": {"id", "label"?, "source"?, "target"?}} and nothing else.`);
+      return;
+    }
+    if (typeof d.id !== "string" || !ELEMENT_ID.test(d.id)) {
+      errors.push(`Element ${i + 1}: the id must be 1-64 letters, digits, "_", ".", ":" or "-".`);
+      return;
+    }
+    if (ids.has(d.id)) errors.push(`Element ${i + 1}: the id "${d.id}" is used twice.`);
+    ids.add(d.id);
+    if (has(d, "label") && cleanText(d.label, LIMITS.networkLabel) === null) errors.push(`Element ${i + 1}: the label must be one line of at most ${LIMITS.networkLabel} characters.`);
+    const edge = has(d, "source") || has(d, "target");
+    if (edge && !(typeof d.source === "string" && typeof d.target === "string")) errors.push(`Element ${i + 1}: an edge needs both "source" and "target".`);
+    if (!edge) nodes.add(d.id);
+  });
+  if (!errors.length) els.forEach((e, i) => {
+    const d = e.data;
+    if (has(d, "source") && (!nodes.has(d.source) || !nodes.has(d.target))) errors.push(`Element ${i + 1}: the edge refers to a node that does not exist.`);
+  });
+  if (!errors.length && utf8Length(elementsJson(els)) > LIMITS.networkElementsBytes) errors.push(`The elements are larger than ${LIMITS.networkElementsBytes / 1024} KB.`);
+  return { errors: errors.slice(0, 20), elements: errors.length ? [] : els };
+}
+var elementOut = (e) => {
+  const d = e.data, o = { id: d.id };
+  for (const k of ["label", "source", "target"]) if (has(d, k)) o[k] = d[k];
+  return { data: o };
+};
+var elementsJson = (els) => json(els.map(elementOut));
+function normElements(text) {
+  const r = typeof text === "string" ? tryJson(text) : { ok: false };
+  if (!r.ok) return "[]";
+  const c = checkElements(r.v);
+  return c.errors.length || elementsJson(c.elements) !== text ? "[]" : text;
+}
+function checkView(v) {
+  if (!exactKeys(v, ["name", "zoom", "pan", "positions"]) || !validViewName(v.name) || !finite(v.zoom, 1e3) || v.zoom < LIMITS.zoomMin || v.zoom > LIMITS.zoomMax) return false;
+  if (!exactKeys(v.pan, ["x", "y"]) || !finite(v.pan.x) || !finite(v.pan.y) || !plainObject(v.positions)) return false;
+  const keys3 = Object.keys(v.positions);
+  if (keys3.length > LIMITS.networkElements) return false;
+  return keys3.every((k) => ELEMENT_ID.test(k) && exactKeys(v.positions[k], ["x", "y"]) && finite(v.positions[k].x) && finite(v.positions[k].y));
+}
+var viewJson = (v) => json({
+  name: v.name,
+  zoom: Math.round(v.zoom * 1e3) / 1e3,
+  pan: { x: round1(v.pan.x), y: round1(v.pan.y) },
+  positions: Object.fromEntries(Object.keys(v.positions).sort().map((k) => [k, { x: round1(v.positions[k].x), y: round1(v.positions[k].y) }]))
+});
+function validViewName(n) {
+  return typeof n === "string" && n.length > 0 && cleanText(n, LIMITS.viewName) !== null;
+}
+function normView(a) {
+  if (typeof a?.viewId !== "string" || !LOCAL_ID.test(a.viewId)) return null;
+  const r = typeof a?.data === "string" && utf8Length(a.data) <= LIMITS.networkViewBytes ? tryJson(a.data) : { ok: false };
+  return r.ok && checkView(r.v) && viewJson(r.v) === a.data ? { viewId: a.viewId, name: r.v.name, data: a.data } : null;
+}
+var AUTO_LABEL = "Automatic layout";
+function shownViews(children) {
+  const views = [], ids = /* @__PURE__ */ new Set(), bad = [];
+  let unreadable = 0;
+  for (const [i, c] of (children || []).entries()) {
+    const v = normView(c);
+    if (!v || ids.has(v.viewId)) {
+      unreadable += 1;
+      bad.push(i);
+      continue;
+    }
+    ids.add(v.viewId);
+    v.index = i;
+    views.push(v);
+  }
+  const used = /* @__PURE__ */ new Set([AUTO_LABEL]), first2 = /* @__PURE__ */ new Set();
+  for (const v of views) if (!first2.has(v.name) && v.name !== AUTO_LABEL) {
+    first2.add(v.name);
+    used.add(v.name);
+    v.label = v.name;
+  }
+  for (const v of views) {
+    if (v.name !== AUTO_LABEL && v === views.find((x) => x.name === v.name)) continue;
+    let k = 2;
+    while (used.has(`${v.name} (${k})`)) k += 1;
+    v.label = `${v.name} (${k})`;
+    used.add(v.label);
+  }
+  return { views, unreadable, bad };
+}
+var normNetwork = (a) => ({ elements: normElements(a?.elements), lastView: typeof a?.lastView === "string" && LOCAL_ID.test(a.lastView) ? a.lastView : null });
+var payload = (a, children) => {
+  const n = normNetwork(a);
+  return { format: NETWORK_FORMAT, elements: JSON.parse(n.elements), views: shownViews(children).views.map((v) => ({ id: v.viewId, data: JSON.parse(v.data) })), lastView: n.lastView };
+};
+var networkData = (a, children) => json(payload(a, children));
+var networkMarkdown = (a, children) => JSON.stringify(payload(a, children), null, 1);
+function networkTitle(a, children) {
+  const els = JSON.parse(normNetwork(a).elements), n = els.filter((e) => !has(e.data, "source")).length, views = shownViews(children).views.length;
+  return `Network: ${n} node${n === 1 ? "" : "s"}, ${els.length - n} edge${els.length - n === 1 ? "" : "s"}${views ? ` (${views} saved view${views === 1 ? "" : "s"})` : ""}`;
+}
+function parseNetwork(text, { exact = true } = {}) {
+  const r = tryJson(text);
+  if (!r.ok || !exactKeys(r.v, ["format", "elements", "views", "lastView"]) || r.v.format !== NETWORK_FORMAT || !Array.isArray(r.v.views)) return null;
+  const c = checkElements(r.v.elements);
+  if (c.errors.length) return null;
+  if (r.v.lastView !== null && !(typeof r.v.lastView === "string" && LOCAL_ID.test(r.v.lastView))) return null;
+  const views = [];
+  for (const v of r.v.views) {
+    if (!exactKeys(v, ["id", "data"]) || !checkView(v.data)) return null;
+    const nv = normView({ viewId: v.id, data: viewJson(v.data) });
+    if (!nv || views.some((x) => x.viewId === nv.viewId)) return null;
+    views.push({ viewId: nv.viewId, data: nv.data });
+  }
+  const out = { attrs: { elements: elementsJson(c.elements), lastView: r.v.lastView }, views };
+  if (exact && networkData(out.attrs, views) !== text) return null;
+  return out;
+}
+
+// science.js
+var FENCES = { obtStructure: "obt-structure", obtAlignment: "obt-alignment", obtTimer: "obt-timer", obtNetwork: "cytoscape-json" };
+var BLOCK_TYPES = Object.keys(FENCES);
+var KIND = { obtStructure: "structure", obtAlignment: "alignment", obtTimer: "timer", obtNetwork: "network" };
+var childAttrs = (node) => {
+  const out = [];
+  if (node?.content?.forEach) node.content.forEach((c) => out.push(c.attrs));
+  else for (const c of node?.content || []) out.push(c.attrs || {});
+  return out;
+};
+function blockParts(node) {
+  const a = node.attrs || {};
+  switch (node.type?.name || node.type) {
+    case "obtStructure":
+      return { title: structureTitle(a), data: structureData(a) };
+    case "obtTimer":
+      return { title: timerTitle(a), data: timerData(a) };
+    case "obtAlignment":
+      return { title: alignmentTitle(a), data: normAlignment(a).fasta };
+    case "obtNetwork": {
+      const kids = childAttrs(node);
+      return { title: networkTitle(a, kids), data: networkData(a, kids) };
+    }
+    default:
+      return null;
+  }
+}
+var fenceBody = (node) => node.type === "obtNetwork" || node.type?.name === "obtNetwork" ? networkMarkdown(node.attrs || {}, childAttrs(node)) : blockParts(node).data;
+function readBlock(el, kind) {
+  const extra = el.hasAttribute("data-pm-slice") ? 1 : 0;
+  if (el.getAttribute("class") !== `obt-block obt-block--${kind}` || el.attributes.length !== 1 + extra) return null;
+  const kids = [...el.children];
+  if (kids.length !== 2) return null;
+  const [t, d] = kids;
+  const textOnly = (e) => [...e.childNodes].every((n) => n.nodeType === 3);
+  if (t.tagName.toLowerCase() !== "p" || t.getAttribute("class") !== "obt-block__title" || t.attributes.length !== 1 || !textOnly(t)) return null;
+  if (d.tagName.toLowerCase() !== "pre" || d.getAttribute("class") !== "obt-block__data" || d.attributes.length !== 1 || !textOnly(d)) return null;
+  for (const n of el.childNodes) if (n.nodeType !== 1 && !(n.nodeType === 3 && !n.textContent.trim())) return null;
+  return { title: t.textContent, data: d.textContent };
+}
+var noAttr = (def) => ({ default: def, parseHTML: () => void 0, renderHTML: () => ({}) });
+function blockNode(name, { attrs, parse, content }) {
+  const kind = KIND[name];
+  return Node3.create({
+    name,
+    group: "block",
+    atom: true,
+    selectable: true,
+    draggable: false,
+    isolating: true,
+    ...content ? { content } : {},
+    addAttributes() {
+      return Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, noAttr(v)]));
+    },
+    parseHTML() {
+      return [{
+        tag: `div.obt-block--${kind}`,
+        priority: 60,
+        getAttrs: (el) => {
+          const r = readBlock(el, kind);
+          const p = r && parse(r.data);
+          if (!p) return false;
+          const parts = blockParts({ type: name, attrs: p.attrs, content: (p.views || []).map((v) => ({ attrs: v })) });
+          return parts.title === r.title && parts.data === r.data ? p.attrs : false;
+        },
+        ...content ? { getContent: (el, schema2) => {
+          const r = readBlock(el, kind), p = r && parse(r.data);
+          return Fragment.from((p?.views || []).map((v) => schema2.nodes.obtNetworkView.create(v)));
+        } } : {}
+      }];
+    },
+    renderHTML({ node }) {
+      const { title, data } = blockParts(node);
+      return ["div", { class: `obt-block obt-block--${kind}` }, ["p", { class: "obt-block__title" }, title], ["pre", { class: "obt-block__data" }, data]];
+    },
+    renderText: ({ node }) => blockParts(node).title,
+    renderMarkdown: (node) => {
+      const body = fenceBody(node);
+      let longest = 0, run2 = 0;
+      for (let i = 0; i < body.length; i++) {
+        run2 = body[i] === "~" ? run2 + 1 : 0;
+        if (run2 > longest) longest = run2;
+      }
+      const fence = "~".repeat(Math.max(3, longest + 1));
+      return `${fence}${FENCES[name]}
+${body}
+${fence}`;
+    }
+  });
+}
+var ObtStructure = blockNode("obtStructure", {
+  attrs: { pdbId: null, style: "cartoon" },
+  parse: (t) => {
+    const a = parseStructure(t);
+    return a && { attrs: a };
+  }
+});
+var ObtTimer = blockNode("obtTimer", {
+  attrs: { timerId: null, label: "", seconds: 60 },
+  parse: (t) => {
+    const a = parseTimer(t);
+    return a && { attrs: a };
+  }
+});
+var ObtAlignment = blockNode("obtAlignment", {
+  attrs: { fasta: "" },
+  parse: (t) => {
+    const a = parseAlignment(t);
+    return a && { attrs: a };
+  }
+});
+var ObtNetwork = blockNode("obtNetwork", {
+  attrs: { elements: "[]", lastView: null },
+  content: "obtNetworkView*",
+  parse: (t) => parseNetwork(t)
+});
+var ObtNetworkView = Node3.create({
+  name: "obtNetworkView",
+  atom: true,
+  selectable: false,
+  addAttributes() {
+    return { viewId: noAttr(null), data: noAttr("{}") };
+  },
+  parseHTML() {
+    return [];
+  },
+  renderHTML() {
+    return ["span", { hidden: "hidden" }];
+  },
+  // (only inside a network, whose renderHTML never renders its children)
+  renderText: () => "",
+  renderMarkdown: () => ""
+});
+var scienceExtensions = () => [ObtStructure, ObtTimer, ObtAlignment, ObtNetwork, ObtNetworkView];
+
 // schema.js
-var SCHEMA_VERSION = 3;
-var schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails) => [
+var SCHEMA_VERSION = 4;
+var schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails, science = scienceExtensions()) => [
   src_default2.configure({ undoRedo: false, link: false }),
   ObtLink.configure({ openOnClick: false, autolink: true }),
   ObtTaskList,
@@ -29747,6 +30142,7 @@ var schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDet
   details,
   ObtDetailsSummary,
   ObtDetailsContent,
+  ...science,
   image,
   ObtAnchor,
   PreservedAttrs,
@@ -29879,7 +30275,7 @@ function canon(html) {
           walk(child, marks, pre, parentTag);
           continue;
         }
-        if (tag === "div" && /(^|\s)obt-callout(__content)?(\s|$|--)/.test(child.getAttribute("class") || "")) {
+        if (tag === "div" && /(^|\s)(obt-callout(__content)?(\s|$|--)|obt-block(\s|$))/.test(child.getAttribute("class") || "")) {
           out.push({ t: "open", tag: "div", cls: (child.getAttribute("class") || "").trim().replace(/\s+/g, " "), s: normDecls(child.getAttribute("style")) });
           walk(child, marks, pre, "div");
           out.push({ t: "close", tag: "div" });
@@ -29963,8 +30359,8 @@ function splitTokens(node, parentType) {
 
 // convert.js
 var SCHEMA_FP = schemaFingerprint();
-var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b"];
-var CONVERT_VERSION = 2;
+var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2"];
+var CONVERT_VERSION = 3;
 var canonApi = { canon, canonDiff };
 var MirrorMention = ObtMention.configure({
   renderHTML: ({ node }) => validMention(node.attrs.kind, node.attrs.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ""
@@ -29980,7 +30376,7 @@ var INLINE_STYLE_PROPS = /* @__PURE__ */ new Set(["color", "background-color", "
 var BLOCK_ATTRS = ["style=block", "dir"];
 var CELL = ["colspan", "rowspan", "colwidth", "data-colwidth", ...BLOCK_ATTRS];
 var SUPPORTED = {
-  p: [...BLOCK_ATTRS, "class=callout-summary"],
+  p: [...BLOCK_ATTRS, "class=callout-summary", "class=block-title"],
   h1: BLOCK_ATTRS,
   h2: BLOCK_ATTRS,
   h3: BLOCK_ATTRS,
@@ -29993,7 +30389,7 @@ var SUPPORTED = {
   li: [...BLOCK_ATTRS, "class=task"],
   hr: [],
   br: [],
-  div: ["class=callout"],
+  div: ["class=callout", "class=block"],
   strong: [],
   b: [],
   em: [],
@@ -30005,7 +30401,7 @@ var SUPPORTED = {
   sub: [],
   sup: [],
   code: ["class=language-under-pre"],
-  pre: ["class=language"],
+  pre: ["class=language", "class=block-data"],
   a: ["href", "target", "rel", "id"],
   img: ["src", "alt", "title", "width", "height", "data-mce-token", "data-source-type", "class=img-responsive"],
   table: ["style=block", "border"],
@@ -30029,7 +30425,7 @@ function conversionIssues(root) {
       continue;
     }
     for (const { name, value } of [...el.attributes]) {
-      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "class" && allowed.includes("class=callout") && /^obt-callout( obt-callout--(critical|pause))?$|^obt-callout__content$/.test(value.trim()) || name === "class" && allowed.includes("class=callout-summary") && /^obt-callout__(summary|label)$/.test(value.trim()) || name === "class" && allowed.includes("class=language-under-pre") && el.parentElement?.tagName.toLowerCase() === "pre" && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
+      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "class" && allowed.includes("class=callout") && /^obt-callout( obt-callout--(critical|pause))?$|^obt-callout__content$/.test(value.trim()) || name === "class" && allowed.includes("class=callout-summary") && /^obt-callout__(summary|label)$/.test(value.trim()) || name === "class" && allowed.includes("class=block") && /^obt-block obt-block--(structure|alignment|timer|network)$/.test(value) || name === "class" && allowed.includes("class=block-title") && value === "obt-block__title" || name === "class" && allowed.includes("class=block-data") && value === "obt-block__data" || name === "class" && allowed.includes("class=language-under-pre") && el.parentElement?.tagName.toLowerCase() === "pre" && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
       if (!ok) issues.add(`${tag}[${name}]`);
       if (tag === "img" && name === "src" && /^data:/i.test(value)) issues.add("img[src=data:]");
     }
@@ -30037,9 +30433,9 @@ function conversionIssues(root) {
   return [...issues].sort();
 }
 var norm = (t) => (t || "").replace(/\s+/g, " ").trim();
-var jsonText = (n) => n.type === "text" ? n.text : n.type === "mention" ? " " : (n.content || []).map(jsonText).join(" ");
-function normalize2(json) {
-  let state = EditorState.create({ schema, doc: schema.nodeFromJSON(json) });
+var jsonText = (n) => n.type === "text" ? n.text : n.type === "mention" ? " " : BLOCK_TYPES.includes(n.type) ? (({ title, data }) => `${title} ${data}`)(blockParts(n)) : (n.content || []).map(jsonText).join(" ");
+function normalize2(json2) {
+  let state = EditorState.create({ schema, doc: schema.nodeFromJSON(json2) });
   const tr = fixTables(state);
   if (tr) state = state.apply(tr);
   let doc3 = state.doc;
@@ -30056,11 +30452,11 @@ function normalize2(json) {
 }
 function htmlToUpdate(html) {
   const src = String(html || "");
-  const json = normalize2(splitTokens(generateJSON(src, editorExtensions)));
+  const json2 = normalize2(splitTokens(generateJSON(src, editorExtensions)));
   const digest2 = seedDigest(src), roomId = roomIdFor(digest2);
   const doc3 = new Y2.Doc();
   doc3.clientID = seedClientId(roomId);
-  prosemirrorJSONToYXmlFragment(schema, json, doc3.getXmlFragment(FIELD));
+  prosemirrorJSONToYXmlFragment(schema, json2, doc3.getXmlFragment(FIELD));
   const update = Y2.encodeStateAsUpdate(doc3);
   doc3.destroy();
   const win = new Window3();
@@ -30074,7 +30470,7 @@ function htmlToUpdate(html) {
   } finally {
     win.happyDOM.close();
   }
-  const outText = norm(jsonText(json));
+  const outText = norm(jsonText(json2));
   const textLoss = srcText.length ? Math.max(0, 1 - outText.length / srcText.length) : 0;
   let diff = null;
   try {
@@ -30086,12 +30482,12 @@ function htmlToUpdate(html) {
     diff = { error: e.message };
   }
   try {
-    schema.nodeFromJSON(json).check();
+    schema.nodeFromJSON(json2).check();
   } catch (e) {
     diff = diff || { error: `invalid document: ${e.message}` };
   }
   const lossy = unsupported.length > 0 || textLoss > 0.02 || diff !== null;
-  return { update, json, digest: digest2, roomId, clientId: doc3.clientID, report: { unsupported, textLoss, diff, lossy } };
+  return { update, json: json2, digest: digest2, roomId, clientId: doc3.clientID, report: { unsupported, textLoss, diff, lossy } };
 }
 var baseMark = (k) => k.replace(/--[A-Za-z0-9+/=]+$/, "");
 function schemaIssues(ydoc) {

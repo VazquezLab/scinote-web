@@ -76,7 +76,7 @@ async (page) => {
     await A.waitForSelector('.obt-menu[role=menu]');
     check('menu focus on first item', await A.evaluate(() => document.activeElement?.getAttribute('role') === 'menuitem'));
     const greyed = await A.locator('.obt-menu [aria-disabled="true"]').allTextContents();
-    check('unbuilt items greyed', greyed.some((t) => t.includes('Timer')) && greyed.some((t) => t.includes('Protein structure')), greyed.join('|'));
+    check('unbuilt items greyed', greyed.some((t) => t.includes('Lookup table')) && greyed.some((t) => t.includes('Attachment')) && !greyed.some((t) => t.includes('Timer')), greyed.join('|'));   // (science blocks built in phase 1b)
     await A.keyboard.press('d');                          // typeahead -> Divider
     check('typeahead to Divider', await A.evaluate(() => document.activeElement?.textContent.startsWith('Divider')));
     await A.keyboard.press('Enter');
