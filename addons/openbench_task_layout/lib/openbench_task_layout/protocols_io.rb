@@ -2,18 +2,24 @@
 # frozen_string_literal: true
 
 require 'loofah'
+require_relative 'protocols_io_draft'
+require_relative 'protocols_io_images'
 
 module OpenbenchTaskLayout
   # protocols.io import (core's ProtocolImporters, on when PROTOCOLS_IO_ACCESS_TOKEN is set; deploy kit: PROTOCOLS_IO_ENABLED and
   # secrets/protocols_io_token), ported to protocols.io API v4 for the protocol detail. Installed from the engine's to_prepare
   # block (re-applied after every reload); core files are unchanged and keep the source key 'protocolsio/v3' everywhere.
   # - Search / latest publications: core's v3 client (v4 has no public protocol search), with the shared response checker.
-  # - Detail: GET https://www.protocols.io/api/v4/protocols/<numeric id>?content_format=html (V4Client), normalized here into
-  #   the hash core's ProtocolIntermediateObject builds from (V4Normalizer). Only a linear chain of steps is accepted;
-  #   protocols with step cases (branches) are refused in this release.
+  # - Detail: GET https://www.protocols.io/api/v4/protocols/<numeric id>?content_format=json (V4Client; Draft.js rich text,
+  #   the only format that carries table data), body capped while streaming. Normalized here into the hash core's
+  #   ProtocolIntermediateObject builds from (V4Normalizer): rich text rendered by Draft::Renderer (inline tables, chips,
+  #   boxes, figures), sanitized by sanitize_import, handed to core through two builder hooks (description[:obt_html]).
+  #   Only a linear chain of steps is accepted; protocols with step cases (branches) are refused in this release.
+  # - Images: copied into SciNote at create (protocols_io_images.rb): downloaded from the two file hosts only, validated like
+  #   pasted images, bound to the new template's step texts / description as TinyMceAssets.
   # - Preview: rendered from the same v4 API data (the public /view/<uri>.html page is client-rendered now), cleaned to a
   #   strict allowlist (no scripts, styles, links, images), shown in a sandboxed iframe (Deface). Nothing is scraped.
-  # - AttachmentsBuilder.generate never downloads: core opens every attachment URL of the CLIENT-SUBMITTED step JSON with
+  # - AttachmentsBuilder.generate (step files) never downloads: core opens every attachment URL of the CLIENT-SUBMITTED step JSON with
   #   URI(url).open (any host, redirects followed), a server-side request forgery. Step files are not imported (form note).
   # - Ids: the numeric protocol id only (the card's data-id; a Deface override puts the same id in data-show-protocol-id).
   # - The API client never follows redirects (it carries the lab's bearer token), parses JSON only, and maps answers with one
@@ -32,17 +38,21 @@ module OpenbenchTaskLayout
     PREVIEW_ELEMENTS = %w(h1 h2 h3 h4 h5 h6 p div span br hr b strong i em u s sub sup small blockquote pre code ul ol li dl dt dd
                           table thead tbody tfoot tr th td caption figure figcaption section article header footer).freeze
     PREVIEW_ATTRIBUTES = %w(colspan rowspan alt title start value).freeze
-    MAX_TABLE_CELLS = 10_000
     INTEGER = /\A-?[0-9]{1,6}\z/
-    BLOCKS = %w(p div li dt dd h1 h2 h3 h4 h5 h6 blockquote pre).freeze
+    MAX_DETAIL_BYTES = 10 * 1024 * 1024 # the v4 detail answer, enforced while reading
+    DETAIL_DEADLINE = 30                # seconds for the whole detail read
     EXTRA_SECTIONS = [%w(before_start Before\ start), %w(guidelines Guidelines), %w(warning Warnings),
-                      %w(disclaimer Disclaimer), %w(materials_text Materials)].freeze
+                      %w(disclaimer Disclaimer), %w(materials_text Materials), %w(protocol_references References),
+                      %w(acknowledgements Acknowledgements), %w(ethics_statement Ethics\ statement),
+                      %w(manuscript_citation Manuscript\ citation)].freeze
 
     def self.install!
       client = ::ProtocolImporters::ProtocolsIo::V3::ApiClient
       normalizer = ::ProtocolImporters::ProtocolsIo::V3::ProtocolNormalizer
       [[::ProtocolImporters::AttachmentsBuilder.singleton_class, :generate],
-       [::ProtocolImporters::TablesBuilder.singleton_class, :extract_tables_from_html_string], [client, :single_protocol],
+       [::ProtocolImporters::StepDescriptionBuilder.singleton_class, :generate],
+       [::ProtocolImporters::ProtocolDescriptionBuilder.singleton_class, :generate],
+       [::TinyMceAsset.singleton_class, :update_images], [client, :single_protocol],
        [client, :protocol_html_preview], [client, :check_for_response_errors], [client, :with_handle_network_errors],
        [normalizer, :normalize_protocol], [normalizer, :normalize_list], [::ExternalProtocolsController, :index],
        [::ExternalProtocolsController, :show], [::ExternalProtocolsController, :new],
@@ -53,8 +63,10 @@ module OpenbenchTaskLayout
       end
       sb = ::ProtocolImporters::AttachmentsBuilder.singleton_class
       sb.prepend(NoDownloads) unless sb < NoDownloads
-      tb = ::ProtocolImporters::TablesBuilder.singleton_class
-      tb.prepend(PlainCells) unless tb < PlainCells
+      [::ProtocolImporters::StepDescriptionBuilder, ::ProtocolImporters::ProtocolDescriptionBuilder].each do |builder|
+        builder.singleton_class.prepend(RenderedHtml) unless builder.singleton_class < RenderedHtml
+      end
+      ::TinyMceAsset.singleton_class.prepend(Images::Bind) unless ::TinyMceAsset.singleton_class < Images::Bind
       client.follow_redirects(false)
       client.format(:json)
       override(client, V4Client)
@@ -89,7 +101,9 @@ module OpenbenchTaskLayout
     def self.installed?
       client = ::ProtocolImporters::ProtocolsIo::V3::ApiClient
       ::ProtocolImporters::AttachmentsBuilder.singleton_class < NoDownloads &&
-        ::ProtocolImporters::TablesBuilder.singleton_class < PlainCells && client.default_options[:follow_redirects] == false && client.default_options[:format] == :json &&
+        ::ProtocolImporters::StepDescriptionBuilder.singleton_class < RenderedHtml &&
+        ::ProtocolImporters::ProtocolDescriptionBuilder.singleton_class < RenderedHtml &&
+        ::TinyMceAsset.singleton_class < Images::Bind && client.default_options[:follow_redirects] == false && client.default_options[:format] == :json &&
         overridden?(client, V4Client) && overridden?(::ProtocolImporters::ProtocolsIo::V3::ProtocolNormalizer, V4Normalizer) &&
         ::ExternalProtocolsController < ControllerHook
     end
@@ -142,13 +156,13 @@ module OpenbenchTaskLayout
       body
     end
 
-    # The v4 detail as [payload, ordered steps] for the preview: the same validation as the import (normalize runs and must
-    # succeed), so the preview never shows a protocol the import would refuse.
+    # The v4 detail as [payload, ordered steps, normalized] for the preview: the same validation and rendering as the import,
+    # so the preview never shows a protocol the import would refuse.
     def self.fetch_protocol(id)
       response = ::ProtocolImporters::ProtocolsIo::V3::ApiClient.new.single_protocol(id)
       payload = parse_json(response.body)['payload']
-      normalize(payload, SITE)
-      [payload, ordered_steps(payload)]
+      normalized = normalize(payload, SITE)
+      [payload, ordered_steps(payload), normalized]
     end
 
     # The steps of a v4 protocol in order: one root (previous_guid null), every other step names an existing predecessor, no
@@ -156,6 +170,7 @@ module OpenbenchTaskLayout
     def self.ordered_steps(payload)
       steps = payload['steps']
       raise error(:no_steps, :NormalizerError) unless steps.is_a?(Array) && steps.any? && steps.all?(Hash)
+
       steps.each do |s|
         next if s['cases'].nil? || s['cases'] == []
         raise error(:unsupported_branches, :NormalizerError) if s['cases'].is_a?(Array)
@@ -194,11 +209,11 @@ module OpenbenchTaskLayout
 
     def self.step_label(step, index)
       number = step['number']
-      number.is_a?(String) && number.match?(/\A[0-9]+(\.[0-9]+){0,5}\z/) ? number : (index + 1).to_s
+      number.is_a?(String) && number.match?(/\A[0-9]{1,6}(\.[0-9]{1,6}){0,5}\z/) ? number : (index + 1).to_s
     end
 
     def self.step_name(step, index)
-      section = text_of(step['section'])[0, 200]
+      section = text_of(step['section'])[0, 200] # with the label: at most ~250 characters (core allows 255)
       "Step #{step_label(step, index)}#{": #{section}" if section.present?}"
     end
 
@@ -223,61 +238,113 @@ module OpenbenchTaskLayout
       end
     end
 
-    # v4 payload -> core's normalized hash (see ProtocolIntermediateObject). HTML is flattened for core's a/img/i/br allowlist.
+    # The fields core's form posts, URL-encoded as jQuery's serialize sends them (line ends become CRLF), must stay below Rack's
+    # 4 MiB urlencoded-parser limit: refused at conversion rather than offering a form the save would reject.
+    MAX_FORM_BYTES = 3_670_016 # 3.5 MiB
+    MAX_STEPS = 1000
+
+    def self.form_bytes(*values)
+      values.sum { |v| URI.encode_www_form_component(v.to_s.gsub(/\r?\n/, "\r\n")).bytesize }
+    end
+
+    # A rich-text field: a Draft.js document (JSON string) rendered to HTML; "" / null -> ''. Anything else is refused
+    # (Draft::Renderer#render raises unexpected_format).
+    def self.rich(renderer, value)
+      return '' if value.nil? || (value.is_a?(String) && value.strip.empty?)
+
+      renderer.render(value)
+    end
+
+    # Rendered HTML with visible content (text, an image, a table, a box).
+    def self.content?(html)
+      text_of(html).present? || html.to_s.match?(/<(img|table|figure)\b/i)
+    end
+
+    # D5: where the template comes from (also the CC BY attribution: title, authors, source, DOI, conversion notice).
+    def self.provenance(payload, authors)
+      title = text_of(payload['title']).presence || 'protocol'
+      vuri = payload['version_uri']
+      href = if vuri.is_a?(String) && vuri.match?(%r{\A[A-Za-z0-9._~-]{1,200}(/v[0-9]{1,4})?\z})
+               "#{SITE}/view/#{vuri}"
+             else
+               safe_href(payload['url'])
+             end
+      h = ->(t) { Draft.h(t) }
+      parts = [href ? %(<a href="#{h.call(href)}">#{h.call(title)}</a>) : h.call(title)]
+      parts[0] += " by #{h.call(authors.join(', '))}" if authors.any?
+      version = vuri.to_s[%r{/v([0-9]{1,4})\z}, 1]
+      parts << "version v#{version}" if version
+      doi = payload['doi'].to_s.strip.sub(%r{\A(https?://)?(dx\.)?doi\.org/}i, '')
+      if doi.match?(%r{\A10\.[0-9]{4,9}/[A-Za-z0-9._;()/:-]{1,200}\z}) && (doi_href = safe_href("https://doi.org/#{doi}"))
+        parts << %(DOI <a href="#{h.call(doi_href)}">#{h.call(doi)}</a>)
+      end
+      published = [payload['published_on'], payload['created_on']].find { |t| t.is_a?(Integer) && t.positive? }
+      parts << "published #{Time.at(published).utc.to_date.iso8601}" if published
+      "<p><em>Imported from protocols.io:</em> #{parts.join('; ')}. Converted automatically from protocols.io; formatting " \
+        'differs and some components may be omitted; see the original for the authoritative text and its licence.</p>'
+    end
+
+    # v4 payload (content_format=json) -> core's normalized hash (see ProtocolIntermediateObject). Rich text is rendered from
+    # Draft.js by Draft::Renderer and sanitized here; the HTML travels under description[:obt_html] (internal key, read by the
+    # builder hooks). body '' keeps core's TablesBuilder away (tables stay inline, D1).
     def self.normalize(payload, uri)
       steps = ordered_steps(payload)
+      raise error(:too_large, :NormalizerError) if steps.size > MAX_STEPS
+
       published = [payload['published_on'], payload['created_on']].find { |t| t.is_a?(Integer) && t.positive? }
       raise error(:invalid_date, :NormalizerError) unless published
-      # rich-text fields are HTML strings or null; content_format=html was asked for, so Draft.js JSON (the API's default
-      # format) or any other shape is refused rather than imported as text or silently dropped
-      (%w(description) + EXTRA_SECTIONS.map(&:first)).each do |key|
-        next if payload[key].nil?
-        raise error(:unexpected_format, :NormalizerError) unless payload[key].is_a?(String) && !draft_json?(payload[key])
-      end
 
-      extra = EXTRA_SECTIONS.filter_map do |key, title|
-        body = flatten_html(payload[key], tables: :text)
-        { title: title, body: body } if content?(body)
+      (%w(description) + EXTRA_SECTIONS.map(&:first)).each do |key|
+        raise error(:unexpected_format, :NormalizerError) unless payload[key].nil? || payload[key].is_a?(String)
+      end
+      numbers = steps.each_with_index.to_h { |s, i| [s['guid'], step_label(s, i)] }
+      renderer = Draft::Renderer.new(units: payload['units'], steps_by_guid: numbers)
+      authors = Array(payload['authors']).filter_map { |a| text_safe(text_of(a['name'])).presence if a.is_a?(Hash) }
+      description = +provenance(payload, authors)
+      description << rich(renderer, payload['description'])
+      EXTRA_SECTIONS.each do |key, title|
+        body = rich(renderer, payload[key])
+        description << "<h3>#{ERB::Util.html_escape(title)}</h3>#{body}" if content?(body)
       end
       materials = materials_lines(payload['materials'])
-      extra << { title: 'Materials list', body: materials.map { |l| ERB::Util.html_escape(l) }.join('<br>') } if materials.any?
-      authors = Array(payload['authors']).filter_map { |a| text_of(a['name']).presence if a.is_a?(Hash) }
+      if materials.any?
+        description << '<h3>Materials list</h3><ul>'
+        description << materials.map { |l| "<li>#{ERB::Util.html_escape(l.delete_prefix('• '))}</li>" }.join << '</ul>'
+      end
+      description = sanitize_import(description)
+      built = steps.each_with_index.map do |s, i|
+        raise error(:invalid_steps, :NormalizerError) unless s['step'].nil? || s['step'].is_a?(String)
+
+        html = sanitize_import(rich(renderer, s['step']))
+        raise error(:too_large, :NormalizerError) if html.size > Constants::RICH_TEXT_MAX_LENGTH
+
+        { source_id: s['id'], name: text_safe(step_name(s, i)), attachments: [], position: i,
+          description: { obt_html: html, body: '', components: [] } }
+      end
+      raise error(:too_large, :NormalizerError) if description.size > Constants::RICH_TEXT_MAX_LENGTH
+
+      name = text_safe(text_of(payload['title']))
+      steps_json = built.map { |st| { name: st[:name], description: st[:description][:obt_html], position: st[:position] } }.to_json
+      raise error(:too_large, :NormalizerError) if form_bytes(steps_json, description, name, authors.join(', ')) > MAX_FORM_BYTES
+
+      if renderer.unknown.any?
+        Rails.logger.info("openbench_task_layout: protocols.io items not rendered: #{renderer.unknown.join(',').gsub(/[^a-z0-9_:,.-]/i, '?')[0, 500]}")
+      end
       { protocol: {
         uri: uri, source: SOURCE, doi: payload['doi'], published_on: published, version: payload['version_id'],
-        source_id: payload['id'], name: text_of(payload['title']), authors: authors.join(', '),
-        description: { body: flatten_html(payload['description'], tables: :text), image: nil, extra_content: extra },
-        steps: steps.each_with_index.map do |s, i|
-          raise error(:invalid_steps, :NormalizerError) unless s['step'].is_a?(String)
-          raise error(:unexpected_format, :NormalizerError) if draft_json?(s['step'])
-
-          { source_id: s['id'], name: step_name(s, i), attachments: [], position: i,
-            description: { body: flatten_html(s['step'], tables: :keep), components: [] } }
-        end
+        source_id: payload['id'], name: name, authors: authors.join(', '),
+        description: { obt_html: description, body: '', image: nil, extra_content: [] },
+        steps: built
       } }
     end
 
-    # A Draft.js document serialized as JSON (what v4 sends unless content_format=html takes effect).
-    def self.draft_json?(value)
-      return false unless value.is_a?(String) && value.lstrip.start_with?('{')
-
-      data = JSON.parse(value)
-      data.is_a?(Hash) && (data.key?('blocks') || data.key?('entityMap'))
-    rescue JSON::ParserError
-      false
-    end
-
-    # Upstream HTML re-serialized on its own, so a stray closing tag cannot break out of the preview's structure.
+    # Upstream HTML re-serialized on its own (preview), so a stray closing tag cannot break out of the preview's structure.
     def self.balanced(html)
       return '' unless html.is_a?(String)
 
       Nokogiri::HTML5.fragment(html).to_html
     rescue ::ArgumentError
       ''
-    end
-
-    # Text or an image: an image-only section is content too.
-    def self.content?(html)
-      text_of(html).present? || html.to_s.match?(/<img\b/i)
     end
 
     def self.text_node(doc, text)
@@ -289,166 +356,182 @@ module OpenbenchTaskLayout
       "[#{img['alt'].to_s.squish.presence || 'image'}]"
     end
 
-    def self.absolute_href(href)
-      href = href.to_s.strip
-      return nil if href.empty?
-      return "#{SITE}#{href}" if href.start_with?('/') && !href.start_with?('//')
+    # A host as browsers compare it: lowercase, one trailing dot removed; percent-escaped or non-ASCII hosts are refused (nil).
+    def self.normal_host(host)
+      return nil unless host.is_a?(String) && host.present? && host.ascii_only? && !host.include?('%')
 
-      uri = URI.parse(href)
-      %w(http https).include?(uri.scheme&.downcase) && uri.host.present? ? href : nil # "https:x" would be relative
+      host.downcase.delete_suffix('.')
+    end
+
+    # The one URL policy for every link (link, file, video, reagent, software, citation, provenance): http(s) with a host and no
+    # userinfo; root-relative "/x" -> https://www.protocols.io/x; anything else -> nil (text only). URLs on protocols.io's file
+    # hosts must carry no query and no fragment (a signed or credential-bearing asset URL is never persisted).
+    def self.safe_href(url)
+      return nil unless url.is_a?(String)
+
+      url = url.strip
+      return nil if url.empty? || url.match?(/[[:space:]<>"']/)
+
+      url = "#{SITE}#{url}" if url.start_with?('/') && !url.start_with?('//')
+      uri = URI.parse(url)
+      return nil unless %w(http https).include?(uri.scheme&.downcase) && uri.userinfo.nil?
+
+      host = normal_host(uri.host)
+      return nil unless host
+      return nil if IMAGE_HOSTS.include?(host) && (uri.query || uri.fragment)
+
+      url
     rescue URI::Error
       nil
     end
 
-    # For import: core keeps only a/img/i/br (as text otherwise), so structure is made explicit before that: list markers,
-    # line breaks after blocks, ^/_ for sup/sub, images only from protocols.io's file hosts, absolute links only. Step tables
-    # (:keep) stay tables for core's TablesBuilder; protocol-level tables (:text) become "a | b" rows.
-    def self.flatten_html(html, tables:)
-      return '' unless html.is_a?(String) && html.strip.present?
+    # Image sources: https on files.protocols.io / content.protocols.io, port 443, no userinfo, query or fragment.
+    def self.image_src?(url)
+      return false unless url.is_a?(String) && !url.strip.match?(/[[:space:]<>"']/)
 
-      frag = begin
-        Nokogiri::HTML5.fragment(html)
-      rescue ::ArgumentError # beyond the parser's tree-depth/attribute limits: refuse rather than drop the content
-        raise error(:unparsable_html, :NormalizerError)
-      end
-      doc = frag.document
-      frag.css('sup').each { |n| n.replace(text_node(doc, "^#{n.text}")) }
-      frag.css('sub').each { |n| n.replace(text_node(doc, "_#{n.text}")) }
-      frag.css('img').each { |n| n.replace(text_node(doc, image_label(n))) unless image_url?(n['src'].to_s) }
-      frag.css('a').each do |n|
-        href = absolute_href(n['href'])
-        href ? n['href'] = href : n.remove_attribute('href')
-      end
-      frag.css('ol').each do |ol|
-        items = ol.xpath('./li')
-        step = ol.key?('reversed') ? -1 : 1
-        number = if ol['start'].to_s.match?(INTEGER) then ol['start'].to_i
-                 elsif step.negative? then items.size
-                 else 1
-                 end
-        items.each do |li|
-          number = li['value'].to_i if li['value'].to_s.match?(INTEGER)
-          li.prepend_child(text_node(doc, "#{number}. "))
-          number += step
-        end
-      end
-      # a list nested in an item starts on its own line
-      frag.css('li > ol, li > ul').each { |list| list.add_previous_sibling(Nokogiri::XML::Node.new('br', doc)) }
-      frag.css('ul').each { |ul| ul.xpath('./li').each { |li| li.prepend_child(text_node(doc, '• ')) } }
-      # preformatted text keeps its lines (core strips <pre>)
-      frag.css('pre').each do |pre|
-        pre.xpath('.//text()').each do |node|
-          next unless node.text.include?("\n")
-
-          # leading spaces become no-break spaces, so indentation survives outside <pre>
-          parts = node.text.split("\n", -1).map { |line| line.sub(/\A[ \t]+/) { |ws| "\u00a0" * ws.gsub("\t", '    ').size } }
-          parts.each_with_index do |part, i|
-            node.add_previous_sibling(Nokogiri::XML::Node.new('br', doc)) if i.positive?
-            node.add_previous_sibling(text_node(doc, part))
-          end
-          node.remove
-        end
-      end
-      frag.css('td, th').each do |cell|
-        cell.css('br').each { |b| b.replace(text_node(doc, ' ')) }
-        cell.css(BLOCKS.join(',')).each { |b| b.add_next_sibling(text_node(doc, ' ')) }
-        cell.css('img').each { |img| img.replace(text_node(doc, image_label(img))) } # cells keep text only
-        cell.css('a[href]').each { |a| a.add_next_sibling(text_node(doc, " (#{a['href']})")) } # (already made absolute above)
-      end
-      frag.css('table').each do |table|
-        next unless table.parent # inside a table already replaced
-
-        grid = table_grid(table)
-        caption = table.xpath('./caption').map { |c| c.text.squish }.reject(&:blank?).join(' ')
-        if caption.present? # the caption stays as a line of text before the table
-          table.add_previous_sibling(text_node(doc, caption))
-          table.add_previous_sibling(Nokogiri::XML::Node.new('br', doc))
-        end
-        if tables == :text
-          holder = Nokogiri::HTML5.fragment('')
-          grid.map { |row| row.join(' | ') }.reject { |r| r.delete('|').blank? }.each do |r|
-            holder.add_child(text_node(doc, r))
-            holder.add_child(Nokogiri::XML::Node.new('br', doc))
-          end
-          table.replace(holder)
-        else
-          table.replace(plain_table(grid, doc))
-        end
-      end
-      frag.css(BLOCKS.join(',')).each do |b|
-        next if b.ancestors('table').any?
-
-        b.add_next_sibling(Nokogiri::XML::Node.new('br', doc))
-      end
-      frag.to_html
-    end
-
-    # A table's cell texts as a rectangular grid: rowspan/colspan are expanded (the spanning text repeated in every covered
-    # position), so each value stays under its column. HTML's own limits apply (colspan <= 1000, rowspan <= 65534); a table
-    # that would exceed MAX_TABLE_CELLS is refused before anything is allocated for it.
-    def self.table_grid(table)
-      rows = table.xpath('./tr|./thead/tr|./tbody/tr|./tfoot/tr')
-      # rowspan="0" spans to the end of the row's group (thead/tbody/tfoot or the table itself)
-      group_end = rows.each_with_index.map { |tr, r| r + rows[r..].take_while { |x| x.parent == tr.parent }.size }
-      down_of = lambda do |cell, r|
-        cell['rowspan'].to_s.strip == '0' ? group_end[r] - r : [span(cell['rowspan'], 65_534), rows.size - r].min
-      end
-      # the effective size, counted before anything is allocated
-      cells = rows.each_with_index.sum { |tr, r| tr.xpath('./td|./th').sum { |c| span(c['colspan'], 1000) * down_of.call(c, r) } }
-      raise error(:table_too_large, :NormalizerError) if cells > MAX_TABLE_CELLS
-
-      grid = Array.new(rows.size) { [] }
-      rows.each_with_index do |tr, r|
-        col = 0
-        tr.xpath('./td|./th').each do |cell|
-          col += 1 while grid[r][col]
-          text = cell.text.squish
-          down = down_of.call(cell, r)
-          across = span(cell['colspan'], 1000)
-          down.times { |dr| across.times { |dc| grid[r + dr][col + dc] = text } }
-          col += across
-        end
-      end
-      width = grid.map(&:size).max.to_i
-      raise error(:table_too_large, :NormalizerError) if width * grid.size > MAX_TABLE_CELLS
-
-      grid.map { |row| Array.new(width) { |i| row[i].to_s } }
-    end
-
-    # A span attribute as HTML parses it (a positive integer; 0 or junk means 1), clamped to HTML's own maximum.
-    def self.span(value, max)
-      value.to_s.strip.match?(/\A[0-9]{1,9}\z/) ? value.to_i.clamp(1, max) : 1
-    end
-
-    # Core's TablesBuilder reads only td text and always drops the first row and the first column (v3's labelled grids): the
-    # grid becomes a plain td table with an empty first row and first column, so no data is dropped.
-    def self.plain_table(grid, doc)
-      table = Nokogiri::XML::Node.new('table', doc)
-      ([Array.new(grid.first.to_a.size, '')] + grid).each do |row|
-        tr = Nokogiri::XML::Node.new('tr', doc)
-        ([''] + row).each do |value|
-          td = Nokogiri::XML::Node.new('td', doc)
-          td.add_child(text_node(doc, value))
-          tr.add_child(td)
-        end
-        table.add_child(tr)
-      end
-      table
-    end
-
-    def self.image_url?(url)
       uri = URI.parse(url.strip)
-      uri.is_a?(URI::HTTPS) && IMAGE_HOSTS.include?(uri.host&.downcase) && uri.userinfo.nil? && uri.port == 443
+      uri.is_a?(URI::HTTPS) && IMAGE_HOSTS.include?(normal_host(uri.host)) && uri.port == 443 && uri.userinfo.nil? &&
+        uri.query.nil? && uri.fragment.nil?
     rescue URI::Error
       false
     end
 
-    # The preview HTML (cleaned) from the v4 payload and its ordered steps: rendered from the raw API HTML (lists keep their
-    # own numbering), then cleaned by clean_preview.
-    def self.render_preview(payload, steps)
-      materials = materials_lines(payload['materials'])
+    SIGNED_FILE_URL = %r{https?://(?:files|content)\.protocols\.io\.?(?::[0-9]+)?(?:/[^[:space:]<>"'?#]*)?[?#][^[:space:]<>"']*}i
+
+    # Visible text / alt text / names: a signed file-host URL (core's auto_link would re-link it) becomes a neutral label, and
+    # "data-mce-token=" is broken up (core's update_images scans the RAW stored string, text included, on every later save).
+    def self.text_safe(text)
+      text.to_s.gsub(SIGNED_FILE_URL, '[protocols.io file]').gsub(/(data-mce-token)=/i, '\\1 =')
+    end
+
+    INLINE = %w(a strong em u s sup sub code span b i).freeze
+    FILE_LABEL = '[protocols.io file]'
+
+    # Signed file-host URLs in visible text, also when inline formatting splits them: each text run (contiguous text through
+    # inline elements; a line break or any other element ends it) is matched as one string and every matched range is
+    # replaced by the label, spread over the nodes it covers. Byte offsets throughout: linear in the text.
+    def self.redact_signed(frag)
+      text_runs(frag).each do |nodes|
+        text = nodes.map(&:content).join
+        next unless text.match?(SIGNED_FILE_URL)
+
+        ranges = []
+        text.scan(SIGNED_FILE_URL) { ranges << Regexp.last_match.byteoffset(0) }
+        pos = 0 # byte position of the current node's start in the run
+        k = 0
+        nodes.each do |node|
+          content = node.content
+          size = content.bytesize
+          out = +''
+          cursor = pos
+          while cursor < pos + size
+            k += 1 while k < ranges.size && cursor >= ranges[k][1]
+            if k < ranges.size && cursor >= ranges[k][0] # inside a match: drop up to its end (label at its start)
+              out << FILE_LABEL if cursor == ranges[k][0]
+              cursor = [ranges[k][1], pos + size].min
+            else
+              stop = k < ranges.size ? [ranges[k][0], pos + size].min : pos + size
+              out << content.byteslice(cursor - pos, stop - cursor)
+              cursor = stop
+            end
+          end
+          node.content = out.force_encoding(Encoding::UTF_8)
+          pos += size
+        end
+      end
+    end
+
+    # runs of text nodes: contiguous text through inline elements; <br> and every other element end a run
+    def self.text_runs(frag)
+      runs = [[]]
+      walk = lambda do |parent|
+        parent.children.each do |child|
+          if child.text?
+            runs.last << child
+          elsif child.element? && INLINE.include?(child.name)
+            walk.call(child)
+          else
+            runs << []
+            walk.call(child) if child.element?
+            runs << []
+          end
+        end
+      end
+      walk.call(frag)
+      runs.reject(&:empty?)
+    end
+
+    IMPORT_CSS = %w(text-align border-collapse background-color color border border-left border-radius padding margin
+                    white-space).freeze
+    IMPORT_CONFIG = Sanitize::Config.freeze_config(
+      elements: %w(p br strong em u s sup sub code pre ul ol li h3 h4 h5 h6 blockquote hr table thead tbody tr th td figure
+                   figcaption a img span div),
+      attributes: { 'a' => %w(href), 'img' => %w(src alt width height), 'td' => %w(colspan rowspan style),
+                    'th' => %w(colspan rowspan style), 'table' => %w(border style), 'p' => %w(style), 'ol' => %w(start),
+                    'span' => %w(style title), 'div' => %w(style title) },
+      css: { properties: IMPORT_CSS },
+      remove_contents: %w(script style iframe object embed template noscript svg math)
+    )
+
+    def self.canonical_style(style)
+      Sanitize::CSS.properties(style.to_s, properties: IMPORT_CSS).strip
+    end
+
+    # style attributes that may survive: the renderer's fixed chip / box / marker styles (span, div), text alignment (p, td,
+    # th) and border-collapse (table), compared in Sanitize's canonical form
+    def self.allowed_styles
+      @allowed_styles ||= begin
+        align = %w(left center right justify).map { |a| canonical_style("text-align: #{a}") }
+        { 'span' => [Draft::CHIP, Draft::CHIP_NOWRAP, Draft::REAGENT, Draft::MARKER].map { |s| canonical_style(s) },
+          'div' => Draft::BOXES.values.map { |_, s| canonical_style(s) },
+          'p' => align, 'td' => align, 'th' => align, 'table' => [canonical_style('border-collapse: collapse;')] }
+      end
+    end
+
+    # The import policy, for generated AND client-posted HTML: an allowlist that is a subset of core's display config, then the
+    # URL policy on parsed href/src, fixed styles only, signed file-host URLs out of the text, images only from the file hosts.
+    def self.sanitize_import(html)
+      clean = Sanitize.fragment(html.to_s, IMPORT_CONFIG)
+      frag = Nokogiri::HTML5.fragment(clean)
+      doc = frag.document
+      frag.css('[title]').each { |n| n['title'] = text_safe(n['title']) }
+      frag.css('[style]').each do |node|
+        style = canonical_style(node['style'])
+        if allowed_styles.fetch(node.name, []).include?(style)
+          node['style'] = style
+        else
+          node.remove_attribute('style')
+        end
+      end
+      frag.css('a[href]').each do |a|
+        href = safe_href(a['href'])
+        href ? a['href'] = href : a.remove_attribute('href')
+      end
+      frag.css('img').each do |img|
+        if image_src?(img['src'])
+          img['alt'] = text_safe(img['alt']) if img['alt']
+          %w(width height).each { |k| img.remove_attribute(k) unless img[k].to_s.match?(/\A[1-9][0-9]{0,3}\z/) }
+        else
+          img.replace(text_node(doc, image_label(img)))
+        end
+      end
+      frag.css('ol[start]').each { |ol| ol.remove_attribute('start') unless ol['start'].match?(/\A-?[0-9]{1,6}\z/) }
+      # text last, so the labels of refused images are covered too; URLs (also split by formatting) per text run first
+      redact_signed(frag)
+      frag.xpath('.//text()').each do |t|
+        safe = text_safe(t.content)
+        t.content = safe unless safe == t.content
+      end
+      frag.to_html
+    rescue ::ArgumentError
+      raise error(:unparsable_html, :NormalizerError)
+    end
+
+    # The preview HTML (cleaned) from the v4 payload, its ordered steps and the normalized hash: the same rendered HTML the
+    # import uses, then cleaned by clean_preview (no images, links or styles).
+    def self.render_preview(payload, steps, normalized)
       html = ApplicationController.render(partial: 'openbench_task_layout/protocols_io_preview',
-                                          locals: { payload: payload, steps: steps, materials: materials })
+                                          locals: { payload: payload, steps: steps, protocol: normalized[:protocol] })
       clean_preview(html)
     end
 
@@ -487,6 +570,79 @@ module OpenbenchTaskLayout
       fragment.to_s
     end
 
+    # The detail answer as the client and normalizer use it (HTTParty keeps no body when streaming).
+    Detail = Struct.new(:code, :body, :request)
+    DetailRequest = Struct.new(:last_uri)
+
+    def self.clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    # GET with the client's options (token, timeouts, no redirects), body streamed and capped at MAX_DETAIL_BYTES and
+    # DETAIL_DEADLINE while reading (Content-Length or not); bytes buffered, UTF-8 applied once by parse_json.
+    def self.capped_get(client, url, query)
+      buffer = String.new(encoding: Encoding::BINARY)
+      started = clock
+      response = client.send(:with_handle_network_errors) do
+        client.class.get(url, query: query, stream_body: true) do |fragment|
+          raise error(:too_large) if buffer.bytesize + fragment.to_s.bytesize > MAX_DETAIL_BYTES
+          raise error(:timeout) if clock - started > DETAIL_DEADLINE
+
+          buffer << fragment.to_s.b
+        end
+      end
+      Detail.new(response.code, buffer, DetailRequest.new(response.request&.last_uri))
+    end
+
+    # Core's step / protocol description builders: a v4 normalization carries its rendered, sanitized HTML (obt_html); anything
+    # else (core's own v3 path and specs) goes to core's templates.
+    module RenderedHtml
+      def generate(json)
+        html = json.is_a?(Hash) && json[:description].is_a?(Hash) ? json[:description][:obt_html] : nil
+        html.is_a?(String) ? html : super
+      end
+    end
+
+    class InvalidImport < StandardError; end
+    INVALID_IMPORT = 'This protocol is too large or malformed to import'
+
+    # The posted import form (a browser can change every hidden field): protocol a Hash-like with String name / authors /
+    # description; steps a JSON Array (<= MAX_STEPS) of Hashes with a String name (<= 255) and a String description
+    # (<= core's RICH_TEXT_MAX_LENGTH). Returns [steps rebuilt as {name, position, description} only (position from the array
+    # order; tables_attributes, attachments and anything else dropped), the protocol description], both through
+    # sanitize_import. Raises InvalidImport.
+    def self.validate_import!(protocol)
+      raise InvalidImport unless protocol.respond_to?(:key?) && protocol.respond_to?(:[])
+
+      raise InvalidImport unless protocol[:name].is_a?(String) && protocol[:steps].is_a?(String)
+      %i(authors description).each { |k| raise InvalidImport unless protocol[k].nil? || protocol[k].is_a?(String) }
+      raise InvalidImport if form_bytes(protocol[:steps], protocol[:description], protocol[:name], protocol[:authors]) > MAX_FORM_BYTES
+
+      steps = begin
+        JSON.parse(protocol[:steps])
+      rescue JSON::ParserError
+        raise InvalidImport
+      end
+      raise InvalidImport unless steps.is_a?(Array) && steps.size <= MAX_STEPS && steps.all?(Hash)
+
+      rebuilt = steps.each_with_index.map do |st, i|
+        name = st['name']
+        text = st['description']
+        raise InvalidImport unless name.is_a?(String) && name.size <= 255 && text.is_a?(String) &&
+                                   text.size <= Constants::RICH_TEXT_MAX_LENGTH
+
+        clean = sanitize_import(text)
+        raise InvalidImport if clean.size > Constants::RICH_TEXT_MAX_LENGTH
+
+        # posted positions are ignored (the form never reorders steps): the array order is the order
+        { 'name' => text_safe(name), 'position' => i, 'description' => clean }
+      end
+      description = sanitize_import(protocol[:description].to_s)
+      raise InvalidImport if description.size > Constants::RICH_TEXT_MAX_LENGTH
+
+      [rebuilt, description]
+    rescue ::ProtocolImporters::ProtocolsIo::V3::Error
+      raise InvalidImport
+    end
+
     module NoDownloads
       def generate(step_json, user: nil, team: nil)
         count = step_json[:attachments]&.size.to_i
@@ -495,26 +651,12 @@ module OpenbenchTaskLayout
       end
     end
 
-    # Core's TablesBuilder stores strip_tags(cell.inner_html): serialized HTML, so "pH < 7" would be saved as "pH &lt; 7".
-    # Cell values are plain text: entities are decoded (only the protocols.io importer uses TablesBuilder).
-    module PlainCells
-      def extract_tables_from_html_string(*args)
-        super.each do |table|
-          contents = JSON.parse(table.contents)
-          contents['data'] = contents['data'].map { |row| row.map { |cell| cell.is_a?(String) ? CGI.unescapeHTML(cell) : cell } }
-          table.contents = contents.to_json
-        end
-      end
-    end
-
     # Defined on core's V3::ApiClient (see override): detail from v4, one response checker, class-only error logging, no public-page fetch.
     module V4Client
       def single_protocol(id)
         raise ProtocolsIo.error(:invalid_id, :ArgumentError) unless ProtocolsIo.valid_id?(id)
 
-        response = with_handle_network_errors do
-          self.class.get(format(API_V4_PROTOCOL, id.to_s), query: { content_format: 'html' })
-        end
+        response = ProtocolsIo.capped_get(self, format(API_V4_PROTOCOL, id.to_s), { content_format: 'json' })
         body = ProtocolsIo.check_response!(response, detail: true)
         payload = body['payload']
         # private and nonexistent look the same to the user (no oracle for private records the token can read); the answer
@@ -539,6 +681,8 @@ module OpenbenchTaskLayout
 
       def with_handle_network_errors
         yield
+      rescue ::ProtocolImporters::ProtocolsIo::V3::Error
+        raise
       rescue StandardError => e
         Rails.logger.error("openbench_task_layout: protocols.io request failed: #{e.class}")
         raise ProtocolsIo.error(e.class, :NetworkError)
@@ -559,7 +703,6 @@ module OpenbenchTaskLayout
           return ProtocolsIo.core(::ProtocolImporters::ProtocolsIo::V3::ProtocolNormalizer, :normalize_protocol)
                             .bind_call(self, client_data)
         end
-
 
         ProtocolsIo.normalize(data['payload'], client_data.request.last_uri.to_s)
       rescue ::ProtocolImporters::ProtocolsIo::V3::Error => e
@@ -587,7 +730,7 @@ module OpenbenchTaskLayout
       def show
         return render_403 unless can_read_team?(@team)
 
-        payload, steps = begin
+        payload, steps, normalized = begin
           unless params[:protocol_source] == SOURCE && ProtocolsIo.valid_id?(params[:protocol_id])
             raise ::ArgumentError, 'Unsupported source or id'
           end
@@ -598,7 +741,7 @@ module OpenbenchTaskLayout
           return render json: { errors: [protocol_html_preview: ProtocolsIo.message] }, status: :bad_request
         end
         render json: { protocol_source: SOURCE, protocol_id: params[:protocol_id].to_s, base_uri: SITE,
-                       html: ProtocolsIo.render_preview(payload, steps) }
+                       html: ProtocolsIo.render_preview(payload, steps, normalized) }
       end
 
       def new
@@ -608,14 +751,61 @@ module OpenbenchTaskLayout
         end
 
         upstream_errors_as_bad_request { super }
+        refuse_oversized_form
       end
 
+      # The posted form is checked and rebuilt (validate_import!), then the conversion's images are copied (Images) and bound
+      # to the new template inside core's import transaction; staged blobs left unattached are purged afterwards.
       def create
         params[:source] = SOURCE
-        super
+        raise InvalidImport if request.raw_post.to_s.bytesize > MAX_FORM_BYTES # the whole posted form, as at `new`
+        steps, description = ProtocolsIo.validate_import!(params[:protocol])
+        allowed = Images.allowed_urls(params[:obt_pio_images], team_id: @team.id, user_id: current_user.id)
+        staging = Images::Staging.new(team: @team)
+        busy = !Images.phase { staging.stage!(steps, description, allowed) }
+        if busy
+          return render json: { validation_errors: { protocol: Images::BUSY } }, status: :too_many_requests
+        end
+
+        raise InvalidImport if staging.description.size > Constants::RICH_TEXT_MAX_LENGTH ||
+                               steps.any? { |st| st['description'].size > Constants::RICH_TEXT_MAX_LENGTH }
+
+        params[:protocol][:steps] = steps.to_json
+        params[:protocol][:description] = staging.description
+        params[:protocol][:name] = ProtocolsIo.text_safe(params[:protocol][:name])
+        params[:protocol][:authors] = ProtocolsIo.text_safe(params[:protocol][:authors]) if params[:protocol][:authors]
+        Images.with_staging(staging) { super }
+      rescue InvalidImport
+        render json: { validation_errors: { protocol: INVALID_IMPORT } }, status: :bad_request
+      ensure
+        staging&.cleanup!
       end
 
       private
+
+      # The conversion's form as the browser will post it (every named field of the form, URL-encoded): above MAX_FORM_BYTES it
+      # would be refused at save (Rack's 4 MiB limit), so the conversion is refused now with the same fixed message.
+      def refuse_oversized_form
+        return unless response.status == 200 && response.media_type == 'application/json'
+
+        html = JSON.parse(response.body)['html'].to_s
+        form = Nokogiri::HTML5.fragment(html).at_css('form')
+        return unless form
+
+        fields = form.css('input[name], textarea[name]').map { |f| [f['name'], f.name == 'textarea' ? f.text : f['value'].to_s] }
+        size = fields.sum { |n, v| ProtocolsIo.form_bytes(n, v) + 2 }
+        values = fields.to_h.transform_keys { |k| k.to_s[/\Aprotocol\[(\w+)\]\z/, 1]&.to_sym }
+        valid = begin
+          ProtocolsIo.validate_import!(values)
+          true
+        rescue InvalidImport
+          false
+        end
+        return if valid && size <= MAX_FORM_BYTES
+
+        response.status = 400
+        response.body = { errors: { too_large: INVALID_IMPORT } }.to_json
+      end
 
       # Core's v3 list path can still raise outside its typed errors on an odd answer; answer like the services' own errors
       # (400 JSON) instead of HTTP 500.

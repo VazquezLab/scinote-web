@@ -304,48 +304,78 @@ non-empty value enables), webhooks (`ENABLE_WEBHOOKS`).
 ## protocols.io import
 
 Core's "Import from protocols.io" (protocol templates page) searches public protocols.io protocols, previews one and imports it
-as a protocol template (text, steps, tables). Core switches it on when `PROTOCOLS_IO_ACCESS_TOKEN` is set; the deploy kit sets it
+as a protocol template (formatted text, steps, inline tables, images). Core switches it on when `PROTOCOLS_IO_ACCESS_TOKEN` is set; the deploy kit sets it
 only with `PROTOCOLS_IO_ENABLED=true` in `deploy.env` and the owner-supplied `secrets/protocols_io_token` (web and `run` only).
 The token is the **client access token of a dedicated protocols.io account** (no private protocols, no workspace memberships: a
 client token also reads its owner's private content), from https://www.protocols.io/developers (sign in, copy the client access
 token). The API refuses every request without it (status 1218).
 **API versions** (apidoc.protocols.io, read 2026-12-13): search and latest publications stay on v3 (`GET /api/v3/protocols`,
 `/api/v3/publications`; v4 has no public protocol search); the protocol detail uses v4
-(`GET /api/v4/protocols/<numeric id>?content_format=html`): steps come as HTML with a `previous_guid` chain. The preview is
-built from the same v4 data (the public `/view/<uri>.html` page is rendered in the browser now and has no protocol content for
-a server). Refused in this release (the modal's error, nothing imported): protocols whose steps have cases (branches), a step
-chain that is not one complete linear chain, rich text that is not HTML (e.g. Draft.js JSON), tables beyond 10,000 cells
-after expanding spans, and an answer for another id. Step durations are not shown (unit not documented).
+(`GET /api/v4/protocols/<numeric id>?content_format=json`, body capped at 10 MB / 30 s while streaming): rich text comes as
+Draft.js JSON (the only format that carries table data; the API's HTML rendering leaves "%s" in many tables and fails on some
+steps), steps with a `previous_guid` chain. The preview is built from the same v4 data (the public `/view/<uri>.html` page is
+rendered in the browser now). Refused in this release (the modal's error, nothing imported): protocols whose steps have cases
+(branches), a step chain that is not one complete linear chain, rich text that is not a Draft.js document, a table beyond 10,000
+cells, work beyond the renderer's budget, a conversion whose form would exceed 3.5 MiB (Rack's urlencoded limit is 4 MiB) or a
+step beyond core's rich-text limit, and an answer for another id.
+**Formatting** (`lib/openbench_task_layout/protocols_io_draft.rb`, owner decisions 2026-12-14): paragraphs, headings, alignment,
+nested lists, bold / italic / underline / strike / sup / sub / code, code blocks; tables INLINE in the step text where they stand
+(header row from column titles, bold and alignment from cell metadata, merged cells, legend as caption; printed values, formulas
+never evaluated), so they are HTML tables, not SciNote spreadsheet tables; quantities (amount, concentration, temperature,
+duration as "1 h 5 min", centrifuge) and reagents as chips (fixed inline styles: dark text on a light tint with a border, the
+kind in `title`; the text alone carries the meaning); notes / safety information / expected results as boxes with a bold label
+first; commands as code blocks; software, citations (DOI link), files (link, not downloaded), go-to-step references with the
+protocols.io step number; step names "Step 12.1: <section>". A component that cannot be rendered shows a visible
+`[protocols.io <type> not imported]` marker. The description starts with the source line (title linked to the version on
+protocols.io, authors, version, DOI, date, "converted automatically"; no licence is stated: the API does not give one) followed
+by the description, the other sections (before start, guidelines, warnings, disclaimer, materials, references,
+acknowledgements, ethics statement, manuscript citation) and the materials list. All of it passes one import policy
+(`ProtocolsIo.sanitize_import`, a subset of core's display allowlist; styles only as the renderer writes them; links http(s) or
+protocols.io-relative; file-host URLs with a query or fragment never kept, also not as text) at conversion AND again on the
+posted form at import (`validate_import!`: shape, sizes, steps rebuilt as name/position/description, posted tables and files
+dropped). Two builder hooks hand the rendered HTML to core.
+**Images are copied into SciNote** at import (`lib/openbench_task_layout/protocols_io_images.rb`): only the conversion's own
+image URLs (a signed, 2-hour list bound to team and user in the form), only from files.protocols.io / content.protocols.io over
+https:443, no token or cookies, redirects never followed, every resolved address public (the connection is pinned to it), at
+most 30 images / 60 occurrences / 10 MB each / 60 MB per import, 1 s between requests, one 40 s deadline for the whole phase,
+one image phase per process (a second import meanwhile gets 429). Validated like pasted note images (PNG / JPEG / WebP, no
+animation, decode, size and pixel limits), stored as team images (TinyMceAsset) on the template's step text or description,
+within the note-image team quota (same team-row lock). An image that cannot be copied becomes a visible marker with a link to
+the original; the import goes on. Copied images are served by Active Storage's redirect URLs (permanent for whoever has one; the
+service URL behind it expires); the figures are public protocols.io content.
 What leaves the server, to www.protocols.io with the token: search terms typed by users, sort and page, and the chosen
-protocol's numeric id (one v4 request per preview and one per import). Nothing from SciNote's database is sent. The preview loads
-nothing in the browser (no images, links, scripts or styles); imported templates keep images only from files.protocols.io /
-content.protocols.io (hot-linked) and links made absolute to protocols.io or other http(s) sites. Rate limit: 100 requests/min
-per token (answers 429 / 1266 give the modal's error).
+protocol's numeric id (one v4 request per preview and one per conversion). To files.protocols.io / content.protocols.io without
+the token: one GET per copied image, at import. Nothing from SciNote's database is sent. The preview loads nothing in the browser
+(no images, links, scripts or styles); the conversion form shows the images from protocols.io (in the user's browser) before
+they are copied. Rate limit: 100 requests/min per token (answers 429 / 1266 give the modal's error).
 `lib/openbench_task_layout/protocols_io.rb` (+ `app/overrides/protocols/protocols_io.rb`): step files are never downloaded (core
-fetched any URL of the client-submitted step JSON on the server: a request forgery); the import form always says so. The API
+fetched any URL of the client-submitted step JSON on the server: a request forgery); the import form says so. The API
 client follows no redirects and parses JSON only; one checker maps every answer (3xx, 429, 1266, 1218, 1219, non-200,
 status_code != 0) to core's typed errors with a fixed local message (no upstream text reaches users or the log); ids are numeric
 only (a Deface override makes the search card's preview id the same numeric id the import uses); a protocol is used only if
 protocols.io marks it `public` (private and nonexistent give the same error); search, preview and build need read access to the
-team; v4 HTML is flattened for core's `a img i br` allowlist (list numbers, `^`/`_` for sup/sub, table cells kept for SciNote
-tables, protocol-level tables as "a | b" rows); the preview is cleaned to a small element/attribute allowlist and shown in a
-sandboxed iframe; an import always records the protocols.io activity and requested team access.
+team; the preview is cleaned to a small element/attribute allowlist and shown in a sandboxed iframe; an import always records
+the protocols.io activity and requested team access.
 Turn on (rehearsal root first): place the token file (600), set `PROTOCOLS_IO_ENABLED=true`, run
 `deploy/bin/scinote-run.sh exec bin/rails runner addons/openbench_task_layout/script/check_protocols_io.rb` (read-only, 4 API
 requests; `PROTOCOLS_IO_OK`, `..._FAILED <step>: <error>` exit 1, `..._DISABLED` exit 3; it builds and previews the first hit for
 "PCR") and only then restart web; then, as a normal team member, search, preview and import one public protocol and open the
-template. **Release gate for the v4 port** (not yet done): the live check passes; one real protocol with quantities, a table, a
-file link and an image is imported and compared with protocols.io (also open the kept file link and image signed out); the
-browser check below passes. Off / rollback: `PROTOCOLS_IO_ENABLED=false`, restart web. Rotation: replace the file, restart web.
+template. **Release gate for the v4 port**: the live check passes; one real protocol with quantities, a table, a file link and
+images is imported and compared with protocols.io (protocols.io id 117877); the browser check
+below passes. Egress: the image client needs https to the two file hosts only; restrict the server's outbound traffic there if
+the deployment allows. Off / rollback: `PROTOCOLS_IO_ENABLED=false`, restart web. Rotation: replace the file, restart web.
 Locally: `.trial/secrets/protocols_io_token`.
-Checks: `spec/protocols_io_spec.rb` (rspec, offline, header says how; includes the check script; its v4 fixture
-`spec/fixtures/protocols_io_v4_protocol.json` is synthetic, shaped like the documented example), `test/protocols_io_preview_check.js`
+Checks: `spec/protocols_io_spec.rb` (rspec, offline, header says how; includes the check script; its fixture
+`spec/protocols_io_draft_fixture.rb` is SYNTHETIC: invented text in the structures of real answers. Real protocols are third-party
+content and stay out of the repository: the spec's "real protocols.io fixtures" group reads them from `OBT_PIO_REAL_FIXTURES` and
+is skipped without them), `test/protocols_io_preview_check.js`
 (real modal JS, stubbed answers from `test/protocols_io_preview_fixtures.rb`; the preview frame must make no request),
-`deploy/test/protocols-io-env-test.sh <app SIF>`. Core specs that now fail by design (12): the step-file downloads
+`deploy/test/protocols-io-env-test.sh <app SIF>`. Core specs that now fail by design (13): the step-file downloads
 (`attachments_builder_spec` 20/24, `protocol_intermediate_object_spec` 36, `import_protocol_service_spec` 50), the v3 detail
 (`protocols_io/v3/api_client_spec` 131/138: the detail is v4 now), core's public-page fetch, disabled (`api_client_spec` 152/159),
-the preview examples of `external_protocols_controller_spec` (80/90: they stub that fetch) and its `new` examples (138/144: no
-numeric protocol id).
+the preview examples of `external_protocols_controller_spec` (80/90: they stub that fetch), its `new` examples (138/144: no
+numeric protocol id) and its `create` example (180: it posts `steps: "{}"`, which the import's form check refuses: steps must be
+a JSON array).
 
 ## Upstream dependencies (check on every SciNote upgrade)
 
@@ -361,8 +391,12 @@ protocols.io: `Protocol.protocols_io_enabled?` (`PROTOCOLS_IO_ACCESS_TOKEN`), `P
 `protocol_importers/_import_form`, `div.protocol-card` (`data-id`, `data-show-protocol-id`) in `protocol_importers/_protocol_card`,
 `ProtocolImporters::ProtocolsIo::V3::ApiClient` (HTTParty class options; `single_protocol`, `protocol_html_preview`, private
 `check_for_response_errors` / `with_handle_network_errors`, redefined on the class), `V3::ProtocolNormalizer#normalize_protocol` /
-`#normalize_list` (redefined, core's originals called), the normalized-hash contract of `ProtocolIntermediateObject` and
-`TablesBuilder` (drops the first row and column), the source key `protocolsio/v3`.
+`#normalize_list` (redefined, core's originals called), the normalized-hash contract of `ProtocolIntermediateObject`,
+`ProtocolImporters::StepDescriptionBuilder.generate` / `ProtocolDescriptionBuilder.generate` (prepended), `ImportProtocolService`
+calling `TinyMceAsset.update_images` for the protocol and each step text inside its transaction (prepended:
+`TinyMceAsset.update_images`), `TinyMceAsset` tokens (`data-mce-token`, `generate_url`), `Extends::RICH_TEXT_FIELD_MAPPINGS`,
+`Constants::RICH_TEXT_MAX_LENGTH`, Rack's urlencoded limit (`RACK_QUERY_PARSER_BYTESIZE_LIMIT`, 4 MiB), the source key
+`protocolsio/v3`.
 
 Create with AI (hidden): `data-e2e="e2e-BT-topToolbar-import_ai"` inside `data-e2e="e2e-CO-topToolbar"` (`protocols/table.vue`,
 `shared/datatable/toolbar.vue`), the menu item `li > button > .sn-icon-ai` in the `.dropdown-menu` after

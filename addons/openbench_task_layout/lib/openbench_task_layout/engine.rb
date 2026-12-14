@@ -67,7 +67,8 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::LabelPreview.install!
     end
 
-    # protocols.io import: no server-side file downloads, no redirects, validated ids, cleaned preview (see protocols_io.rb).
+    # protocols.io import: v4 Draft.js rendering, images copied from the file hosts only, no step-file downloads, no redirects,
+    # validated ids, cleaned preview (see protocols_io.rb, protocols_io_draft.rb, protocols_io_images.rb).
     config.to_prepare do
       require_relative 'protocols_io'
       OpenbenchTaskLayout::ProtocolsIo.install!

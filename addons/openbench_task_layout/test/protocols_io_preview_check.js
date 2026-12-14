@@ -3,7 +3,7 @@
 // modal JS (protocols/protocolsio.js) under the app's real CSP, with the three protocols.io JSON answers stubbed by route.fulfill, so
 // no token is needed and nothing reaches protocols.io. Run with the Playwright MCP: browser_run_code_unsafe with this file as
 // `filename`. FIXTURES: the directory written by test/protocols_io_preview_fixtures.rb (modal.json, list.json, show.json, one.png;
-// show.json's html is OpenbenchTaskLayout::ProtocolsIo.render_preview of the synthetic v4 fixture plus a hostile step). PASSWORD_FILE holds the admin password (served by route.fulfill, filled in inside the page). Returns { failures, report }.
+// show.json's html is OpenbenchTaskLayout::ProtocolsIo.render_preview of the synthetic Draft.js fixture plus a hostile step). PASSWORD_FILE holds the admin password (served by route.fulfill, filled in inside the page). Returns { failures, report }.
 async (page) => {
   const BASE = 'http://127.0.0.1:3000';
   const EMAIL = 'admin@example.org';
@@ -70,8 +70,8 @@ async (page) => {
       hrefs: document.querySelectorAll('[href]').length - document.querySelectorAll('base[href]').length
     }));
     report.frame = f;
-    const want = ['OBT synthetic plasmid check', 'Thaw the synthetic buffer QX', 'Step 1: Preparation', 'Hostile step text',
-      'Linked label', 'styled', 'svgtext', 'Gel image'];
+    const want = ['OBT synthetic plasmid check', 'Thaw the', 'Step 1: Preparation', 'Hostile step text',
+      '<script src="/obt-probe.js">', 'Gel image', '1000 x g, 4 °C, 5 min', 'Safety information'];
     if (!want.every((t) => f.text.includes(t))) fail('preview text missing');
     if (f.imgs !== 0 || f.links !== 0) fail('images or links left in the preview');
     if (f.scripts !== 0 || f.hrefs !== 0) fail('scripts or links left in the preview');
@@ -81,7 +81,7 @@ async (page) => {
     if (frame !== previewFrame) fail('the preview iframe was replaced');
     interacting = true;
     report.clicked = await frame.evaluate(() => {
-      const a = [...document.querySelectorAll('*')].reverse().find((x) => x.textContent.includes('Linked label'));
+      const a = [...document.querySelectorAll('*')].reverse().find((x) => x.textContent.includes('Hostile step text'));
       const b = document.querySelector('button');
       if (a) a.click();
       if (b) b.click();

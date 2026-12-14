@@ -5,8 +5,8 @@
 # Run: deploy/bin/scinote-run.sh exec bin/rails runner addons/openbench_task_layout/script/check_protocols_io.rb
 #      (dev: .trial/bin/app.sh bin/rails runner addons/openbench_task_layout/script/check_protocols_io.rb)
 # Read-only, 4 API requests (all with the token, all to www.protocols.io/api): latest publications (v3), search "PCR" (v3),
-# the first hit's protocol via v4 (built, never saved), and the same protocol again for the add-on's preview (rendered from
-# the v4 data, as the controller does). Needs one user and one team in the database (any). Never prints the token or bodies.
+# the first hit's protocol via v4 (content_format=json; built, never saved; images are not downloaded: that happens only on
+# import), and the same protocol again for the add-on's preview (rendered from the v4 data, as the controller does). Needs one user and one team in the database (any). Never prints the token or bodies.
 # Last line: PROTOCOLS_IO_OK (exit 0) | PROTOCOLS_IO_FAILED <step>: <error> (exit 1) | PROTOCOLS_IO_DISABLED (exit 3, no token).
 ActiveRecord::Base.logger = nil
 
@@ -88,14 +88,14 @@ obt_step("protocol #{id}") do
   puts "ok   protocol #{id}: #{protocol.steps.size} step(s), #{files} step file(s) (not imported)"
 end
 obt_step("preview #{id}") do
-  payload, steps = OpenbenchTaskLayout::ProtocolsIo.fetch_protocol(id)
+  payload, steps, normalized_all = OpenbenchTaskLayout::ProtocolsIo.fetch_protocol(id)
   # protocols.io's own count (stats.number_of_steps), when given, must match the chain (a truncated answer would not); only
   # checked here, not on import, until a real record confirms the count's rules (substeps, sections)
   reported = payload.dig('stats', 'number_of_steps')
   obt_fail("preview #{id}", "#{steps.size} step(s), protocols.io reports #{reported}") if reported.is_a?(Integer) && reported != steps.size
   # the preview's answer must describe the same protocol as the build: same name, the same step descriptions and step tables,
   # built the same way
-  normalized = OpenbenchTaskLayout::ProtocolsIo.normalize(payload, OpenbenchTaskLayout::ProtocolsIo::SITE)[:protocol]
+  normalized = normalized_all[:protocol]
   again_tables = normalized[:steps].map do |st|
     ProtocolImporters::TablesBuilder.extract_tables_from_html_string(st[:description][:body], true).map(&:contents)
   end
@@ -103,7 +103,7 @@ obt_step("preview #{id}") do
   unless again == built && again_tables == built_tables && normalized[:name] == built_name
     obt_fail("preview #{id}", 'preview and build differ')
   end
-  html = OpenbenchTaskLayout::ProtocolsIo.render_preview(payload, steps)
+  html = OpenbenchTaskLayout::ProtocolsIo.render_preview(payload, steps, normalized_all)
   # the preview shows the protocol the search returned: the template's own top-level <h1> starts with that title, and so
   # does the built name
   fragment = Nokogiri::HTML5.fragment(html)
@@ -112,10 +112,11 @@ obt_step("preview #{id}") do
   unless want.present? && h1.start_with?(want) && built_name.to_s.squish.downcase.start_with?(want)
     obt_fail("preview #{id}", 'preview does not show the protocol title')
   end
-  # ... and the protocol's steps: the first (up to four) words of at least one step's API text appear in the steps part of
+  # ... and the protocol's steps: the first (up to four) words of at least one step's rendered text appear in the steps part of
   # the preview: everything after the template's own top-level "Steps" heading (upstream HTML is re-serialized inside a <div>
   # each, so it cannot add a top-level heading; the description and other sections come before it)
-  evidence = steps.map { |st| obt_words(st['step'].to_s).first(4) }.map { |w| w.size >= 2 ? " #{w.join(' ')} " : nil }
+  evidence = normalized[:steps].map { |st| obt_words(st[:description][:obt_html].to_s).first(4) }
+                               .map { |w| w.size >= 2 ? " #{w.join(' ')} " : nil }
   obt_fail("preview #{id}", 'the protocol has no step text to compare') if evidence.compact.empty?
   heading = fragment.children.find { |n| n.name == 'h2' && n.text.squish == 'Steps' }
   obt_fail("preview #{id}", 'preview has no steps section') unless heading
@@ -128,7 +129,8 @@ obt_step("preview #{id}") do
 
     obt_fail("preview #{id}", "preview has no step text for step #{i + 1}") unless " #{obt_words(bodies[i]).join(' ')} ".include?(w)
   end
-  obt_fail("preview #{id}", 'preview would load a resource') if html.match?(/<(img|script|link|iframe)\b|\s(src|href)=/i)
+  loads = fragment.css('*').any? { |n| %w(img script link iframe).include?(n.name) || n.key?('src') || n.key?('href') }
+  obt_fail("preview #{id}", 'preview would load a resource') if loads
   puts "ok   preview #{id}: #{html.bytesize} bytes after cleaning"
 end
 puts "record: id #{id}"

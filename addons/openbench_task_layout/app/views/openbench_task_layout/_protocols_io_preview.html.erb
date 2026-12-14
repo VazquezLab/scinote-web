@@ -1,27 +1,17 @@
-<%# protocols.io preview, rendered from the v4 API data (OpenbenchTaskLayout::ProtocolsIo.render_preview); the result is
-    cleaned by ProtocolsIo.clean_preview (strict allowlist, no images/links/scripts/styles) before it reaches the browser. %>
+<%# protocols.io preview, rendered from the v4 API data (OpenbenchTaskLayout::ProtocolsIo.render_preview): the same rendered HTML
+    the import uses (protocol = the normalized hash), cleaned by ProtocolsIo.clean_preview (strict allowlist, no
+    images/links/scripts/styles) before it reaches the browser. %>
 <% ptext = ->(v) { OpenbenchTaskLayout::ProtocolsIo.text_of(v) } %>
 <h1><%= ptext.call(payload['title']) %></h1>
-<% authors = Array(payload['authors']).filter_map { |a| ptext.call(a['name']).presence if a.is_a?(Hash) } %>
-<% if authors.any? %><p><%= authors.join(', ') %></p><% end %>
-<% published = [payload['published_on'], payload['created_on']].find { |t| t.is_a?(Integer) && t.positive? } %>
+<% if protocol[:authors].present? %><p><%= protocol[:authors] %></p><% end %>
 <p>
-  <% if published %>Published <%= Time.at(published).utc.to_date.iso8601 %>. <% end %>
+  Published <%= Time.at(protocol[:published_on]).utc.to_date.iso8601 %>.
   <% if payload['doi'].is_a?(String) && payload['doi'].present? %>DOI: <%= payload['doi'].delete_prefix('dx.doi.org/') %>. <% end %>
   Shown from protocols.io API data.
 </p>
-<% if payload['description'].is_a?(String) %><div><%= raw OpenbenchTaskLayout::ProtocolsIo.balanced(payload['description']) %></div><% end %>
-<% OpenbenchTaskLayout::ProtocolsIo::EXTRA_SECTIONS.each do |key, title| %>
-  <% next unless payload[key].is_a?(String) && OpenbenchTaskLayout::ProtocolsIo.content?(payload[key]) %>
-  <h3><%= title %></h3>
-  <div><%= raw OpenbenchTaskLayout::ProtocolsIo.balanced(payload[key]) %></div>
-<% end %>
-<% if materials.any? %>
-  <h3>Materials list</h3>
-  <ul><% materials.each do |line| %><li><%= line.delete_prefix('• ') %></li><% end %></ul>
-<% end %>
+<div><%= raw protocol[:description][:obt_html] %></div>
 <h2>Steps</h2>
-<% steps.each_with_index do |step, i| %>
-  <h3><%= OpenbenchTaskLayout::ProtocolsIo.step_name(step, i) %></h3>
-  <div><%= raw OpenbenchTaskLayout::ProtocolsIo.balanced(step['step']) %></div>
+<% protocol[:steps].each do |step| %>
+  <h3><%= step[:name] %></h3>
+  <div><%= raw step[:description][:obt_html] %></div>
 <% end %>
