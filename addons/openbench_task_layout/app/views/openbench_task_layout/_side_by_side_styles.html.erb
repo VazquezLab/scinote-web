@@ -78,6 +78,11 @@
     .obt-task-side-by-side > .task-section .task-section-header {
       grid-template-columns: minmax(0, 1fr); height: auto; row-gap: 0.25rem; padding-bottom: 0.5rem;
     }
+    /* Row 1 shows "Protocol" + status (55.8 px) until core's stackableHeadersMixin swaps it for the task name (44 px) once the
+       header sticks under the task menu. A fixed height keeps both variants equally tall: a height change shifted the page,
+       scroll anchoring (or the bottom clamp) moved scrollY back across the threshold and the header swapped again, every frame
+       (flicker when a short task's bottom lands just past the threshold). test/task_scroll_flicker_check.js */
+    .obt-task-side-by-side > .task-section .task-section-header > .portocol-header-left-part { height: 3.5rem; }
     .obt-task-side-by-side > .task-section .task-section-header .actions-block {
       width: 100%; min-width: 0; justify-content: flex-start;
     }
