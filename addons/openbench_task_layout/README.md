@@ -51,6 +51,18 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   Checks: `test/notes_toolbar_v23_check.js` (Playwright, two editors + viewer), `test/notes_markdown_v23_unit.mjs`,
   `test/schema_v3_additions_check.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
   `test/notes_toolbar_v23_reseed.mjs`, rollout / restore `test/notes_toolbar_v23_rollout_check.js` (fixture `test/notes_toolbar_v23_fixtures.rb`).
+- **Keyboard shortcut quick reference**: Alt+Shift+K (macOS Option+Shift+K) anywhere in the Notes pane, or the "?" button at the end of
+  the toolbar (viewers, who have no toolbar: a "Keyboard shortcuts" button in the Notes header), opens a modal dialog listing the editor's
+  shortcuts by group (Formatting, Text and blocks incl. Quote / alignment / Heading 4-6 that have no toolbar button, Insert, Editing,
+  Navigation, and on the task page a pointer to Alt+0 = TinyMCE's own help in Protocol step editors). Escape or Close returns focus to
+  where it was (the button, the text with the same caret, a toolbar button, or the Notes heading after access loss). One source,
+  `vendor/build-tiptap/shortcuts.js`: the add-on keymap, toolbar tooltips, `aria-keyshortcuts` (ARIA key names: on macOS no "⌘" any
+  more) and menu `<kbd>` labels are all derived from it; changing the opener is a one-line change there (`OPENER`). Not opened while a
+  menu, picker or dialog is open, during IME composition or key repeat. Checks: `test/shortcuts_registry_unit.mjs` (every listed Tiptap
+  key is still declared by its extension; reports undocumented keys after an upgrade, non-failing) and `test/notes_shortcuts_check.js`
+  (Playwright: every listed chord pressed for real, dialog focus / narrow widths / viewer / emulated macOS). Manual checks still owed:
+  real macOS (Safari, Chrome), Windows with two input languages (Alt+Shift switches the input language only when released without
+  another key), NVDA browse and focus modes, and Alt+0 inside a Protocol step's TinyMCE editor opening its help.
 - **Science blocks** (phase 1b, editor schema v4, additions only): Insert -> **Timer…**, **Protein structure…**, **Sequence
   alignment…**, **Network / pathway…** (also on "+" and "/"), More -> **Aggregate time**. Each block is one atom stored for SciNote as
   `<div class="obt-block obt-block--<kind>"><p class="obt-block__title">generated title</p><pre

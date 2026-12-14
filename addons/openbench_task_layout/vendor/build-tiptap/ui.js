@@ -3,6 +3,7 @@
 // chooser or list open; opening one closes the others), APG menu (menu button pattern) and a small chooser panel. Plain DOM.
 // Popups live in <body>, are position: fixed, clamped to the viewport and anchored to a rectangle captured when they open (they never
 // depend on the element that opened them staying visible).
+import { displayId, ariaId } from './shortcuts.js';
 
 export function createPopupOwner() {
   let current = null;                                  // { el, close(reason) }
@@ -28,7 +29,7 @@ const clamp = (el, rect) => {
 const rectOf = (x) => (x && typeof x.getBoundingClientRect === 'function' ? x.getBoundingClientRect() : x);
 
 let seq = 0;
-// APG menu. items: { label, hint?, shortcut?, disabled?, role?: 'menuitem'|'menuitemradio', checked?, run() } | { separator: true }
+// APG menu. items: { label, hint?, sc? (a shortcuts.js id), disabled?, role?: 'menuitem'|'menuitemradio', checked?, run() } | { separator: true }
 // | { group: 'Name' }. onDone(how): 'run' | 'escape' | 'tab' | 'outside' | 'replaced' | <revocation reason>.
 export function openMenu(owner, { anchor, label, items, onDone }) {
   const id = `obt-menu-${++seq}`;
@@ -50,7 +51,8 @@ export function openMenu(owner, { anchor, label, items, onDone }) {
     const main = document.createElement('span'); main.className = 'obt-menu__label'; main.textContent = it.label; b.append(main);
     if (it.swatch) { const sw = document.createElement('span'); sw.className = 'obt-menu__swatch'; sw.style.cssText = it.swatch; sw.setAttribute('aria-hidden', 'true'); b.prepend(sw); }
     if (it.hint) { const h = document.createElement('span'); h.className = 'obt-menu__hint'; h.textContent = it.hint; b.append(h); }
-    if (it.shortcut) { const k = document.createElement('kbd'); k.className = 'obt-menu__kbd'; k.textContent = it.shortcut; b.append(k); b.setAttribute('aria-keyshortcuts', it.shortcut.replace(/Ctrl/g, 'Control')); }
+    // (shortcut text and aria-keyshortcuts both from shortcuts.js: ARIA key names, never the macOS glyphs)
+    if (it.sc) { const k = document.createElement('kbd'); k.className = 'obt-menu__kbd'; k.textContent = displayId(it.sc); b.append(k); b.setAttribute('aria-keyshortcuts', ariaId(it.sc)); }
     if (it.title) b.title = it.title;
     b.addEventListener('pointerdown', (e) => e.preventDefault());
     b.addEventListener('click', () => activate(entries.findIndex((x) => x.b === b)));

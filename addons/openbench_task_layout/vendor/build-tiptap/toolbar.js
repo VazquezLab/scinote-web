@@ -12,10 +12,8 @@ import { anchorAt } from './upload.js';
 import { structureDialog, timerDialog, alignmentDialog, networkDialog, blockNode, selectionDurations } from './science-views.js';
 import { sumDurations, humanDuration } from './blocks.js';
 import { ySyncPluginKey, relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
+import { ADDON, displayId, ariaId, t as msg } from './shortcuts.js';
 
-const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
-const MOD = MAC ? '⌘' : 'Ctrl';
-const k = (s) => s.replace(/Mod/g, MOD);
 const GONE = 'The place for this insertion changed meanwhile (edited by someone else?); nothing was inserted.';
 
 // Elements + extensions that must exist before the editor is created (BubbleMenu / FloatingMenu take their element at creation).
@@ -37,7 +35,7 @@ export function createMenuShells() {
   return { bubble, floating, state, extensions };
 }
 
-export function createToolbar({ editor, bar, shells, live, notice, heading, pickImage, slashClose, onPopup }) {
+export function createToolbar({ editor, bar, shells, live, notice, heading, pickImage, slashClose, onPopup, onHelp, onVisible }) {
   const owner = createPopupOwner();
   { const open = owner.open; owner.open = (popup) => { onPopup?.(); return open(popup); }; }   // e.g. the @ picker closes first
   const say = (t) => { if (live) { live.textContent = ''; setTimeout(() => { live.textContent = t; }, 30); } };
@@ -170,12 +168,12 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
   const soon = (label) => ({ label, hint: LATER, disabled: true, title: 'Not available yet' });
   function insertItems(target, anchor, back) {
     return [
-      { label: 'Section', shortcut: k('Mod+\\'), run: () => runBlock(target, 'section') },
+      { label: 'Section', sc: 'section', run: () => runBlock(target, 'section') },
       { label: 'Table…', run: () => tableChooser(target, anchor, back) },
       { label: 'Well plate…', run: () => plateChooser(target, anchor, back) },
       { label: 'Insert image…', run: () => pickImage(target) },
-      { label: 'Code block', shortcut: k('Mod+Alt+C'), run: () => runBlock(target, 'codeBlock') },
-      { label: 'Symbol…', shortcut: k('Mod+;'), run: () => symbolChooser(target.kind === 'after' ? { kind: 'at', rel: rel(editor.state.selection.to) } : target, anchor, back) },
+      { label: 'Code block', sc: 'codeBlock', run: () => runBlock(target, 'codeBlock') },
+      { label: 'Symbol…', sc: 'symbol', run: () => symbolChooser(target.kind === 'after' ? { kind: 'at', rel: rel(editor.state.selection.to) } : target, anchor, back) },
       { label: 'Quote', run: () => runBlock(target, 'quote') },
       { label: 'Divider', run: () => runBlock(target, 'divider') },
       { separator: true },
@@ -201,7 +199,7 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     const level = [1, 2, 3].find((l) => editor.isActive('heading', { level: l })) || 0;
     const set = (l) => () => { if (!editable()) return; const c = editor.chain().focus(); (l ? c.setHeading({ level: l }) : c.setParagraph()).run(); };
     return [['Normal text', 0], ['Heading 1', 1], ['Heading 2', 2], ['Heading 3', 3]].map(([label, l]) => ({ label, role: 'menuitemradio', checked: level === l,
-      shortcut: k(`Mod+Alt+${l}`), run: set(l) }));
+      sc: l ? `h${l}` : 'paragraph', run: set(l) }));
   }
   function colorItems() {
     const a = editor.getAttributes('textStyle');
@@ -213,37 +211,40 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
   const menu = (label, items, anchor, back) => openMenu(owner, { anchor, label, items, onDone: done(back) });
 
   // ---- buttons (shared definitions for the fixed bar and the bubble) -------------------------------------------------------------
-  const markBtn = (name, text, label, shortcut, toggle, extra = {}) => ({ name, text, label, shortcut, run: () => editable() && toggle(), pressed: () => editor.isActive(name), ...extra });
+  const markBtn = (name, text, label, sc, toggle, extra = {}) => ({ name, text, label, sc, run: () => editable() && toggle(), pressed: () => editor.isActive(name), ...extra });
   const B = {
     insert: { name: 'insert', text: 'Insert', label: 'Insert', menu: true, run: (btn) => { const t = captureTarget(editor); menu('Insert', insertItems(t, btn, btn), btn, btn); } },
     heading: { name: 'heading', text: 'H', label: 'Text style', menu: true, run: (btn) => menu('Text style', headingItems(), btn, btn),
       dynLabel: () => { const l = [1, 2, 3, 4, 5, 6].find((x) => editor.isActive('heading', { level: x })); return `Text style: ${l ? `Heading ${l}` : 'Normal text'}`; } },
-    bold: markBtn('bold', 'B', 'Bold', 'Mod+B', () => editor.chain().focus().toggleBold().run()),
-    italic: markBtn('italic', 'I', 'Italic', 'Mod+I', () => editor.chain().focus().toggleItalic().run()),
-    underline: markBtn('underline', 'U', 'Underline', 'Mod+U', () => editor.chain().focus().toggleUnderline().run()),
-    strike: markBtn('strike', 'S', 'Strikethrough', 'Mod+Shift+S', () => editor.chain().focus().toggleStrike().run()),
-    link: { name: 'link', text: '🔗', label: 'Link', shortcut: 'Mod+K', run: (btn) => linkPopover(btn, btn), pressed: () => editor.isActive('link'), available: () => !!linkRange(editor.state),
+    bold: markBtn('bold', 'B', 'Bold', 'bold', () => editor.chain().focus().toggleBold().run()),
+    italic: markBtn('italic', 'I', 'Italic', 'italic', () => editor.chain().focus().toggleItalic().run()),
+    underline: markBtn('underline', 'U', 'Underline', 'underline', () => editor.chain().focus().toggleUnderline().run()),
+    strike: markBtn('strike', 'S', 'Strikethrough', 'strike', () => editor.chain().focus().toggleStrike().run()),
+    link: { name: 'link', text: '🔗', label: 'Link', sc: 'link', run: (btn) => linkPopover(btn, btn), pressed: () => editor.isActive('link'), available: () => !!linkRange(editor.state),
       unavailableTitle: 'Select unlinked text or a single link' },
-    code: markBtn('code', '</>', 'Inline code', 'Mod+E', () => codeMarkAvailable(editor.state) && editor.chain().focus().toggleCode().run(),
+    code: markBtn('code', '</>', 'Inline code', 'code', () => codeMarkAvailable(editor.state) && editor.chain().focus().toggleCode().run(),
       { available: () => codeMarkAvailable(editor.state), unavailableTitle: 'Inline code would remove formatting or items here' }),
     color: { name: 'color', text: 'A', label: 'Text colour and highlight', menu: true, run: (btn) => menu('Text colour and highlight', colorItems(), btn, btn) },
-    sub: markBtn('subscript', 'X₁', 'Subscript', 'Mod+,', () => editor.chain().focus().toggleSubscript().run()),
-    sup: markBtn('superscript', 'X¹', 'Superscript', 'Mod+.', () => editor.chain().focus().toggleSuperscript().run()),
-    bullet: { name: 'bulletList', text: '•', label: 'Bulleted list', shortcut: 'Mod+Shift+8', run: () => editable() && editor.chain().focus().toggleBulletList().run(), pressed: () => editor.isActive('bulletList'), available: () => editor.can().toggleBulletList() },
-    ordered: { name: 'orderedList', text: '1.', label: 'Numbered list', shortcut: 'Mod+Shift+7', run: () => editable() && editor.chain().focus().toggleOrderedList().run(), pressed: () => editor.isActive('orderedList'), available: () => editor.can().toggleOrderedList() },
-    task: { name: 'taskList', text: '☑', label: 'Checklist', shortcut: 'Mod+Shift+9', run: () => editable() && editor.chain().focus().toggleTaskList().run(), pressed: () => editor.isActive('taskList'), available: () => editor.can().toggleTaskList() },
+    sub: markBtn('subscript', 'X₁', 'Subscript', 'subscript', () => editor.chain().focus().toggleSubscript().run()),
+    sup: markBtn('superscript', 'X¹', 'Superscript', 'superscript', () => editor.chain().focus().toggleSuperscript().run()),
+    bullet: { name: 'bulletList', text: '•', label: 'Bulleted list', sc: 'bulletList', run: () => editable() && editor.chain().focus().toggleBulletList().run(), pressed: () => editor.isActive('bulletList'), available: () => editor.can().toggleBulletList() },
+    ordered: { name: 'orderedList', text: '1.', label: 'Numbered list', sc: 'orderedList', run: () => editable() && editor.chain().focus().toggleOrderedList().run(), pressed: () => editor.isActive('orderedList'), available: () => editor.can().toggleOrderedList() },
+    task: { name: 'taskList', text: '☑', label: 'Checklist', sc: 'taskList', run: () => editable() && editor.chain().focus().toggleTaskList().run(), pressed: () => editor.isActive('taskList'), available: () => editor.can().toggleTaskList() },
     more: { name: 'more', text: 'More', label: 'More blocks', menu: true, run: (btn) => { const t = captureTarget(editor); menu('More blocks', moreItems(t), btn, btn); } },
-    undo: { name: 'undo', text: '↶', label: 'Undo', shortcut: 'Mod+Z', run: () => editable() && editor.chain().focus().undo().run(), available: () => editor.can().undo() },
-    redo: { name: 'redo', text: '↷', label: 'Redo', shortcut: 'Mod+Shift+Z', run: () => editable() && editor.chain().focus().redo().run(), available: () => editor.can().redo() }
+    undo: { name: 'undo', text: '↶', label: 'Undo', sc: 'undo', run: () => editable() && editor.chain().focus().undo().run(), available: () => editor.can().undo() },
+    redo: { name: 'redo', text: '↷', label: 'Redo', sc: 'redo', run: () => editable() && editor.chain().focus().redo().run(), available: () => editor.can().redo() },
+    help: { name: 'help', text: '?', label: msg('dialog.open'), sc: 'reference', dialog: true, run: (btn) => onHelp?.(btn) }
   };
+  const titleOf = (def) => (def.sc ? `${def.label} (${displayId(def.sc)})` : def.label);
   const makeButton = (def, inBubble) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = `obt-tb__btn obt-tb__btn--${def.name}${def.menu ? ' obt-tb__btn--menu' : ''}`; b.dataset.cmd = def.name;
     const t = document.createElement('span'); t.setAttribute('aria-hidden', 'true'); t.textContent = def.text; b.append(t);
     if (def.menu) { b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); const caret = document.createElement('span'); caret.className = 'obt-tb__caret'; caret.setAttribute('aria-hidden', 'true'); caret.textContent = '▾'; b.append(caret); }
     b.setAttribute('aria-label', def.label);
-    b.title = def.shortcut ? `${def.label} (${k(def.shortcut)})` : def.label;
-    if (def.shortcut) b.setAttribute('aria-keyshortcuts', def.shortcut.replace('Mod', MAC ? 'Meta' : 'Control'));
+    if (def.dialog) b.setAttribute('aria-haspopup', 'dialog');
+    b.title = titleOf(def);
+    if (def.sc) b.setAttribute('aria-keyshortcuts', ariaId(def.sc));
     if (def.pressed) b.setAttribute('aria-pressed', 'false');
     b.tabIndex = -1;
     b.addEventListener('pointerdown', (e) => e.preventDefault());   // keeps the editor selection (mouse, touch, pen)
@@ -259,7 +260,7 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
   bar.textContent = '';
   bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Formatting'); bar.classList.add('obt-tb');
   if (editor.view.dom.id) bar.setAttribute('aria-controls', editor.view.dom.id);
-  const layout = [['insert', 'heading'], ['bold', 'italic', 'underline', 'strike'], ['link', 'code', 'color'], ['sub', 'sup'], ['bullet', 'ordered', 'task'], ['more'], ['undo', 'redo']];
+  const layout = [['insert', 'heading'], ['bold', 'italic', 'underline', 'strike'], ['link', 'code', 'color'], ['sub', 'sup'], ['bullet', 'ordered', 'task'], ['more'], ['undo', 'redo', 'help']];
   const barButtons = [];
   layout.forEach((group, gi) => {
     const g = document.createElement('div'); g.className = `obt-tb__group${gi === layout.length - 1 ? ' obt-tb__group--end' : ''}`; g.setAttribute('role', 'group');
@@ -280,6 +281,8 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     else if (e.key === 'Escape') { e.preventDefault(); focusEditor(); }
     else if ((e.key === 'ArrowDown' || e.key === ' ' || e.key === 'Enter') && barButtons[i][1].menu) { e.preventDefault(); barButtons[i][0].click(); }
   });
+  // (focus return from the shortcut reference: a bar button becomes the roving Tab stop again)
+  const focusButton = (btn) => { const i = barButtons.findIndex(([b]) => b === btn); if (i < 0) return false; setRove(i); btn.focus(); return true; };
   bar.addEventListener('focusin', (e) => { const i = barButtons.findIndex(([b]) => b === e.target); if (i >= 0) setRove(i); });
 
   // ---- bubble + floating -------------------------------------------------------------------------------------------------------------
@@ -331,7 +334,7 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     for (const [b, def] of [...barButtons, ...bubbleButtons]) {
       if (def.pressed) b.setAttribute('aria-pressed', String(!!def.pressed()));
       const avail = def.available ? !!def.available() : true;
-      if (avail) { b.removeAttribute('aria-disabled'); b.title = def.shortcut ? `${def.label} (${k(def.shortcut)})` : def.label; }
+      if (avail) { b.removeAttribute('aria-disabled'); b.title = titleOf(def); }
       else { b.setAttribute('aria-disabled', 'true'); b.title = def.unavailableTitle || `${def.label} (not available here)`; }
       if (def.dynLabel) b.setAttribute('aria-label', def.dynLabel());
     }
@@ -349,14 +352,14 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
   }) : null;
   ro?.observe(bar);
 
-  // ---- keyboard shortcuts (Alt-F10 into the bar, guarded Mod-E, insert-only Mod-Alt-C, Mod-K, Mod-\, Mod-;) -----------------------
-  const shortcuts = {
-    'Alt-F10': () => { if (!visible) return false; setRove(rove); barButtons[rove][0].focus(); return true; },
-    'Mod-e': () => { if (codeMarkAvailable(editor.state)) editor.chain().focus().toggleCode().run(); else notice('Inline code would remove formatting or items here; nothing changed.'); return true; },
-    'Mod-Alt-c': () => { if (editable()) runBlock(captureTarget(editor), 'codeBlock'); return true; },
-    'Mod-k': () => { if (editable()) linkPopover(anchorRect(null), null); return true; },
-    'Mod-\\': () => { if (editable()) runBlock(captureTarget(editor), 'section'); return true; },
-    'Mod-;': () => { if (editable() && !editor.state.selection.$from.parent.type.spec.code) symbolChooser({ kind: 'at', rel: rel(editor.state.selection.to) }, anchorRect(null), null); return true; }
+  // ---- the add-on's keyboard shortcuts, keyed by the ADDON ids of shortcuts.js (this instance's handlers; keys live in shortcuts.js) ---
+  const handlers = {
+    toolbarFocus: () => { if (!visible) return false; setRove(rove); barButtons[rove][0].focus(); return true; },
+    code: () => { if (codeMarkAvailable(editor.state)) editor.chain().focus().toggleCode().run(); else notice('Inline code would remove formatting or items here; nothing changed.'); return true; },
+    codeBlock: () => { if (editable()) runBlock(captureTarget(editor), 'codeBlock'); return true; },
+    link: () => { if (editable()) linkPopover(anchorRect(null), null); return true; },
+    section: () => { if (editable()) runBlock(captureTarget(editor), 'section'); return true; },
+    symbol: () => { if (editable() && !editor.state.selection.$from.parent.type.spec.code) symbolChooser({ kind: 'at', rel: rel(editor.state.selection.to) }, anchorRect(null), null); return true; }
   };
 
   // ---- visibility: only while editable; on hide every popup closes, focus never falls to the page -------------------------------------
@@ -365,6 +368,7 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     visible = on;
     if (!on) closeAll('hidden');
     bar.hidden = !on;
+    onVisible?.(on);
     schedule();
   }
   function closeAll(reason) {
@@ -376,19 +380,19 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
     try { editor.view.dispatch(editor.state.tr.setMeta('obtBubble', 'hide').setMeta('obtFloat', 'hide')); } catch { /* destroyed */ }
   }
   const destroy = () => { closeAll('teardown'); ro?.disconnect(); cancelAnimationFrame(raf); dom.removeEventListener('pointerdown', onPointer); dom.removeEventListener('keydown', onKey); };
-  return { owner, setVisible, closeAll, destroy, shortcuts, runBlock, insertItems, tableChooser, plateChooser, symbolChooser, say,
+  return { owner, setVisible, closeAll, destroy, handlers, focusButton, isVisible: () => visible, runBlock, insertItems, tableChooser, plateChooser, symbolChooser, say,
     structureChooser, timerChooser, alignmentChooser, networkChooser, aggregateTime,
     blockRun: (target, kind, arg) => runBlock(target, kind, arg) };
 }
 
-// Keyboard shortcuts as an extension whose handlers are filled in once the toolbar exists (created with the editor).
+// The add-on's keyboard shortcuts as an extension: exactly the ADDON keys of shortcuts.js, each dispatched to the handler of the same id
+// of THIS editor's toolbar (holder.handlers, filled in once the toolbar exists; one holder per editor instance).
 export function shortcutExtension(holder) {
   return Extension.create({
     name: 'obtToolbarShortcuts',
     priority: 1000,
     addKeyboardShortcuts() {
-      const wrap = (key) => () => (holder.shortcuts?.[key] ? holder.shortcuts[key]() : false);
-      return Object.fromEntries(['Alt-F10', 'Mod-e', 'Mod-Alt-c', 'Mod-k', 'Mod-\\', 'Mod-;'].map((key) => [key, wrap(key)]));
+      return Object.fromEntries(ADDON.flatMap(({ id, keys }) => keys.map((key) => [key, () => (holder.handlers?.[id] ? holder.handlers[id]() : false)])));
     }
   });
 }

@@ -11,7 +11,7 @@ async (page) => {
   const TASK = '/modules/3/protocols';      // any task the admin can edit
   // plan-v34 toolbar: compact visible glyphs, every button has an accessible name and a tooltip (with its shortcut where it has one)
   const NAMES = ['Insert', 'Bold', 'Italic', 'Underline', 'Strikethrough', 'Link', 'Inline code', 'Text colour and highlight', 'Subscript',
-    'Superscript', 'Bulleted list', 'Numbered list', 'Checklist', 'More blocks', 'Undo', 'Redo'];
+    'Superscript', 'Bulleted list', 'Numbered list', 'Checklist', 'More blocks', 'Undo', 'Redo', 'Keyboard shortcuts'];
   const failures = [];
   const fail = (m) => failures.push(m);
   if (!PASSWORD_FILE) return { failures: ['PASSWORD_FILE not set'] };
@@ -30,14 +30,17 @@ async (page) => {
     await p.waitForSelector('#obt-toolbar:not([hidden]) button', { timeout: 20000 });
     const bar = p.locator('#obt-toolbar');
     const buttons = await bar.locator('button').evaluateAll((bs) => bs.map((b) => ({
-      text: b.textContent, ariaLabel: b.getAttribute('aria-label'), title: b.getAttribute('title') })));
+      text: b.textContent, ariaLabel: b.getAttribute('aria-label'), title: b.getAttribute('title'), keys: b.getAttribute('aria-keyshortcuts'), disabled: b.getAttribute('aria-disabled') === 'true' })));
     for (const name of NAMES) {
       const n = await bar.getByRole('button', { name, exact: true }).count();
       if (n !== 1) fail(`${n} buttons named "${name}"`);
       const b = buttons.find((x) => x.ariaLabel === name);
-      if (b && !(b.title || '').startsWith(name)) fail(`button "${name}": tooltip ${JSON.stringify(b.title)}`);
+      // (an unavailable button's tooltip says why it is unavailable, e.g. Link: "Select unlinked text or a single link")
+      if (b && !b.disabled && !(b.title || '').startsWith(name)) fail(`button "${name}": tooltip ${JSON.stringify(b.title)}`);
     }
     if (!buttons.some((b) => /^Text style: /.test(b.ariaLabel || ''))) fail('no "Text style: ..." button');
+    // aria-keyshortcuts uses ARIA key names (Control / Meta / Alt / Shift), never display glyphs (shortcut reference plan-v4 §2)
+    for (const b of buttons) if (b.keys && (/[⌘⌥⇧⌃]/.test(b.keys) || !/^(Control|Meta|Alt|Shift)\+/.test(b.keys))) fail(`button "${b.ariaLabel}": aria-keyshortcuts ${JSON.stringify(b.keys)}`);
     // one Tab stop (roving tabindex); Arrow keys move between buttons
     if ((await bar.locator('button[tabindex="0"]').count()) !== 1) fail('toolbar is not a single Tab stop');
     return { failures, buttons, snapshot: await bar.ariaSnapshot() };

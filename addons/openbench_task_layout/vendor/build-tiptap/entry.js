@@ -20,6 +20,8 @@ import { BrowserDetails } from './callout-view.js';
 import { scienceBrowserExtensions, remotePlugin, freshTimerIds, dropTimerCopy } from './science-views.js';
 import { createMenuShells, createToolbar, shortcutExtension } from './toolbar.js';
 import { slashExtension, closeSlash } from './slash.js';
+import { createReference } from './reference.js';
+import { OPENER, matches, ariaId, displayId, t as msg } from './shortcuts.js';
 import { openPanel } from './ui.js';
 import { resolveTarget, resolveInlineQuery } from './commands.js';
 import { relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
@@ -579,6 +581,7 @@ async function main(root, statusEl, DEBUG, token) {
   let unboundState = false;     // document state arrived before any identity announcement (never bind it to an identity)     // the local copy changed while read-only (normalization artifact): reload before editing   // the room identity/lock was announced on THIS connection (roomId itself is kept for re-authentication)            // scope granted by the server for THIS connection; conversion lock (needs approval)
   const bar = el('obt-toolbar');
   let tb = null;                                       // toolbar / bubble / "+" / "/" (toolbar.js), created with the editor
+  let refHolder = null;                                // the keyboard shortcut reference (reference.js), created with the toolbar
 
   // The browser's session is POSITIVELY no longer the account that wrote this pane (another user, signed out, or no access to the
   // task): hide the note at once, whichever check found it and whatever stopped the pane before (idempotent). Unsaved text stays in
@@ -893,6 +896,8 @@ async function main(root, statusEl, DEBUG, token) {
       resolver.stop(); paneAC.abort();
       document.removeEventListener('turbolinks:before-visit', onBeforeVisit); document.removeEventListener('turbolinks:visit', teardown);
       try { tb?.closeAll('teardown'); } catch { /* gone */ }
+      try { refHolder?.destroy(); } catch { /* gone */ } refHolder = null;
+      { const hb = root.querySelector('[data-obt="shortcuts"]'); if (hb) hb.hidden = true; }
       try { editor?.destroy(); } catch { /* already destroyed */ }
       editor = null;                                    // later callbacks of this instance never touch an editor again
       ++openingSeq; ++versionsSeq; versionsDlg?.remove(); versionsDlg = null;   // pending version requests are void too
@@ -1031,7 +1036,7 @@ async function main(root, statusEl, DEBUG, token) {
   };
   // toolbar shells (BubbleMenu / FloatingMenu take their element at creation) and the "/" registry (handlers live in toolbar.js)
   const shells = createMenuShells();
-  const tbHolder = { shortcuts: null };
+  const tbHolder = { handlers: null };
   const slashRegistry = () => {
     if (!tb) return [];
     const blk = (id, label, group, keywords, kind, arg) => ({ id, label, group, keywords, scope: 'block', run: (t) => tb.blockRun(t, kind, arg) });
@@ -1145,9 +1150,19 @@ async function main(root, statusEl, DEBUG, token) {
   // ---- toolbar, bubble, "+", "/" (plan-v34) -----------------------------------------------------------------------------------------
   const heading = root.querySelector('.obt-notes__title');
   if (heading) heading.tabIndex = -1;                  // focus target when an edit control disappears (access loss, restore)
+  const helpBtn = root.querySelector('[data-obt="shortcuts"]');   // header twin of the toolbar's "?" (shown while the toolbar is hidden)
   tb = createToolbar({ editor, bar, shells, live: el('obt-mention-live'), notice: showNotice, heading, pickImage, slashClose: () => editor && closeSlash(editor),
-                      onPopup: () => editor && closeMentionPicker(editor) });
-  tbHolder.shortcuts = tb.shortcuts;
+                      onPopup: () => editor && closeMentionPicker(editor), onHelp: (btn) => ref.open('button', btn),
+                      onVisible: (on) => { if (helpBtn) helpBtn.hidden = on; } });
+  tbHolder.handlers = tb.handlers;
+  // ---- keyboard shortcut quick reference (shortcuts.js + reference.js) ------------------------------------------------------------
+  const ref = createReference({ editor: () => editor, heading, bar, focusBarButton: (b) => !!tb?.focusButton(b),
+    protocol: () => !document.getElementById('obt-popout-strip'),
+    closePopups: () => { tb?.owner.closeAll('replaced'); if (editor) { closeSlash(editor); closeMentionPicker(editor); } } });
+  refHolder = ref;
+  // one of our popups / pickers, the Versions dialog or a core modal is open: the opener chord does nothing then
+  const popupOpen = () => !!(tb?.owner.isOpen() || document.getElementById('obt-mention-list') || document.getElementById('obt-slash-list')
+    || document.querySelector('dialog[open]') || document.querySelector('.modal.in, .modal.show'));
   editor.on('update', () => scheduleRegions());
   tb.setVisible(false);
   // ---- task-page pane: fallback, collapse toggle, Markdown export / import -----------------------------------------------------
@@ -1160,6 +1175,18 @@ async function main(root, statusEl, DEBUG, token) {
   }
   function wirePane() {
     window.addEventListener('resize', scheduleRegions, { signal: paneAC.signal });
+    // the opener chord: ONE bubbling listener on the pane root (editor, toolbar, header, fallback, read-only editor all inside it)
+    root.addEventListener('keydown', (e) => {
+      // guards first (plan §4): an event that does not open the reference is left alone
+      if (e.defaultPrevented || e.isComposing || e.repeat || !matches(e, OPENER.keys) || popupOpen() || !editor) return;
+      e.preventDefault();                               // (macOS: Option+Shift+K would type the Apple-logo character U+F8FF here)
+      ref.open('chord', document.activeElement);
+    }, { signal: paneAC.signal });
+    if (helpBtn) {
+      helpBtn.textContent = msg('dialog.open'); helpBtn.title = `${msg('dialog.open')} (${displayId(OPENER.id)})`; helpBtn.setAttribute('aria-keyshortcuts', ariaId(OPENER.id));
+      helpBtn.hidden = tb.isVisible();
+      helpBtn.addEventListener('click', () => ref.open('button', helpBtn), { signal: paneAC.signal });
+    }
     scheduleRegions();
     setTimeout(() => { if (!everSynced) { liveUnavailable = true; renderStatus(); } }, 8000);
     const act = (name) => root.querySelector(`[data-obt="${name}"]`);
@@ -1224,7 +1251,7 @@ async function main(root, statusEl, DEBUG, token) {
   wirePane();
   renderStatus();
   // test hooks: only with ?obt_debug=1
-  if (DEBUG) window.__obt = { Y, ydoc, provider, editor, tb: () => tb, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor?.getText().length ?? 0 }), draftKey };
+  if (DEBUG) window.__obt = { Y, ydoc, provider, editor, tb: () => tb, ref: () => ref, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor?.getText().length ?? 0 }), draftKey };
 }
 function mount() {
   window.__obtTeardown?.();                            // the previous instance (earlier visit), even if it is still starting

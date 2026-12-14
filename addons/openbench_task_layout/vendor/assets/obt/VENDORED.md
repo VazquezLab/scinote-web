@@ -4,7 +4,7 @@
 `../../sync/convert.bundle.mjs` (sync server) are esbuild bundles built from the pinned inputs in
 `vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
 `entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`,
-`markdown.js`, `paste-guard.js`, `upload.js`, `concurrent-dupes.js`, `callout.js`, `callout-view.js`, `commands.js`, `toolbar.js`, `slash.js`, `ui.js`, `blocks.js`, `science.js`,
+`markdown.js`, `paste-guard.js`, `upload.js`, `concurrent-dupes.js`, `callout.js`, `callout-view.js`, `commands.js`, `toolbar.js`, `slash.js`, `ui.js`, `shortcuts.js`, `reference.js`, `blocks.js`, `science.js`,
 `science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
 
     npm ci --ignore-scripts
