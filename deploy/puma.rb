@@ -11,3 +11,7 @@ threads_count = Integer(ENV.fetch('RAILS_MAX_THREADS', '3'))
 threads threads_count, threads_count
 
 http_content_length_limit Integer(ENV.fetch('PUMA_MAX_BODY_MB', '60')) * 1024 * 1024
+
+# SIGTERM (systemctl stop, forwarded by the Apptainer starter) = drain in-flight requests, then a normal exit 0. Puma's default re-raises
+# SIGTERM after the graceful stop, so the unit saw exit status 143 and ended "failed" after every orderly stop.
+raise_exception_on_sigterm false
