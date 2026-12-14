@@ -7,7 +7,8 @@ export function splitTokens(node, parentType) {
   if (!node.content) return node;
   const out = [];
   for (const child of node.content) {
-    const inCode = node.type === 'codeBlock' || parentType === 'codeBlock' || (child.marks || []).some((m) => m.type === 'code');
+    // code, and callout titles (detailsSummary holds text only), keep token text literal
+    const inCode = node.type === 'codeBlock' || parentType === 'codeBlock' || node.type === 'detailsSummary' || (child.marks || []).some((m) => m.type === 'code');
     if (child.type !== 'text' || inCode) { out.push(splitTokens(child, node.type)); continue; }
     let last = 0; const s = child.text; TOKEN.lastIndex = 0; let m;
     while ((m = TOKEN.exec(s))) {

@@ -2,7 +2,7 @@
 // Gate for P1 step 1: shared schema + server conversions on the pinned Node 22 image. Synthetic content only.
 // Run: apptainer exec --bind <addon>/sync:/sync --pwd /sync node22.sif node test/convert_fixtures.mjs
 import * as Y from 'yjs';
-import { htmlToUpdate, ydocToHtml, schemaIssues, mentionedUsers, canonApi as canonMod } from '../convert.bundle.mjs';
+import { htmlToUpdate, ydocToHtml, schemaIssues, mentionedUsers, restoredState, canonApi as canonMod, SCHEMA_FP, COMPATIBLE_SCHEMA_FPS } from '../convert.bundle.mjs';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, detail = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${detail}`); } };
@@ -148,6 +148,71 @@ ok('mirror round trip is stable', once === twice, `\n${once}\n${twice}`);
 // 9. lossy text detection
 const div = '<div><p>keep</p></div><details><summary>sum</summary>hidden text here</details>';
 console.log('info details report', JSON.stringify(htmlToUpdate(div).report), roundTrip(div));
+
+// 10. schema v3: Critical / Pause callouts (class-based mirror that survives core's sanitizer: div/p + class are kept, details is not)
+const firstKind = (u) => docFrom(u).getXmlFragment('default').get(0).getAttribute('kind');
+const crit = '<div class="obt-callout obt-callout--critical"><p class="obt-callout__label">Critical point</p><p class="obt-callout__summary">RNA</p><div class="obt-callout__content"><p>Keep RNA on ice [@user~a1B] H<sub>2</sub>O</p><ul><li><p>no RNase</p></li></ul></div></div>';
+const pause = '<div class="obt-callout obt-callout--pause"><p class="obt-callout__label">Pause point</p><p class="obt-callout__summary">Freeze at <strong>-20 °C</strong></p><div class="obt-callout__content"><p>Can freeze overnight</p></div></div>';
+const plain = '<div class="obt-callout"><p class="obt-callout__summary">Note</p><div class="obt-callout__content"><p>x</p></div></div>';
+for (const [name, html, kind] of [['critical', crit, 'critical'], ['pause', pause, 'pause'], ['plain', plain, null]]) {
+  const c = htmlToUpdate(html);
+  ok(`callout ${name}: lossless`, !c.report.lossy, JSON.stringify(c.report));
+  const mir = ydocToHtml(docFrom(c.update)).replace(/<span data-type="mention" data-kind="(\w+)" data-id="(\w+)">(\[[^\]]+\])<\/span>/g, '$3');   // (mention wrapper: data-* is dropped by core)
+  ok(`callout ${name}: mirror identical`, mir === html + '<p></p>', mir);
+  ok(`callout ${name}: schemaIssues clean`, schemaIssues(docFrom(c.update)).length === 0);
+  ok(`callout ${name}: kind ${kind}`, (firstKind(c.update) ?? null) === kind, String(firstKind(c.update)));
+}
+ok('mention inside a callout stays a mention', JSON.stringify(htmlToUpdate(crit).json).includes('"type":"mention","attrs":{"kind":"user","id":"a1B"}'));
+// strict shape: anything but summary + content in order is reported, never silently "fixed"
+for (const [name, html] of [
+  ['missing content wrapper', '<div class="obt-callout obt-callout--critical"><p class="obt-callout__summary">C</p><p>x</p></div>'],
+  ['duplicate summary', '<div class="obt-callout obt-callout--critical"><p class="obt-callout__summary">C</p><p class="obt-callout__summary">D</p><div class="obt-callout__content"><p>x</p></div></div>'],
+  ['reordered', '<div class="obt-callout obt-callout--pause"><div class="obt-callout__content"><p>x</p></div><p class="obt-callout__summary">P</p></div>'],
+  ['unknown modifier', '<div class="obt-callout obt-callout--danger"><p class="obt-callout__summary">C</p><div class="obt-callout__content"><p>x</p></div></div>'],
+  ['native details', '<details><summary>s</summary><p>t</p></details>']])
+  ok(`callout ${name}: reported lossy`, htmlToUpdate(html).report.lossy, JSON.stringify(htmlToUpdate(html).report));
+// what core's sanitizer stores is the same markup (probe: Sanitize RELAXED + core config keeps it byte for byte) -> reseed = same doc
+ok('callout mirror reseeds to the same document', JSON.stringify(htmlToUpdate(ydocToHtml(docFrom(htmlToUpdate(crit + pause).update))).json) === JSON.stringify(htmlToUpdate(crit + pause).json));
+// an invalid kind (only a tampered client can write one) reads as null EVERYWHERE, like an invalid mention renders as nothing
+{
+  const d = docFrom(htmlToUpdate(crit).update);
+  d.getXmlFragment('default').get(0).setAttribute('kind', 'user');
+  const m = ydocToHtml(d);
+  ok('invalid kind mirrors as a plain callout (no label)', m.startsWith('<div class="obt-callout"><p class="obt-callout__summary">'), m);
+  ok('invalid kind: reseed lossless with kind null', !htmlToUpdate(m).report.lossy && (firstKind(htmlToUpdate(m).update) ?? null) === null);
+  ok('invalid kind: no schema lock', schemaIssues(d).length === 0);
+  const rs = restoredState(Y.encodeStateAsUpdate(d));
+  ok('invalid kind: restore works and shows the same', rs.issues.length === 0 && rs.html === m, JSON.stringify(rs.issues));
+}
+ok('empty title keeps the generated label', ydocToHtml(docFrom(htmlToUpdate('<div class="obt-callout obt-callout--pause"><p class="obt-callout__label">Pause point</p><p class="obt-callout__summary"></p><div class="obt-callout__content"><p>x</p></div></div>').update)).startsWith('<div class="obt-callout obt-callout--pause"><p class="obt-callout__label">Pause point</p><p class="obt-callout__summary"></p>'));
+ok('a label that disagrees with the kind is reported', htmlToUpdate('<div class="obt-callout obt-callout--critical"><p class="obt-callout__label">Pause point</p><p class="obt-callout__summary">t</p><div class="obt-callout__content"><p>x</p></div></div>').report.lossy);
+ok('the label never becomes content', !JSON.stringify(htmlToUpdate(crit).json).includes('Critical point'));
+ok('font sizes / families still outside the allow-list (deferred)', htmlToUpdate('<p><span style="font-size: 0.875em">x</span></p>').report.lossy);
+ok('language-tagged code block reseeds lossless (v22 bug 3)', !htmlToUpdate('<pre><code class="language-python">print(1)</code></pre>').report.lossy, JSON.stringify(htmlToUpdate('<pre><code class="language-python">print(1)</code></pre>').report));
+ok('language class on inline code is still unsupported', htmlToUpdate('<p><code class="language-python">x</code></p>').report.lossy);
+const once3 = roundTrip(crit + pause + plain), twice3 = roundTrip(once3);
+ok('v3 mirror is a fixed point', once3 === twice3, `\n${once3}\n${twice3}`);
+ok('schema v2 fingerprint listed as compatible', COMPATIBLE_SCHEMA_FPS.includes('6cf854d19eb6d40b') && SCHEMA_FP !== '6cf854d19eb6d40b');
+
+// 12. rollout: a Yjs state WRITTEN BY THE SCHEMA-v2 CONVERTER (fixtures/v2_state.json, generated with the pre-change bundle) opens,
+// mirrors identically and restores under v3
+{
+  const v2 = JSON.parse(readFileSync(new URL('./fixtures/v2_state.json', import.meta.url), 'utf8'));
+  const d = docFrom(Buffer.from(v2.state, 'base64'));
+  ok('v2 state: fingerprint listed compatible', COMPATIBLE_SCHEMA_FPS.includes(v2.fp));
+  ok('v2 state: no schema issues under v3', schemaIssues(d).length === 0, JSON.stringify(schemaIssues(d)));
+  ok('v2 state: v3 mirror identical to the v2 mirror', ydocToHtml(d) === v2.mirror, `\n${ydocToHtml(d)}\n${v2.mirror}`);
+  const rs = restoredState(Buffer.from(v2.state, 'base64'));
+  ok('v2 state: restorable under v3', rs.issues.length === 0 && rs.html === v2.mirror, JSON.stringify(rs.issues));
+}
+// 13. a callout title is TEXT only: token-shaped text stays literal (never a mention node, which the title cannot hold)
+{
+  const t = '<div class="obt-callout obt-callout--critical"><p class="obt-callout__label">Critical point</p><p class="obt-callout__summary">[@user~a1B]</p><div class="obt-callout__content"><p>[@user~a1B]</p></div></div>';
+  const c = htmlToUpdate(t);
+  ok('token in a callout title: lossless and schema-valid', !c.report.lossy && schemaIssues(docFrom(c.update)).length === 0, JSON.stringify(c.report) + JSON.stringify(schemaIssues(docFrom(c.update))));
+  const j = JSON.stringify(c.json);
+  ok('token in a callout title stays text; in the content it is a mention', j.includes('"type":"detailsSummary","content":[{"type":"text","text":"[@user~a1B]"}]') && j.includes('"type":"mention"'), j);
+}
 
 console.log(`SUMMARY: ${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

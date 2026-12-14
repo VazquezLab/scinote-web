@@ -55,7 +55,7 @@ async (page) => {
     check(report.seed.every((h) => h === seed), 'unexpected seed note (use a fresh disposable task)', report.seed);
     // both cursors in the first paragraph, then hold outgoing frames and click "• list" in both at the same time
     for (const s of [a, b]) { await s.p.locator('#obt-editor .ProseMirror p', { hasText: 'Convert me' }).first().click(); s.net.hold = true; }
-    await Promise.all([a, b].map((s) => s.p.locator('#obt-toolbar').getByRole('button', { name: '• list', exact: true }).click()));
+    await Promise.all([a, b].map((s) => s.p.locator('#obt-toolbar').getByRole('button', { name: 'Bulleted list', exact: true }).click()));
     report.local = [await a.html(), await b.html()];
     check(report.local.every((h) => h === '<ul><li><p>Convert me</p></li></ul><p>Second block</p>'), 'local click did not make one list', report.local);
     a.release(); b.release();

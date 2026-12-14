@@ -79,6 +79,14 @@ export function canon(html) {
         // a <col> without a width (e.g. Tiptap's generated min-width-only colgroup) carries no presentation
         if (tag === 'col') { const st = normDecls(child.getAttribute('style')); if (st) out.push({ t: 'col', s: st }); continue; }
         if (tag === 'colgroup') { walk(child, marks, pre, parentTag); continue; }
+        // Critical / Pause callouts (callout.js): the callout and its content wrapper are structure (any other div is a transparent
+        // wrapper); the class string is part of the token, so a changed kind or an unknown class is a difference
+        if (tag === 'div' && /(^|\s)obt-callout(__content)?(\s|$|--)/.test(child.getAttribute('class') || '')) {
+          out.push({ t: 'open', tag: 'div', cls: (child.getAttribute('class') || '').trim().replace(/\s+/g, ' '), s: normDecls(child.getAttribute('style')) });
+          walk(child, marks, pre, 'div');
+          out.push({ t: 'close', tag: 'div' });
+          continue;
+        }
         if (BLOCK.has(tag)) {
           // a single wrapper paragraph inside a list item / cell is not structure (Tiptap always wraps; TinyMCE often does not)
           const wrapper = tag === 'p' && ['li', 'td', 'th'].includes(parentTag) && !child.getAttribute('style') && !child.getAttribute('dir');
@@ -89,6 +97,7 @@ export function canon(html) {
             if (tag === 'td' || tag === 'th') { attrs.cs = child.getAttribute('colspan') || '1'; attrs.rs = child.getAttribute('rowspan') || '1'; }
             if (tag === 'table') attrs.border = child.getAttribute('border') || '';
             if (tag === 'pre') attrs.cls = child.getAttribute('class') || '';
+            if (tag === 'p' && child.getAttribute('class')) attrs.cls = child.getAttribute('class').trim().replace(/\s+/g, ' ');
             out.push({ t: 'open', tag, ...attrs });
           } else if (out.length && out[out.length - 1].t !== 'open') out.push({ t: 'sep' });   // paragraph boundary inside a container
           walk(child, tag === 'pre' ? new Set() : marks, pre || tag === 'pre', tag === 'p' && wrapper ? parentTag : tag);

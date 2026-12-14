@@ -35,6 +35,22 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   the original editor's status then turns to Saved. Removing content reduces the rendered HTML; the encoded Yjs state need not
   shrink (deletions add metadata), so in rare cases a backstop can still refuse the trimmed note. Check:
   `sync/test/size_limit_check.mjs` (fake Rails + private sync servers, no database).
+- **Notes toolbar, menus and lab blocks**: a fixed toolbar `Insert ▾ | H ▾ | B I U S | link |
+  code | A ▾ | X₁ X¹ | • 1. ☑ | More ▾ | undo redo` (role=toolbar, one Tab stop, Alt-F10 from the text, Escape back), a selection bubble
+  (Tiptap BubbleMenu; pointer shortcut, same commands), a "+" on empty lines (FloatingMenu) and a "/" command list (Tiptap Suggestion).
+  Insert: Section (divider + heading, Ctrl+\\), Table…, Well plate… (6-384 wells: a table with row letters / column numbers as header
+  cells, label in the corner cell), Insert image… (with optional description = alt text), Code block (insert-only, Ctrl+Alt+C), Symbol…
+  (Ctrl+;), Quote, Divider; unbuilt items are listed greyed ("coming later"). More: **Critical point** / **Pause point** callouts (Tiptap
+  Details nodes; collapsible on the page only, never written to the note; stored for SciNote as
+  `<div class="obt-callout obt-callout--critical"><p class="obt-callout__label">Critical point</p>...` which core's sanitizer keeps, so
+  reports, copies and shareable links show the kind; Markdown `> [!CRITICAL] title`). Editor schema v3 (additions only: v2 notes open
+  normally; open tabs of the old build go read-only and reload). Markdown export now keeps sub/superscripts (`H<sub>2</sub>O`), writes code
+  blocks with tilde fences (a "```" line inside no longer breaks re-import), normalizes import languages to one word, and asks before
+  exporting merged table cells / shortening legacy code languages. Not in this phase: drag handle / block moves (Yjs has no move: a
+  collaborator's concurrent edit in a moved block could be lost), font size / family, science blocks (phase 1b).
+  Checks: `test/notes_toolbar_v23_check.js` (Playwright, two editors + viewer), `test/notes_markdown_v23_unit.mjs`,
+  `test/schema_v3_additions_check.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
+  `test/notes_toolbar_v23_reseed.mjs`, rollout / restore `test/notes_toolbar_v23_rollout_check.js` (fixture `test/notes_toolbar_v23_fixtures.rb`).
 - **Restore an earlier version** (Versions -> "Restore this version"): periodic snapshots taken since the feature exists and every
   "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the

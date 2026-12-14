@@ -15308,6 +15308,16 @@ function combineTransactionSteps(oldDoc, transactions) {
   });
   return transform;
 }
+function findChildren(node, predicate) {
+  const nodesWithPos = [];
+  node.descendants((child, pos) => {
+    if (predicate(child)) nodesWithPos.push({
+      node: child,
+      pos
+    });
+  });
+  return nodesWithPos;
+}
 function findChildrenInRange(node, range, predicate) {
   const nodesWithPos = [];
   node.nodesBetween(range.from, range.to, (child, pos) => {
@@ -15980,6 +15990,13 @@ function isMarkActive(state, typeOrName, attributes = {}) {
   }).reduce((sum, markRange) => sum + markRange.to - markRange.from, 0);
   return (matchedRange > 0 ? matchedRange + excludedRange : matchedRange) >= selectionRange;
 }
+function isActive(state, name, attributes = {}) {
+  if (!name) return isNodeActive(state, null, attributes) || isMarkActive(state, null, attributes);
+  const schemaType = getSchemaTypeNameByName(name, state.schema);
+  if (schemaType === "node") return isNodeActive(state, name, attributes);
+  if (schemaType === "mark") return isMarkActive(state, name, attributes);
+  return false;
+}
 var isAtEndOfNode = (state, nodeType) => {
   const { $from, $to, $anchor } = state.selection;
   if (nodeType) {
@@ -16497,10 +16514,10 @@ var toggleMark = (typeOrName, attributes = {}, options = {}) => ({ state, comman
 var toggleNode = (typeOrName, toggleTypeOrName, attributes = {}) => ({ state, commands }) => {
   const type = getNodeType(typeOrName, state.schema);
   const toggleType = getNodeType(toggleTypeOrName, state.schema);
-  const isActive = isNodeActive(state, type, attributes);
+  const isActive2 = isNodeActive(state, type, attributes);
   let attributesToCopy;
   if (state.selection.$anchor.sameParent(state.selection.$head)) attributesToCopy = state.selection.$anchor.parent.attrs;
-  if (isActive) return commands.setNode(toggleType, attributesToCopy);
+  if (isActive2) return commands.setNode(toggleType, attributesToCopy);
   return commands.setNode(type, {
     ...attributesToCopy,
     ...attributes
@@ -17324,6 +17341,138 @@ function tokenizeAttributes(input, syntax) {
   }
   return tokens;
 }
+function applyTokens(tokens) {
+  const attributes = {};
+  const classes = tokens.filter((token) => token.type === "class").map((token) => token.name);
+  const id = tokens.find((token) => token.type === "id");
+  if (classes.length > 0) attributes.class = classes.join(" ");
+  if (id) attributes.id = id.name;
+  tokens.forEach((token) => {
+    if (token.type === "keyValue") attributes[token.name] = token.value;
+  });
+  tokens.forEach((token) => {
+    if (token.type === "boolean") attributes[token.name] = true;
+  });
+  return attributes;
+}
+function parseAttributes(attrString) {
+  if (!(attrString === null || attrString === void 0 ? void 0 : attrString.trim())) return {};
+  return applyTokens(tokenizeAttributes(attrString, "pandoc"));
+}
+function serializeAttributes(attributes) {
+  if (!attributes || Object.keys(attributes).length === 0) return "";
+  const parts = [];
+  if (attributes.class) String(attributes.class).split(/\s+/).filter(Boolean).forEach((className) => parts.push(`.${className}`));
+  if (attributes.id) parts.push(`#${attributes.id}`);
+  Object.entries(attributes).forEach(([key, value]) => {
+    if (key === "class" || key === "id") return;
+    if (value === true) parts.push(key);
+    else if (value !== false && value != null) parts.push(`${key}="${String(value)}"`);
+  });
+  return parts.join(" ");
+}
+function createBlockMarkdownSpec(options) {
+  const { nodeName, name: markdownName, getContent, parseAttributes: parseAttributes$1 = parseAttributes, serializeAttributes: serializeAttributes$1 = serializeAttributes, defaultAttributes = {}, content = "block", allowedAttributes } = options;
+  const blockName = markdownName || nodeName;
+  const filterAttributes = (attrs) => {
+    if (!allowedAttributes) return attrs;
+    const filtered = {};
+    allowedAttributes.forEach((key) => {
+      if (key in attrs) filtered[key] = attrs[key];
+    });
+    return filtered;
+  };
+  return {
+    parseMarkdown: (token, h2) => {
+      let nodeContent;
+      if (getContent) {
+        const contentResult = getContent(token);
+        nodeContent = typeof contentResult === "string" ? [{
+          type: "text",
+          text: contentResult
+        }] : contentResult;
+      } else if (content === "block") nodeContent = h2.parseChildren(token.tokens || []);
+      else nodeContent = h2.parseInline(token.tokens || []);
+      const attrs = {
+        ...defaultAttributes,
+        ...token.attributes
+      };
+      return h2.createNode(nodeName, attrs, nodeContent);
+    },
+    markdownTokenizer: {
+      name: nodeName,
+      level: "block",
+      start(src) {
+        var _src$match;
+        const regex = new RegExp(`^:::${blockName}`, "m");
+        const index = (_src$match = src.match(regex)) === null || _src$match === void 0 ? void 0 : _src$match.index;
+        return index !== void 0 ? index : -1;
+      },
+      tokenize(src, _tokens, lexer) {
+        const openingRegex = new RegExp(`^:::${blockName}(?:\\s+\\{([^}]*)\\})?\\s*\\n`);
+        const openingMatch = src.match(openingRegex);
+        if (!openingMatch) return;
+        const [openingTag, attrString = ""] = openingMatch;
+        const attributes = parseAttributes$1(attrString);
+        let level = 1;
+        const position = openingTag.length;
+        let matchedContent = "";
+        const blockPattern = /^:::([\w-]*)(\s.*)?/gm;
+        const remaining = src.slice(position);
+        blockPattern.lastIndex = 0;
+        for (; ; ) {
+          var _match$;
+          const match = blockPattern.exec(remaining);
+          if (match === null) break;
+          const matchPos = match.index;
+          const blockType = match[1];
+          if ((_match$ = match[2]) === null || _match$ === void 0 ? void 0 : _match$.endsWith(":::")) continue;
+          if (blockType) level += 1;
+          else {
+            level -= 1;
+            if (level === 0) {
+              const rawContent = remaining.slice(0, matchPos);
+              matchedContent = rawContent.trim();
+              const fullMatch = src.slice(0, position + matchPos + match[0].length);
+              let contentTokens = [];
+              if (matchedContent) {
+                if (content === "block") {
+                  contentTokens = lexer.blockTokens(rawContent);
+                  contentTokens.forEach((token) => {
+                    if (token.text && (!token.tokens || token.tokens.length === 0)) token.tokens = lexer.inlineTokens(token.text);
+                  });
+                  while (contentTokens.length > 0) {
+                    const lastToken = contentTokens[contentTokens.length - 1];
+                    if (lastToken.type === "paragraph" && (!lastToken.text || lastToken.text.trim() === "")) contentTokens.pop();
+                    else break;
+                  }
+                } else contentTokens = lexer.inlineTokens(matchedContent);
+              }
+              return {
+                type: nodeName,
+                raw: fullMatch,
+                attributes,
+                content: matchedContent,
+                tokens: contentTokens
+              };
+            }
+          }
+        }
+      }
+    },
+    renderMarkdown: (node, h2) => {
+      const filteredAttrs = filterAttributes(node.attrs || {});
+      const attrs = serializeAttributes$1(filteredAttrs);
+      const attrString = attrs ? ` {${attrs}}` : "";
+      const renderedContent = h2.renderChildren(node.content || [], "\n\n");
+      return `:::${blockName}${attrString}
+
+${renderedContent}
+
+:::`;
+    }
+  };
+}
 function parseShortcodeAttributes(attrString) {
   const attributes = {};
   tokenizeAttributes(attrString, "shortcode").forEach((token) => {
@@ -17335,7 +17484,7 @@ function serializeShortcodeAttributes(attrs) {
   return Object.entries(attrs).filter(([, value]) => value !== void 0 && value !== null).map(([key, value]) => `${key}="${value}"`).join(" ");
 }
 function createInlineMarkdownSpec(options) {
-  const { nodeName, name: shortcodeName, getContent, parseAttributes = parseShortcodeAttributes, serializeAttributes = serializeShortcodeAttributes, defaultAttributes = {}, selfClosing = false, allowedAttributes } = options;
+  const { nodeName, name: shortcodeName, getContent, parseAttributes: parseAttributes2 = parseShortcodeAttributes, serializeAttributes: serializeAttributes2 = serializeShortcodeAttributes, defaultAttributes = {}, selfClosing = false, allowedAttributes } = options;
   const shortcode = shortcodeName || nodeName;
   const filterAttributes = (attrs) => {
     if (!allowedAttributes) return attrs;
@@ -17386,7 +17535,7 @@ function createInlineMarkdownSpec(options) {
           attrString = attrs;
           content = contentMatch || "";
         }
-        const attributes = parseAttributes(attrString.trim());
+        const attributes = parseAttributes2(attrString.trim());
         return {
           type: nodeName,
           raw: match[0],
@@ -17400,7 +17549,7 @@ function createInlineMarkdownSpec(options) {
       if (getContent) content = getContent(node);
       else if (node.content && node.content.length > 0) content = node.content.filter((child) => child.type === "text").map((child) => child.text).join("");
       const filteredAttrs = filterAttributes(node.attrs || {});
-      const attrs = serializeAttributes(filteredAttrs);
+      const attrs = serializeAttributes2(filteredAttrs);
       const attrString = attrs ? ` ${attrs}` : "";
       if (selfClosing) return `[${shortcode}${attrString}]`;
       return `[${shortcode}${attrString}]${content}[/${shortcode}]`;
@@ -29094,9 +29243,493 @@ var ObtTaskItem = TaskItem.configure({ nested: true }).extend({
   }
 });
 
+// node_modules/@tiptap/extension-details/dist/index.js
+var isNodeVisible = (position, editor) => {
+  const node = editor.view.domAtPos(position).node;
+  const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+  if (!element) return false;
+  return element.offsetParent !== null;
+};
+var findClosestVisibleNode = ($pos, predicate, editor) => {
+  for (let i = $pos.depth; i > 0; i -= 1) {
+    const node = $pos.node(i);
+    const match = predicate(node);
+    const isVisible = isNodeVisible($pos.start(i), editor);
+    if (match && isVisible) return {
+      pos: i > 0 ? $pos.before(i) : 0,
+      start: $pos.start(i),
+      depth: i,
+      node
+    };
+  }
+};
+var setGapCursor = (editor, direction) => {
+  const { state, view, extensionManager } = editor;
+  const { schema: schema2, selection } = state;
+  const { empty: empty2, $anchor } = selection;
+  const hasGapCursorExtension = !!extensionManager.extensions.find((extension) => extension.name === "gapCursor");
+  if (!empty2 || $anchor.parent.type !== schema2.nodes.detailsSummary || !hasGapCursorExtension) return false;
+  if (direction === "right" && $anchor.parentOffset !== $anchor.parent.nodeSize - 2) return false;
+  const details = findParentNode((node) => node.type === schema2.nodes.details)(selection);
+  if (!details) return false;
+  const detailsContent = findChildren(details.node, (node) => node.type === schema2.nodes.detailsContent);
+  if (!detailsContent.length) return false;
+  if (isNodeVisible(details.start + detailsContent[0].pos + 1, editor)) return false;
+  const $position = state.doc.resolve(details.pos + details.node.nodeSize);
+  const $validPosition = GapCursor.findFrom($position, 1, false);
+  if (!$validPosition) return false;
+  const { tr } = state;
+  const gapCursorSelection = new GapCursor($validPosition);
+  tr.setSelection(gapCursorSelection);
+  tr.scrollIntoView();
+  view.dispatch(tr);
+  return true;
+};
+var Details = Node3.create({
+  name: "details",
+  content: "detailsSummary detailsContent",
+  group: "block",
+  defining: true,
+  isolating: true,
+  allowGapCursor: false,
+  addOptions() {
+    return {
+      persist: false,
+      openClassName: "is-open",
+      openWithoutDelay: false,
+      HTMLAttributes: {},
+      renderToggleButton: ({ element, isOpen }) => {
+        element.setAttribute("aria-label", isOpen ? "Collapse details content" : "Expand details content");
+      }
+    };
+  },
+  addAttributes() {
+    if (!this.options.persist) return [];
+    return { open: {
+      default: false,
+      parseHTML: (element) => element.hasAttribute("open"),
+      renderHTML: ({ open }) => {
+        if (!open) return {};
+        return { open: "" };
+      }
+    } };
+  },
+  parseHTML() {
+    return [{ tag: "details" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "details",
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes),
+      0
+    ];
+  },
+  ...createBlockMarkdownSpec({
+    nodeName: "details",
+    content: "block"
+  }),
+  addNodeView() {
+    return ({ editor, getPos, node, HTMLAttributes }) => {
+      const dom = document.createElement("div");
+      const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { "data-type": this.name });
+      Object.entries(attributes).forEach(([key, value]) => dom.setAttribute(key, value));
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      const renderToggleButton = (options) => {
+        this.options.renderToggleButton({
+          element: toggle,
+          ...options
+        });
+      };
+      dom.append(toggle);
+      const content = document.createElement("div");
+      dom.append(content);
+      const toggleDetailsContent = (options) => {
+        const { setToValue, node: currentNode = node } = options || {};
+        if (setToValue !== void 0) {
+          if (setToValue) {
+            if (dom.classList.contains(this.options.openClassName)) return;
+            dom.classList.add(this.options.openClassName);
+          } else {
+            if (!dom.classList.contains(this.options.openClassName)) return;
+            dom.classList.remove(this.options.openClassName);
+          }
+        } else dom.classList.toggle(this.options.openClassName);
+        const isOpen = dom.classList.contains(this.options.openClassName);
+        renderToggleButton({
+          isOpen,
+          node: currentNode
+        });
+        const event = new Event("toggleDetailsContent");
+        const detailsContent = content.querySelector(':scope > div[data-type="detailsContent"]');
+        detailsContent === null || detailsContent === void 0 || detailsContent.dispatchEvent(event);
+      };
+      renderToggleButton({
+        isOpen: Boolean(node.attrs.open),
+        node
+      });
+      if (node.attrs.open) {
+        if (this.options.openWithoutDelay) dom.classList.add(this.options.openClassName);
+        else setTimeout(() => toggleDetailsContent({ setToValue: true }));
+      }
+      toggle.addEventListener("click", () => {
+        toggleDetailsContent();
+        if (!this.options.persist) {
+          editor.commands.focus(void 0, { scrollIntoView: false });
+          return;
+        }
+        if (editor.isEditable && typeof getPos === "function") {
+          const { from: from3, to } = editor.state.selection;
+          editor.chain().command(({ tr }) => {
+            const pos = getPos();
+            if (typeof pos !== "number") return false;
+            const currentNode = tr.doc.nodeAt(pos);
+            if ((currentNode === null || currentNode === void 0 ? void 0 : currentNode.type) !== this.type) return false;
+            tr.setNodeMarkup(pos, void 0, { open: !currentNode.attrs.open });
+            return true;
+          }).setTextSelection({
+            from: from3,
+            to
+          }).focus(void 0, { scrollIntoView: false }).run();
+        }
+      });
+      return {
+        dom,
+        contentDOM: content,
+        ignoreMutation(mutation) {
+          if (mutation.type === "selection") return false;
+          const target = mutation.target;
+          const isInsideWrapper = dom.contains(target);
+          return toggle.contains(target) || !isInsideWrapper || dom === target;
+        },
+        update: (updatedNode) => {
+          if (updatedNode.type !== this.type) return false;
+          if (updatedNode.attrs.open !== void 0) toggleDetailsContent({
+            setToValue: updatedNode.attrs.open,
+            node: updatedNode
+          });
+          else renderToggleButton({
+            isOpen: dom.classList.contains(this.options.openClassName),
+            node: updatedNode
+          });
+          return true;
+        }
+      };
+    };
+  },
+  addCommands() {
+    return {
+      setDetails: () => ({ state, chain }) => {
+        var _slice$toJSON;
+        const { schema: schema2, selection } = state;
+        const { $from, $to } = selection;
+        const range = $from.blockRange($to);
+        if (!range) return false;
+        const slice2 = state.doc.slice(range.start, range.end);
+        if (!schema2.nodes.detailsContent.contentMatch.matchFragment(slice2.content)) return false;
+        const content = ((_slice$toJSON = slice2.toJSON()) === null || _slice$toJSON === void 0 ? void 0 : _slice$toJSON.content) || [];
+        return chain().insertContentAt({
+          from: range.start,
+          to: range.end
+        }, {
+          type: this.name,
+          content: [{ type: "detailsSummary" }, {
+            type: "detailsContent",
+            content
+          }]
+        }).setTextSelection(range.start + 2).run();
+      },
+      unsetDetails: () => ({ state, chain }) => {
+        const { selection, schema: schema2 } = state;
+        const details = findParentNode((node) => node.type === this.type)(selection);
+        if (!details) return false;
+        const detailsSummaries = findChildren(details.node, (node) => node.type === schema2.nodes.detailsSummary);
+        const detailsContents = findChildren(details.node, (node) => node.type === schema2.nodes.detailsContent);
+        if (!detailsSummaries.length || !detailsContents.length) return false;
+        const detailsSummary = detailsSummaries[0];
+        const detailsContent = detailsContents[0];
+        const from3 = details.pos;
+        const $from = state.doc.resolve(from3);
+        const range = {
+          from: from3,
+          to: from3 + details.node.nodeSize
+        };
+        const content = detailsContent.node.content.toJSON() || [];
+        const defaultTypeForSummary = $from.parent.type.contentMatch.defaultType;
+        const mergedContent = [defaultTypeForSummary === null || defaultTypeForSummary === void 0 ? void 0 : defaultTypeForSummary.create(null, detailsSummary.node.content).toJSON(), ...content];
+        return chain().insertContentAt(range, mergedContent).setTextSelection(from3 + 1).run();
+      }
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      Backspace: () => {
+        const { schema: schema2, selection } = this.editor.state;
+        const { empty: empty2, $anchor } = selection;
+        if (!empty2 || $anchor.parent.type !== schema2.nodes.detailsSummary) return false;
+        if ($anchor.parentOffset !== 0) return this.editor.commands.command(({ tr }) => {
+          const from3 = $anchor.pos - 1;
+          const to = $anchor.pos;
+          tr.delete(from3, to);
+          return true;
+        });
+        return this.editor.commands.unsetDetails();
+      },
+      Enter: ({ editor }) => {
+        const { state, view } = editor;
+        const { schema: schema2, selection } = state;
+        const { $head } = selection;
+        if ($head.parent.type !== schema2.nodes.detailsSummary) return false;
+        const isVisible = isNodeVisible($head.after() + 1, editor);
+        const above = isVisible ? state.doc.nodeAt($head.after()) : $head.node(-2);
+        if (!above) return false;
+        const after = isVisible ? 0 : $head.indexAfter(-1);
+        const type = defaultBlockAt2(above.contentMatchAt(after));
+        if (!type || !above.canReplaceWith(after, after, type)) return false;
+        const node = type.createAndFill();
+        if (!node) return false;
+        const pos = isVisible ? $head.after() + 1 : $head.after(-1);
+        const tr = state.tr.replaceWith(pos, pos, node);
+        const $pos = tr.doc.resolve(pos);
+        const newSelection = Selection.near($pos, 1);
+        tr.setSelection(newSelection);
+        tr.scrollIntoView();
+        view.dispatch(tr);
+        return true;
+      },
+      ArrowRight: ({ editor }) => {
+        return setGapCursor(editor, "right");
+      },
+      ArrowDown: ({ editor }) => {
+        return setGapCursor(editor, "down");
+      }
+    };
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey("detailsSelection"),
+      appendTransaction: (transactions, oldState, newState) => {
+        const { editor, type } = this;
+        if (editor.view.composing) return;
+        if (!transactions.some((transaction) => transaction.selectionSet) || !oldState.selection.empty || !newState.selection.empty) return;
+        if (!isActive(newState, type.name)) return;
+        const { $from } = newState.selection;
+        if (isNodeVisible($from.pos, editor)) return;
+        const details = findClosestVisibleNode($from, (node) => node.type === type, editor);
+        if (!details) return;
+        const detailsSummaries = findChildren(details.node, (node) => node.type === newState.schema.nodes.detailsSummary);
+        if (!detailsSummaries.length) return;
+        const detailsSummary = detailsSummaries[0];
+        const correctedPosition = (oldState.selection.from < newState.selection.from ? "forward" : "backward") === "forward" ? details.start + detailsSummary.pos : details.pos + detailsSummary.pos + detailsSummary.node.nodeSize;
+        const selection = TextSelection.create(newState.doc, correctedPosition);
+        return newState.tr.setSelection(selection);
+      }
+    })];
+  }
+});
+var DetailsContent = Node3.create({
+  name: "detailsContent",
+  content: "block+",
+  defining: true,
+  selectable: false,
+  addOptions() {
+    return { HTMLAttributes: {} };
+  },
+  parseHTML() {
+    return [{ tag: `div[data-type="${this.name}"]` }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "div",
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { "data-type": this.name }),
+      0
+    ];
+  },
+  addNodeView() {
+    return ({ HTMLAttributes, getPos, editor }) => {
+      var _editor$extensionMana;
+      const dom = document.createElement("div");
+      const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+        "data-type": this.name,
+        hidden: "hidden"
+      });
+      Object.entries(attributes).forEach(([key, value]) => dom.setAttribute(key, value));
+      const pos = typeof getPos === "function" ? getPos() : void 0;
+      const parent = typeof pos === "number" && pos <= editor.state.doc.content.size ? editor.state.doc.resolve(pos).parent : void 0;
+      if ((parent ? (_editor$extensionMana = editor.extensionManager.extensions.find((extension) => extension.name === parent.type.name)) === null || _editor$extensionMana === void 0 ? void 0 : _editor$extensionMana.options.openWithoutDelay : void 0) && (parent === null || parent === void 0 ? void 0 : parent.attrs.open)) dom.removeAttribute("hidden");
+      dom.addEventListener("toggleDetailsContent", () => {
+        dom.toggleAttribute("hidden");
+      });
+      return {
+        dom,
+        contentDOM: dom,
+        ignoreMutation(mutation) {
+          if (mutation.type === "selection") return false;
+          return !dom.contains(mutation.target) || dom === mutation.target;
+        },
+        update: (updatedNode) => {
+          if (updatedNode.type !== this.type) return false;
+          return true;
+        }
+      };
+    };
+  },
+  addKeyboardShortcuts() {
+    return { Enter: ({ editor }) => {
+      const { state, view } = editor;
+      const { selection } = state;
+      const { $from, empty: empty2 } = selection;
+      const detailsContent = findParentNode((node2) => node2.type === this.type)(selection);
+      if (!empty2 || !detailsContent || !detailsContent.node.childCount) return false;
+      const fromIndex = $from.index(detailsContent.depth);
+      const { childCount } = detailsContent.node;
+      if (!(childCount === fromIndex + 1)) return false;
+      const defaultChildType = detailsContent.node.type.contentMatch.defaultType;
+      const defaultChildNode = defaultChildType === null || defaultChildType === void 0 ? void 0 : defaultChildType.createAndFill();
+      if (!defaultChildNode) return false;
+      const $childPos = state.doc.resolve(detailsContent.pos + 1);
+      const lastChildIndex = childCount - 1;
+      const lastChildNode = detailsContent.node.child(lastChildIndex);
+      const lastChildPos = $childPos.posAtIndex(lastChildIndex, detailsContent.depth);
+      if (!lastChildNode.eq(defaultChildNode)) return false;
+      const above = $from.node(-3);
+      if (!above) return false;
+      const after = $from.indexAfter(-3);
+      const type = defaultBlockAt2(above.contentMatchAt(after));
+      if (!type || !above.canReplaceWith(after, after, type)) return false;
+      const node = type.createAndFill();
+      if (!node) return false;
+      const { tr } = state;
+      const pos = $from.after(-2);
+      tr.replaceWith(pos, pos, node);
+      const $pos = tr.doc.resolve(pos);
+      const newSelection = Selection.near($pos, 1);
+      tr.setSelection(newSelection);
+      const deleteFrom = lastChildPos;
+      const deleteTo = lastChildPos + lastChildNode.nodeSize;
+      tr.delete(deleteFrom, deleteTo);
+      tr.scrollIntoView();
+      view.dispatch(tr);
+      return true;
+    } };
+  },
+  ...createBlockMarkdownSpec({ nodeName: "detailsContent" })
+});
+var DetailsSummary = Node3.create({
+  name: "detailsSummary",
+  content: "text*",
+  defining: true,
+  selectable: false,
+  isolating: true,
+  addOptions() {
+    return { HTMLAttributes: {} };
+  },
+  parseHTML() {
+    return [{ tag: "summary" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "summary",
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes),
+      0
+    ];
+  },
+  ...createBlockMarkdownSpec({
+    nodeName: "detailsSummary",
+    content: "inline"
+  })
+});
+
+// callout.js
+var CALLOUT_KINDS = ["critical", "pause"];
+var kindOf = (el) => CALLOUT_KINDS.find((k) => el.classList?.contains(`obt-callout--${k}`)) || null;
+var calloutClass = (kind) => CALLOUT_KINDS.includes(kind) ? `obt-callout obt-callout--${kind}` : "obt-callout";
+var CALLOUT_LABELS = { critical: "Critical point", pause: "Pause point" };
+var withLabels = (html) => html.replace(
+  /<div class="obt-callout obt-callout--(critical|pause)">/g,
+  (m, k) => `${m}<p class="obt-callout__label">${CALLOUT_LABELS[k]}</p>`
+);
+var MD_NAME = { critical: "CRITICAL", pause: "PAUSE" };
+var ObtDetails = Details.extend({
+  addOptions() {
+    return { ...this.parent?.(), persist: false };
+  },
+  addAttributes() {
+    return { kind: { default: null, parseHTML: (el) => kindOf(el), renderHTML: () => ({}) } };
+  },
+  parseHTML() {
+    return [{ tag: "div.obt-callout", priority: 60 }, { tag: "details" }];
+  },
+  // Backspace at the start of the summary never unwraps a callout (Tiptap's unsetDetails would drop its kind): an EMPTY callout (empty
+  // summary, one empty paragraph) is deleted as a whole; otherwise nothing happens.
+  addKeyboardShortcuts() {
+    const parent = this.parent?.() || {};
+    return {
+      ...parent,
+      Backspace: (props) => {
+        const { state } = this.editor, { selection, schema: schema2 } = state, { empty: empty2, $anchor } = selection;
+        if (!empty2 || $anchor.parent.type !== schema2.nodes.detailsSummary) return parent.Backspace ? parent.Backspace(props) : false;
+        if ($anchor.parentOffset !== 0) return parent.Backspace ? parent.Backspace(props) : false;
+        const details = $anchor.node(-1), pos = $anchor.before(-1);
+        const content = details.child(1);
+        const blank = $anchor.parent.content.size === 0 && content.childCount === 1 && content.firstChild.type === schema2.nodes.paragraph && content.firstChild.content.size === 0;
+        if (blank) this.editor.commands.command(({ tr }) => {
+          tr.delete(pos, pos + details.nodeSize);
+          return true;
+        });
+        return true;
+      }
+    };
+  },
+  renderHTML({ node }) {
+    return ["div", { class: calloutClass(node.attrs.kind) }, 0];
+  },
+  // Markdown: a blockquote whose first line is a marker (`> [!CRITICAL] title`, `[!PAUSE]`, `[!CALLOUT]`), then a blank quote line and
+  // the content. CommonMark's own blockquote container defines where it ends (no custom tokenizer); markdown.js's blockquote parser
+  // turns such a quote back into a callout (only an UNESCAPED marker: a quote whose text merely starts with "[!" is exported as "\[!").
+  markdownTokenName: "obtCalloutUnused",
+  markdownTokenizer: null,
+  parseMarkdown: null,
+  renderMarkdown: (node, h2) => {
+    const [summary, content] = node.content || [];
+    const marker = `[!${CALLOUT_KINDS.includes(node.attrs?.kind) ? MD_NAME[node.attrs.kind] : "CALLOUT"}]`;
+    const title = summary?.content?.length ? h2.renderChildren(summary.content).replace(/\n/g, " ").trim() : "";
+    const body = (content?.content || []).map((c, i) => h2.renderChild(c, i)).join("\n\n");
+    const quote = (text) => text.split("\n").map((l) => l === "" ? ">" : `> ${l}`).join("\n");
+    return `> ${marker}${title ? ` ${title}` : ""}
+>
+${quote(body)}`;
+  }
+});
+var ObtDetailsSummary = DetailsSummary.extend({
+  // (the generated label paragraph is never content)
+  parseHTML() {
+    return [{ tag: "p.obt-callout__label", context: "details/", ignore: true, priority: 70 }, { tag: "p.obt-callout__summary", context: "details/", priority: 60 }, { tag: "summary" }];
+  },
+  renderHTML() {
+    return ["p", { class: "obt-callout__summary" }, 0];
+  },
+  markdownTokenizer: null,
+  parseMarkdown: null,
+  renderMarkdown: null
+});
+var ObtDetailsContent = DetailsContent.extend({
+  parseHTML() {
+    return [{ tag: "div.obt-callout__content", context: "details/", priority: 60 }, { tag: 'div[data-type="detailsContent"]' }];
+  },
+  renderHTML() {
+    return ["div", { class: "obt-callout__content" }, 0];
+  },
+  addNodeView: null,
+  // (Tiptap's starts hidden = collapsed; ours is plain: collapsing is done by the callout's own view)
+  markdownTokenizer: null,
+  parseMarkdown: null,
+  renderMarkdown: null
+});
+
 // schema.js
-var SCHEMA_VERSION = 2;
-var schemaExtensions = (mention = ObtMention, image = ObtImage) => [
+var SCHEMA_VERSION = 3;
+var schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails) => [
   src_default2.configure({ undoRedo: false, link: false }),
   ObtLink.configure({ openOnClick: false, autolink: true }),
   ObtTaskList,
@@ -29106,19 +29739,25 @@ var schemaExtensions = (mention = ObtMention, image = ObtImage) => [
   TableHeader,
   TableCell,
   src_default3.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right", "justify"] }),
+  // TextStyleKit = text colour + highlight (Color, BackgroundColor) on our ObtTextStyle mark; font size / family / line height: later
   ObtTextStyle,
-  Color,
-  BackgroundColor,
+  TextStyleKit.configure({ textStyle: false, lineHeight: false, fontSize: false, fontFamily: false }),
   src_default4,
   src_default5,
+  details,
+  ObtDetailsSummary,
+  ObtDetailsContent,
   image,
   ObtAnchor,
   PreservedAttrs,
   mention
 ];
 var FIELD = "default";
-function schemaFingerprint(extensions = schemaExtensions()) {
-  const s = getSchema(extensions), parts = [`v${SCHEMA_VERSION}`];
+function schemaFingerprint(extensions = schemaExtensions(), version = SCHEMA_VERSION) {
+  return fingerprintOf(schemaParts(extensions, version));
+}
+function schemaParts(extensions = schemaExtensions(), version = SCHEMA_VERSION) {
+  const s = getSchema(extensions), parts = [`v${version}`];
   const attrs = (spec) => Object.keys(spec.attrs || {}).sort().map((a) => `${a}=${JSON.stringify(spec.attrs[a].default ?? null)}`).join(",");
   for (const name of Object.keys(s.nodes).sort()) {
     const sp = s.nodes[name].spec;
@@ -29128,6 +29767,9 @@ function schemaFingerprint(extensions = schemaExtensions()) {
     const sp = s.marks[name].spec;
     parts.push(`m:${name}[${sp.excludes ?? ""}|${sp.inclusive === false ? "x" : ""}](${attrs(sp)})`);
   }
+  return parts;
+}
+function fingerprintOf(parts) {
   const str = parts.join(";");
   let h1 = 2166136261, h2 = 16777619;
   for (let i = 0; i < str.length; i++) {
@@ -29237,6 +29879,12 @@ function canon(html) {
           walk(child, marks, pre, parentTag);
           continue;
         }
+        if (tag === "div" && /(^|\s)obt-callout(__content)?(\s|$|--)/.test(child.getAttribute("class") || "")) {
+          out.push({ t: "open", tag: "div", cls: (child.getAttribute("class") || "").trim().replace(/\s+/g, " "), s: normDecls(child.getAttribute("style")) });
+          walk(child, marks, pre, "div");
+          out.push({ t: "close", tag: "div" });
+          continue;
+        }
         if (BLOCK.has(tag)) {
           const wrapper = tag === "p" && ["li", "td", "th"].includes(parentTag) && !child.getAttribute("style") && !child.getAttribute("dir");
           if (!wrapper) {
@@ -29252,6 +29900,7 @@ function canon(html) {
             }
             if (tag === "table") attrs.border = child.getAttribute("border") || "";
             if (tag === "pre") attrs.cls = child.getAttribute("class") || "";
+            if (tag === "p" && child.getAttribute("class")) attrs.cls = child.getAttribute("class").trim().replace(/\s+/g, " ");
             out.push({ t: "open", tag, ...attrs });
           } else if (out.length && out[out.length - 1].t !== "open") out.push({ t: "sep" });
           walk(child, tag === "pre" ? /* @__PURE__ */ new Set() : marks, pre || tag === "pre", tag === "p" && wrapper ? parentTag : tag);
@@ -29291,7 +29940,7 @@ function splitTokens(node, parentType) {
   if (!node.content) return node;
   const out = [];
   for (const child of node.content) {
-    const inCode = node.type === "codeBlock" || parentType === "codeBlock" || (child.marks || []).some((m2) => m2.type === "code");
+    const inCode = node.type === "codeBlock" || parentType === "codeBlock" || node.type === "detailsSummary" || (child.marks || []).some((m2) => m2.type === "code");
     if (child.type !== "text" || inCode) {
       out.push(splitTokens(child, node.type));
       continue;
@@ -29314,8 +29963,8 @@ function splitTokens(node, parentType) {
 
 // convert.js
 var SCHEMA_FP = schemaFingerprint();
-var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5"];
-var CONVERT_VERSION = 1;
+var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b"];
+var CONVERT_VERSION = 2;
 var canonApi = { canon, canonDiff };
 var MirrorMention = ObtMention.configure({
   renderHTML: ({ node }) => validMention(node.attrs.kind, node.attrs.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ""
@@ -29331,7 +29980,7 @@ var INLINE_STYLE_PROPS = /* @__PURE__ */ new Set(["color", "background-color", "
 var BLOCK_ATTRS = ["style=block", "dir"];
 var CELL = ["colspan", "rowspan", "colwidth", "data-colwidth", ...BLOCK_ATTRS];
 var SUPPORTED = {
-  p: BLOCK_ATTRS,
+  p: [...BLOCK_ATTRS, "class=callout-summary"],
   h1: BLOCK_ATTRS,
   h2: BLOCK_ATTRS,
   h3: BLOCK_ATTRS,
@@ -29344,7 +29993,7 @@ var SUPPORTED = {
   li: [...BLOCK_ATTRS, "class=task"],
   hr: [],
   br: [],
-  div: [],
+  div: ["class=callout"],
   strong: [],
   b: [],
   em: [],
@@ -29355,7 +30004,7 @@ var SUPPORTED = {
   u: [],
   sub: [],
   sup: [],
-  code: [],
+  code: ["class=language-under-pre"],
   pre: ["class=language"],
   a: ["href", "target", "rel", "id"],
   img: ["src", "alt", "title", "width", "height", "data-mce-token", "data-source-type", "class=img-responsive"],
@@ -29380,7 +30029,7 @@ function conversionIssues(root) {
       continue;
     }
     for (const { name, value } of [...el.attributes]) {
-      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
+      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "class" && allowed.includes("class=callout") && /^obt-callout( obt-callout--(critical|pause))?$|^obt-callout__content$/.test(value.trim()) || name === "class" && allowed.includes("class=callout-summary") && /^obt-callout__(summary|label)$/.test(value.trim()) || name === "class" && allowed.includes("class=language-under-pre") && el.parentElement?.tagName.toLowerCase() === "pre" && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
       if (!ok) issues.add(`${tag}[${name}]`);
       if (tag === "img" && name === "src" && /^data:/i.test(value)) issues.add("img[src=data:]");
     }
@@ -29395,7 +30044,15 @@ function normalize2(json) {
   if (tr) state = state.apply(tr);
   let doc3 = state.doc;
   if (doc3.lastChild && doc3.lastChild.type.name !== "paragraph") doc3 = doc3.copy(doc3.content.addToEnd(schema.nodes.paragraph.create()));
-  return doc3.toJSON();
+  const out = doc3.toJSON();
+  const fix = (n) => {
+    for (const m of n.marks || []) if (m.type === "textStyle" && m.attrs) {
+      for (const k of ["color", "backgroundColor"]) if (m.attrs[k] === "") m.attrs[k] = null;
+    }
+    (n.content || []).forEach(fix);
+  };
+  fix(out);
+  return out;
 }
 function htmlToUpdate(html) {
   const src = String(html || "");
@@ -29412,6 +30069,7 @@ function htmlToUpdate(html) {
     const box = win.document.createElement("div");
     box.innerHTML = src;
     unsupported = conversionIssues(box);
+    box.querySelectorAll("div.obt-callout > p.obt-callout__label").forEach((n) => n.remove());
     srcText = norm(box.textContent.replace(TOKEN2, " "));
   } finally {
     win.happyDOM.close();
@@ -29426,6 +30084,11 @@ function htmlToUpdate(html) {
     d.destroy();
   } catch (e) {
     diff = { error: e.message };
+  }
+  try {
+    schema.nodeFromJSON(json).check();
+  } catch (e) {
+    diff = diff || { error: `invalid document: ${e.message}` };
   }
   const lossy = unsupported.length > 0 || textLoss > 0.02 || diff !== null;
   return { update, json, digest: digest2, roomId, clientId: doc3.clientID, report: { unsupported, textLoss, diff, lossy } };
@@ -29496,8 +30159,9 @@ function restoredState(versionState) {
     d.destroy();
   }
 }
+var ydocToJson = (ydoc) => yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
 function ydocToHtml(ydoc) {
-  return generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions);
+  return withLabels(generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions));
 }
 export {
   COMPATIBLE_SCHEMA_FPS,
@@ -29511,5 +30175,6 @@ export {
   schemaIssues,
   seedClientId,
   seedDigest,
-  ydocToHtml
+  ydocToHtml,
+  ydocToJson
 };

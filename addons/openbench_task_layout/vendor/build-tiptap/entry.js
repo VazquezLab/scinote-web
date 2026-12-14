@@ -4,18 +4,24 @@
 import * as Y from 'yjs';
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
-import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
 import { schemaExtensions, schemaFingerprint, FIELD } from './schema.js';
 import { ObtImage } from './legacy.js';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { splitTokens } from './tokens.js';
-import { markdown } from './markdown.js';
+import { markdown, toMarkdown, exportReport } from './markdown.js';
 import { REFUSED, LEFT_OUT, MARKED, stripDroppedImages, classify, lostFiles, sliceIsEmpty } from './paste-guard.js';
 import { precheck, uploadImage, anchorAt, insertImages, placement } from './upload.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { watchConcurrentDuplicates } from './concurrent-dupes.js';
 import { mentionExtension, createNameStore, createResolver, closeMentionPicker } from './mention-ui.js';
+import { BrowserDetails } from './callout-view.js';
+import { createMenuShells, createToolbar, shortcutExtension } from './toolbar.js';
+import { slashExtension, closeSlash } from './slash.js';
+import { openPanel } from './ui.js';
+import { resolveTarget, resolveInlineQuery } from './commands.js';
+import { relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
 
 // The task page's Notes pane. The bundle is loaded ONCE per window (notes-boot.js); every page visit (incl. Turbolinks) calls
 // ObtNotes.mount(), which tears the previous instance down first. Each instance gets its own root / status elements, so a late callback
@@ -62,6 +68,15 @@ const guardImage = (img) => {
   if (img.complete && img.getAttribute('src') && !(img.naturalWidth && img.naturalHeight)) fail();   // failed before this ran
 };
 
+// Wide content (a 384-well plate) scrolls inside its container; a container that overflows while it is NOT an editable text area gets
+// tabindex=0 + role=region + a label so keyboard users can scroll it (plan-v22 1.7). Attributes we added are removed again when not needed.
+const setRegion = (n, on, label) => {
+  if (!n) return;
+  if (on && !n.dataset.obtRegion && n.getAttribute('tabindex') === null) { n.dataset.obtRegion = '1'; n.tabIndex = 0; }
+  if (on) { n.setAttribute('role', 'region'); n.setAttribute('aria-label', label); }
+  else if (n.dataset.obtRegion) { delete n.dataset.obtRegion; n.removeAttribute('tabindex'); n.removeAttribute('role'); n.removeAttribute('aria-label'); }
+};
+const overflows = (n) => !!n && n.scrollWidth > n.clientWidth + 1;
 async function main(root, statusEl, DEBUG, token) {
   // a cancelled mount (the page changed while starting) or a delayed retry for a page that is gone never attaches anything
   const gone = () => token.cancelled || !root.isConnected;
@@ -80,7 +95,8 @@ async function main(root, statusEl, DEBUG, token) {
   const names = createNameStore();
   const resolver = createResolver({ url: root.dataset.mentionResolveUrl, taskId: root.dataset.taskId, names,
                                    csrf: () => document.querySelector('meta[name="csrf-token"]')?.content || '' });
-  const mention = mentionExtension({ searchUrl: root.dataset.mentionSearchUrl, taskId: root.dataset.taskId, names, resolver, liveRegion: el('obt-mention-live') });
+  const mention = mentionExtension({ searchUrl: root.dataset.mentionSearchUrl, taskId: root.dataset.taskId, names, resolver, liveRegion: el('obt-mention-live'),
+                                    onOpen: (ed) => { tb?.owner.closeAll('mention'); closeSlash(ed); } });
   // Images: the shared document holds only the SciNote token; this page resolves it through a task-bound endpoint (only images owned by
   // THIS task resolve) and sets src on its own DOM only - a resolved URL never enters the document, drafts, versions or exports.
   const imageUrls = new Map(); let imageQueue = new Set(), imageTimer = null;
@@ -128,7 +144,7 @@ async function main(root, statusEl, DEBUG, token) {
     }
   });
   // the SAME schema as the sync server; its fingerprint is sent on every authentication (another schema = read-only + reload)
-  const SCHEMA_FP = schemaFingerprint(schemaExtensions(mention, BrowserImage));
+  const SCHEMA_FP = schemaFingerprint(schemaExtensions(mention, BrowserImage, BrowserDetails));
   // Room identity (sha256 of the HTML the note was seeded from), announced by the server on connect. A local copy or draft built on
   // another identity is NEVER merged (server refuses it; drafts are keyed by it).
   let roomId = null;
@@ -228,7 +244,7 @@ async function main(root, statusEl, DEBUG, token) {
     try {
       Y.applyUpdate(d, bytes);
       const json = yXmlFragmentToProsemirrorJSON(d.getXmlFragment(FIELD));
-      try { return markdown().serialize(json); }
+      try { return toMarkdown(json); }
       catch { const t = (n) => (n.text || '') + (n.content || []).map(t).join(n.type === 'paragraph' ? '' : '\n'); return t(json); }   // other schema: plain text
     } finally { d.destroy(); }
   };
@@ -340,6 +356,7 @@ async function main(root, statusEl, DEBUG, token) {
               if (sel !== versionsSeq || opening !== openingSeq) return;
               view.innerHTML = `<p class="obt-versions__meta">${j.label} · ${new Date(j.created_at).toLocaleString()}</p>${j.html}`;   // server-sanitized
               view.querySelectorAll('img').forEach(guardImage);
+              if (overflows(view)) { view.setAttribute('role', 'region'); view.setAttribute('aria-label', 'Version content'); }
               // the decision binds to EXACTLY the revision on screen (its digest); a newer outside change makes it fail (409)
               if (j.kind === 'external' && drift && ticketEdit) {
                 const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Continue editing (replace this version with the note)';
@@ -375,9 +392,10 @@ async function main(root, statusEl, DEBUG, token) {
   // history (the requester must be the only editor) and reloads every open page onto it. Any refusal unfreezes the editor.
   const unfreeze = () => {
     if (!restoring) return;
+    ++editEpoch;
     clearTimeout(restoring.timer); restoring = null;
     if (editor && !stopped) editor.setEditable(canEdit);
-    bar.hidden = !canEdit || stopped; renderStatus();
+    tb?.setVisible(canEdit && !stopped); renderStatus();
   };
   async function restoreVersion(j, dlg) {
     if (restoring || !canEdit || stopped || concealed || !synced || !roomId || !editor) return;
@@ -387,7 +405,8 @@ async function main(root, statusEl, DEBUG, token) {
     // THIS attempt (id echoed by the server): an attempt interrupted by a reconnect can never act on a later one
     const attempt = restoring = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => x.toString(16).padStart(2, '0')).join(''),
                                   version: String(j.id), timer: null };
-    closeMentionPicker(editor); editor.setEditable(false); bar.hidden = true; renderStatus();
+    ++editEpoch;                                         // anything an edit tool started before the restore is void
+    closeMentionPicker(editor); tb?.setVisible(false); editor.setEditable(false); renderStatus();
     sendFlush();
     const t0 = Date.now();
     while (ackedSeq < localSeq && Date.now() - t0 < 10_000) {
@@ -521,7 +540,16 @@ async function main(root, statusEl, DEBUG, token) {
   let saveError = null, errorSeq = 0, connError = null, notice = null, copyWarning = null;
   let readOnlyRefused = false;                        // the server refused our flush as read-only: never retry until edit access is re-granted
   let flushTimer = null, denied = false, editor = null, authRetryMs = 3000, retryTimer = null;
+  let regionsRaf = 0;
+  const markScrollRegions = () => {
+    regionsRaf = 0;
+    const fb = el('obt-fallback'); setRegion(fb, !fb?.hidden && overflows(fb), 'Saved note');
+    const ro = !editor || !editor.isEditable;
+    root.querySelectorAll('#obt-editor .tableWrapper').forEach((w) => setRegion(w, ro && overflows(w), 'Table'));
+  };
+  const scheduleRegions = () => { if (!regionsRaf) regionsRaf = requestAnimationFrame(markScrollRegions); };
   let canEdit = false, ticketEdit = false, grantPending = false, accessEpoch = 0, stopped = false;
+  let editEpoch = 0;          // bumped by every access change, stop, restore start and end: edit tools started before it are void
   let restoring = null, restoredOk = false;   // a restore request of THIS page is pending: the editor stays frozen until it ends
   let lastScope = null, locked = null, versionMismatch = false;
   let announced = false;
@@ -541,6 +569,7 @@ async function main(root, statusEl, DEBUG, token) {
   let editingDeclared = false;  // {editing, room} sent on THIS connection: the server accepts our document changes only after it
   let unboundState = false;     // document state arrived before any identity announcement (never bind it to an identity)     // the local copy changed while read-only (normalization artifact): reload before editing   // the room identity/lock was announced on THIS connection (roomId itself is kept for re-authentication)            // scope granted by the server for THIS connection; conversion lock (needs approval)
   const bar = el('obt-toolbar');
+  let tb = null;                                       // toolbar / bubble / "+" / "/" (toolbar.js), created with the editor
 
   // The browser's session is POSITIVELY no longer the account that wrote this pane (another user, signed out, or no access to the
   // task): hide the note at once, whichever check found it and whatever stopped the pane before (idempotent). Unsaved text stays in
@@ -560,9 +589,9 @@ async function main(root, statusEl, DEBUG, token) {
   // after reload a viewer does not apply it). If the draft store failed, keep the text on screen with a persistent copy warning.
   const stopAndReload = (why, minDelayMs = 0) => {
     stopReason = why;
-    stopped = true; canEdit = false; grantPending = false; ++accessEpoch;
+    stopped = true; canEdit = false; grantPending = false; ++accessEpoch; ++editEpoch;
     try { provider.disconnect(); } catch { /* not yet created */ }   // no further reconnects / tickets for this page
-    if (editor) { closeMentionPicker(editor); editor.setEditable(false); } bar.hidden = true;
+    if (editor) { closeMentionPicker(editor); tb?.setVisible(false); editor.setEditable(false); }
     const hideText = () => concealed;                   // a later conceal() (another stop reason first) switches to the notice too
     const t0 = Date.now();
     const go = () => {
@@ -634,6 +663,7 @@ async function main(root, statusEl, DEBUG, token) {
   const setAccess = (edit) => {
     if (stopped) return;
     const epoch = ++accessEpoch;                         // a newer access change supersedes any draft read still in flight
+    ++editEpoch;
     grantPending = false;
     if (edit && tainted) {                               // never edit from a diverged local copy: reload ONCE per 5 min, then stay read-only
       if (!reloadAllowed('obt-taint-reload')) { taintStuck = true; renderStatus(); return; }
@@ -642,7 +672,7 @@ async function main(root, statusEl, DEBUG, token) {
     if (!edit && canEdit && ackedSeq < localSeq) { stopAndReload('You no longer have edit access'); return; }
     canEdit = edit;
     if (edit) readOnlyRefused = false;
-    const apply = () => { if (editor) { if (!edit) closeMentionPicker(editor); editor.setEditable(edit && !restoring); } bar.hidden = !edit || !!restoring; renderStatus(); };
+    const apply = () => { if (editor) { if (!edit) closeMentionPicker(editor); tb?.setVisible(edit && !restoring); editor.setEditable(edit && !restoring); } renderStatus(); };
     // declare editing to the server (it then accepts our changes) and push whatever it lacks (offline edits, the draft)
     const declare = () => { if (!editingDeclared) { provider.sendStateless(JSON.stringify({ editing: true, room: roomId })); editingDeclared = true; } };
     const pushState = () => { try { provider.forceSync(); } catch { /* next sync */ } };
@@ -853,6 +883,7 @@ async function main(root, statusEl, DEBUG, token) {
       if (ackedSeq < localSeq) saveDraft();             // one more, revision-tracked draft write (a success lets the instance finalize)
       resolver.stop(); paneAC.abort();
       document.removeEventListener('turbolinks:before-visit', onBeforeVisit); document.removeEventListener('turbolinks:visit', teardown);
+      try { tb?.closeAll('teardown'); } catch { /* gone */ }
       try { editor?.destroy(); } catch { /* already destroyed */ }
       editor = null;                                    // later callbacks of this instance never touch an editor again
       ++openingSeq; ++versionsSeq; versionsDlg?.remove(); versionsDlg = null;   // pending version requests are void too
@@ -862,7 +893,7 @@ async function main(root, statusEl, DEBUG, token) {
       const ed = el('obt-editor'), fb = el('obt-fallback');
       if (ed) { ed.innerHTML = ''; ed.hidden = true; }
       if (fb) fb.hidden = concealed;                      // after an account switch / access loss the note stays hidden
-      bar.innerHTML = ''; bar.hidden = true;
+      try { tb?.destroy(); } catch { /* gone */ } tb = null; bar.innerHTML = ''; bar.hidden = true; bar.removeAttribute('role');
       delete root.dataset.mounted;
       if (window.__obtTeardown === teardown) window.__obtTeardown = null;
     }
@@ -906,7 +937,7 @@ async function main(root, statusEl, DEBUG, token) {
     if (connected && synced) return { t: 'Saving…', k: 'saving' };
     return { t: draftProtected() ? 'Unsaved changes on this device (offline)' : 'Unsaved changes (offline, not protected on this device)', k: 'error' };
   }
-  function renderStatus() { const s = statusText(); statusEl.textContent = s.t; statusEl.dataset.kind = s.k; updateActions?.(); }
+  function renderStatus() { const s = statusText(); statusEl.textContent = s.t; statusEl.dataset.kind = s.k; updateActions?.(); try { scheduleRegions(); } catch { /* before the pane is wired */ } }
 
   // ---- editor ---------------------------------------------------------------------------------------------
   // Refuse a single LOCAL change that INSERTS more than ~400 KB of text (UTF-8 bytes of the inserted slices, so CJK text and
@@ -989,11 +1020,98 @@ async function main(root, statusEl, DEBUG, token) {
     if (sliceIsEmpty(slice)) { showNotice(REFUSED); return true; }   // true: no transaction, a selection is not replaced by nothing
     showNotice(marked ? MARKED : LEFT_OUT); return false;
   };
+  // toolbar shells (BubbleMenu / FloatingMenu take their element at creation) and the "/" registry (handlers live in toolbar.js)
+  const shells = createMenuShells();
+  const tbHolder = { shortcuts: null };
+  const slashRegistry = () => {
+    if (!tb) return [];
+    const blk = (id, label, group, keywords, kind, arg) => ({ id, label, group, keywords, scope: 'block', run: (t) => tb.blockRun(t, kind, arg) });
+    const ch = (id, label, group, keywords, open) => ({ id, label, group, keywords, scope: 'block', run: (t, r) => open(t, r || bar.getBoundingClientRect(), null) });
+    return [
+      blk('p', 'Text', 'Text', ['text', 'paragraph', 'normal'], 'paragraph'),
+      blk('h1', 'Heading 1', 'Text', ['heading', 'h1', 'title'], 'heading', 1), blk('h2', 'Heading 2', 'Text', ['heading', 'h2'], 'heading', 2),
+      blk('h3', 'Heading 3', 'Text', ['heading', 'h3'], 'heading', 3),
+      blk('ul', 'Bulleted list', 'Lists', ['bullet', 'list', 'ul'], 'bulletList'), blk('ol', 'Numbered list', 'Lists', ['numbered', 'ordered', 'list', 'ol'], 'orderedList'),
+      blk('task', 'Checklist', 'Lists', ['checklist', 'todo', 'task'], 'taskList'),
+      blk('section', 'Section', 'Insert', ['section', 'divider', 'part'], 'section'),
+      ch('table', 'Table…', 'Insert', ['table', 'grid'], tb.tableChooser), ch('plate', 'Well plate…', 'Insert', ['plate', 'well', '96', 'wells'], tb.plateChooser),
+      blk('code', 'Code block', 'Insert', ['code', 'script', 'sequence'], 'codeBlock'), blk('quote', 'Quote', 'Insert', ['quote', 'blockquote'], 'quote'),
+      blk('hr', 'Divider', 'Insert', ['divider', 'hr', 'line', 'rule'], 'divider'),
+      blk('critical', 'Critical point', 'Lab blocks', ['critical', 'warning', 'caution'], 'critical'),
+      blk('pause', 'Pause point', 'Lab blocks', ['pause', 'stop', 'freeze'], 'pause'),
+      { id: 'symbol', label: 'Symbol…', group: 'Inline', keywords: ['symbol', 'micro', 'degree', 'greek'], scope: 'inline', run: (t, r) => tb.symbolChooser(t, r || bar.getBoundingClientRect(), null) },
+      { id: 'image', label: 'Insert image…', group: 'Inline', keywords: ['image', 'picture', 'photo', 'gel'], scope: 'inline', run: (t) => pickImage(t) }
+    ];
+  };
+  // "Insert image…": file chooser -> optional description (alt text) -> the existing upload path -> ONE insertion at the target (toolbar:
+  // after the selection, never replacing it; "/image": replaces the validated "/query" only after a successful upload)
+  // Everything started here (file picker, description chooser, upload, insertion) is bound to the access grant it started under: any
+  // access change (revocation, re-grant, restore, stop) bumps accessEpoch and voids it.
+  function pickImage(target) {
+    if (!mayAddImages()) { showNotice('Images can be added only while Notes is connected; nothing was inserted.'); return; }
+    const epoch = editEpoch;
+    const still = () => epoch === editEpoch && !!tb && !stopped && !restoring && mayAddImages();
+    const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp';
+    const atRel = target.kind === 'after' ? anchorAt(editor.state, editor.state.selection.to) : null;
+    input.addEventListener('change', () => {
+      const files = [...(input.files || [])];
+      if (!files.length) return;
+      if (!still()) { showNotice('Edit access changed while choosing the file; nothing was inserted.'); return; }
+      const problem = currentUpload ? 'Wait until the current image upload finishes; nothing was inserted.' : precheck(files);
+      if (problem) { showNotice(problem); return; }
+      openPanel(tb.owner, { anchor: bar.getBoundingClientRect(), label: 'Image description', onDone: (how) => { if (how === 'escape' && editor?.isEditable) editor.view.focus(); }, build: (body, close) => {
+        const l = document.createElement('label'); l.className = 'obt-panel__field'; l.textContent = 'Description (alt text, optional)';
+        const i = document.createElement('input'); i.type = 'text'; i.maxLength = 250; l.append(i);
+        const go = document.createElement('button'); go.type = 'button'; go.className = 'obt-panel__btn obt-panel__btn--primary'; go.textContent = 'Insert';
+        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'obt-panel__btn'; cancel.textContent = 'Cancel';
+        go.addEventListener('click', () => { close('run'); if (still()) uploadForTarget(files[0], target, atRel, i.value.trim().slice(0, 250), epoch); else showNotice('Edit access changed; nothing was inserted.'); });
+        cancel.addEventListener('click', () => close('escape'));
+        i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
+        body.append(l, go, cancel);
+        return i;
+      } });
+    });
+    input.click();
+  }
+  async function uploadForTarget(file, target, atRel, alt, epoch) {
+    if (!mayAddImages()) { showNotice('Images can be added only while Notes is connected; nothing was inserted.'); return; }
+    const op = currentUpload = {};
+    try {
+      notice = 'Uploading image…'; clearTimeout(noticeTimer); renderStatus();
+      const token = await uploadImage(file, { url: root.dataset.imageUploadUrl, csrf, signal: paneAC.signal });
+      if (currentUpload !== op || stopped) return;
+      if (!mayAddImages() || !editor || epoch !== editEpoch || restoring) { showNotice('The image was stored, but the note can no longer be edited here; nothing was inserted.'); return; }
+      if (editor.view.composing) { showNotice('The image was not inserted because text was being composed there; insert it again.'); return; }
+      const { state } = editor;
+      const img = state.schema.nodes.image.create({ token, alt: alt || null });
+      let from, to;
+      if (target.kind === 'after' || target.kind === 'at') {
+        const b = ySyncPluginKey.getState(state)?.binding;
+        const pos = b && atRel ? relativePositionToAbsolutePosition(b.doc, b.type, atRel, b.mapping) : null;
+        if (pos == null || !placement(state, pos)) { showNotice('The place for the image changed meanwhile; nothing was inserted.'); return; }
+        from = to = pos;
+      } else if (target.kind === 'inlineQuery') {
+        const r = resolveInlineQuery(editor, target); if (!r) { showNotice('The "/" command text changed meanwhile; nothing was inserted.'); return; }
+        ({ from, to } = r);
+      } else {
+        const r = resolveTarget(editor, target); if (!r) { showNotice('The "/" command text changed meanwhile; nothing was inserted.'); return; }
+        from = r.from + 1; to = r.to - 1;
+      }
+      const content = placement(state, from, [token]);
+      if (!content) { showNotice('The image could not be placed there; nothing was inserted.'); return; }
+      const undo = yUndoPluginKey.getState(state)?.undoManager; undo?.stopCapturing();
+      const tr = from === to ? state.tr.insert(from, content.firstChild?.type === state.schema.nodes.paragraph ? state.schema.nodes.paragraph.create(null, img) : img) : state.tr.replaceWith(from, to, img);
+      editor.view.dispatch(tr); undo?.stopCapturing();
+      showNotice('Image added.');
+    } catch (e) {
+      if (!stopped) showNotice(`The image could not be added (${e.message}). The note was not changed.`);
+    } finally { if (currentUpload === op) currentUpload = null; }
+  }
   editor = new Editor({
     element: el('obt-editor'),
     editable: false,                                   // enabled only after the sync server grants edit scope
     editorProps: {
-      attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes' },
+      attributes: { id: `obt-editor-pm-${instanceId}`, role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes' },
       // (skipped: ProseMirror leaves a composition paste to the browser and ignores a drop it cannot place)
       // (paste: the images go right AFTER a selection, which is never deleted; drop: where the pointer is)
       handleDOMEvents: { paste: (view, e) => route(view, e.clipboardData, e, view.composing, () => view.state.selection.to),
@@ -1002,21 +1120,19 @@ async function main(root, statusEl, DEBUG, token) {
       handlePaste: (view, e, slice) => leftOut(e.clipboardData, slice),
       handleDrop: (view, e, slice) => leftOut(e.dataTransfer, slice)
     },
-    extensions: [...schemaExtensions(mention, BrowserImage), Collaboration.configure({ document: ydoc }), sizeGuard]
+    extensions: [...schemaExtensions(mention, BrowserImage, BrowserDetails), Collaboration.configure({ document: ydoc }), sizeGuard,
+      ...shells.extensions, shortcutExtension(tbHolder),
+      slashExtension({ registry: () => slashRegistry(), liveRegion: el('obt-mention-live'), onOpen: (ed) => closeMentionPicker(ed),
+                       owner: { open: (pp) => (tb ? tb.owner.open(pp) : pp), release: (pp) => tb?.owner.release(pp) } })]
   });
-  {
-    // [visible text, command, accessible name + tooltip where the visible text is only a letter]
-    [['B', () => editor.chain().focus().toggleBold().run(), 'Bold'], ['I', () => editor.chain().focus().toggleItalic().run(), 'Italic'],
-     ['S', () => editor.chain().focus().toggleStrike().run(), 'Strikethrough'], ['H1', () => editor.chain().focus().toggleHeading({ level: 1 }).run()],
-     ['H2', () => editor.chain().focus().toggleHeading({ level: 2 }).run()], ['• list', () => editor.chain().focus().toggleBulletList().run()],
-     ['1. list', () => editor.chain().focus().toggleOrderedList().run()], ['☑ list', () => editor.chain().focus().toggleTaskList().run()], ['quote', () => editor.chain().focus().toggleBlockquote().run()],
-     ['undo', () => editor.chain().focus().undo().run()], ['redo', () => editor.chain().focus().redo().run()]].forEach(([label, fn, name]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-      if (name) { b.setAttribute('aria-label', name); b.title = name; }
-      b.addEventListener('click', fn); bar.appendChild(b);
-    });
-    bar.hidden = true;
-  }
+  // ---- toolbar, bubble, "+", "/" (plan-v34) -----------------------------------------------------------------------------------------
+  const heading = root.querySelector('.obt-notes__title');
+  if (heading) heading.tabIndex = -1;                  // focus target when an edit control disappears (access loss, restore)
+  tb = createToolbar({ editor, bar, shells, live: el('obt-mention-live'), notice: showNotice, heading, pickImage, slashClose: () => editor && closeSlash(editor),
+                      onPopup: () => editor && closeMentionPicker(editor) });
+  tbHolder.shortcuts = tb.shortcuts;
+  editor.on('update', () => scheduleRegions());
+  tb.setVisible(false);
   // ---- task-page pane: fallback, collapse toggle, Markdown export / import -----------------------------------------------------
   // The pane shows the last SAVED note (server-rendered, read-only) until the editor has synced; if live editing stays unavailable the
   // fallback remains, with a status saying so.
@@ -1026,6 +1142,8 @@ async function main(root, statusEl, DEBUG, token) {
     if (ed && ed.hidden) { if (fb) fb.hidden = true; ed.hidden = false; }
   }
   function wirePane() {
+    window.addEventListener('resize', scheduleRegions, { signal: paneAC.signal });
+    scheduleRegions();
     setTimeout(() => { if (!everSynced) { liveUnavailable = true; renderStatus(); } }, 8000);
     const act = (name) => root.querySelector(`[data-obt="${name}"]`);
     const toggle = act('toggle'), body = el('obt-notes-body');
@@ -1033,11 +1151,22 @@ async function main(root, statusEl, DEBUG, token) {
     act('export')?.addEventListener('click', async () => {
       const e = stamp(); if (concealed || !(await sameAccountConfirmed()) || e !== stamp()) { window.alert(`${OTHER_ACCOUNT}\n\n${UNCONFIRMED}`); return; }
       if (concealed || gone() || !editor) return;   // an account switch detected while waiting
-      const text = markdown().serialize(editor.getJSON()); // mentions as SciNote tokens; images as scinote-image:<token> references
+      const json = editor.getJSON();
+      // what Markdown cannot keep: asked BEFORE the download (Cancel = no file) or named in a notice after it (plan-v22 1.9)
+      const rep = exportReport(json);
+      const asks = [];
+      if (rep.mergedTables) asks.push(`${rep.mergedTables} table${rep.mergedTables === 1 ? ' has' : 's have'} merged cells; in Markdown, values after a merged cell can appear under the wrong column.`);
+      if (rep.legacyLanguages) asks.push(`${rep.legacyLanguages} code-block language${rep.legacyLanguages === 1 ? '' : 's'} will be shortened to a plain name.`);
+      if (asks.length && !window.confirm(`${asks.join('\n')}\n\nExport anyway?`)) return;
+      const text = toMarkdown(json); // mentions as SciNote tokens; images as scinote-image:<token> references
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([text.endsWith('\n') ? text : `${text}\n`], { type: 'text/markdown' }));
       a.download = `${root.dataset.filename || 'notes'}.md`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      const lost = [];
+      if (rep.styled) lost.push('text colours, highlights and alignment are not kept in Markdown');
+      if (rep.richCells) lost.push(`${rep.richCells} table cell${rep.richCells === 1 ? '' : 's'} with several paragraphs or lists ${rep.richCells === 1 ? 'was' : 'were'} simplified`);
+      if (lost.length) showNotice(`Exported. ${lost.join('; ')}.`);
     }, { signal: paneAC.signal });
     // Import accepts text only: UTF-8 (BOM optional) or UTF-16 with a BOM, decoded strictly. Undecodable bytes or C0 control
     // characters other than tab / line feed / form feed / carriage return (NUL, ESC, ...; and DEL) mark a binary or mislabeled
@@ -1078,7 +1207,7 @@ async function main(root, statusEl, DEBUG, token) {
   wirePane();
   renderStatus();
   // test hooks: only with ?obt_debug=1
-  if (DEBUG) window.__obt = { ydoc, provider, editor, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor?.getText().length ?? 0 }), draftKey };
+  if (DEBUG) window.__obt = { Y, ydoc, provider, editor, tb: () => tb, names, resolver, snap: (d) => b64(Y.encodeSnapshot(Y.snapshot(d))), state: () => ({ localSeq, ackedSeq, connected, synced, draftOk: draftProtected(), draftReadFailed, tainted, saveError, connError, copyWarning, readOnlyRefused, canEdit, denied, status: statusEl.textContent, textLen: editor?.getText().length ?? 0 }), draftKey };
 }
 function mount() {
   window.__obtTeardown?.();                            // the previous instance (earlier visit), even if it is still starting

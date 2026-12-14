@@ -84,7 +84,7 @@ export function createResolver({ url, taskId, names, csrf, refreshMs = 60_000, t
   };
 }
 
-export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegion }) {
+export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegion, onOpen }) {
   return ObtMention.extend({
     addNodeView() {
       return ({ node }) => {
@@ -150,12 +150,12 @@ export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegio
         if (editor.state.doc.textBetween(range.from, range.to, '\n', '\n') !== `@${item.query}`) return;
         editor.chain().focus().insertContentAt(range, [{ type: 'mention', attrs: { kind: item.kind, id: item.id } }, { type: 'text', text: ' ' }]).run();
       },
-      render: () => popupRenderer(liveRegion)
+      render: () => popupRenderer(liveRegion, onOpen)
     }
   });
 }
 
-function popupRenderer(liveRegion) {
+function popupRenderer(liveRegion, onOpen) {
   let el = null, items = [], active = -1, props = null, loading = false;
   const selectable = (i) => i >= 0 && i < items.length && !items[i].error;
   const announce = (t) => { if (liveRegion) liveRegion.textContent = t; };
@@ -220,6 +220,7 @@ function popupRenderer(liveRegion) {
   let raf = 0;
   const follow = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; position(); }); };
   const open = (p) => {
+    if (!el) onOpen?.(p.editor);                        // the toolbar's menus / the "/" list close first (one popup at a time)
     props = p;
     if (!el) { window.addEventListener('scroll', follow, true); window.addEventListener('resize', follow); }
     if (!el) { el = document.createElement('div'); el.id = 'obt-mention-list'; el.className = 'obt-mpopup'; el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Mention a person or inventory item'); document.body.appendChild(el); }

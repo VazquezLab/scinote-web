@@ -7,7 +7,7 @@ contributes code to the bundle. No input file has an esbuild legal comment (`/*!
 
 The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 
-## `vendor/assets/obt/notes.js` (54 packages)
+## `vendor/assets/obt/notes.js` (57 packages)
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -20,10 +20,13 @@ The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 | @tiptap/core | 3.35.1 | MIT |
 | @tiptap/extension-blockquote | 3.35.1 | MIT |
 | @tiptap/extension-bold | 3.35.1 | MIT |
+| @tiptap/extension-bubble-menu | 3.35.1 | MIT |
 | @tiptap/extension-code-block | 3.35.1 | MIT |
 | @tiptap/extension-code | 3.35.1 | MIT |
 | @tiptap/extension-collaboration | 3.35.1 | MIT |
+| @tiptap/extension-details | 3.35.1 | MIT |
 | @tiptap/extension-document | 3.35.1 | MIT |
+| @tiptap/extension-floating-menu | 3.35.1 | MIT |
 | @tiptap/extension-hard-break | 3.35.1 | MIT |
 | @tiptap/extension-heading | 3.35.1 | MIT |
 | @tiptap/extension-horizontal-rule | 3.35.1 | MIT |
@@ -66,7 +69,7 @@ The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 | y-protocols | 1.0.7 | MIT |
 | yjs | 13.6.33 | MIT |
 
-## `sync/convert.bundle.mjs` (47 packages)
+## `sync/convert.bundle.mjs` (48 packages)
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -78,6 +81,7 @@ The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 | @tiptap/extension-bold | 3.35.1 | MIT |
 | @tiptap/extension-code-block | 3.35.1 | MIT |
 | @tiptap/extension-code | 3.35.1 | MIT |
+| @tiptap/extension-details | 3.35.1 | MIT |
 | @tiptap/extension-document | 3.35.1 | MIT |
 | @tiptap/extension-hard-break | 3.35.1 | MIT |
 | @tiptap/extension-heading | 3.35.1 | MIT |
@@ -207,7 +211,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @tiptap/core@3.35.1, @tiptap/extension-blockquote@3.35.1, @tiptap/extension-bold@3.35.1, @tiptap/extension-code-block@3.35.1, @tiptap/extension-code@3.35.1, @tiptap/extension-collaboration@3.35.1, @tiptap/extension-document@3.35.1, @tiptap/extension-hard-break@3.35.1, @tiptap/extension-heading@3.35.1, @tiptap/extension-horizontal-rule@3.35.1, @tiptap/extension-image@3.35.1, @tiptap/extension-italic@3.35.1, @tiptap/extension-link@3.35.1, @tiptap/extension-list@3.35.1, @tiptap/extension-mention@3.35.1, @tiptap/extension-paragraph@3.35.1, @tiptap/extension-strike@3.35.1, @tiptap/extension-subscript@3.35.1, @tiptap/extension-superscript@3.35.1, @tiptap/extension-table@3.35.1, @tiptap/extension-text-align@3.35.1, @tiptap/extension-text-style@3.35.1, @tiptap/extension-text@3.35.1, @tiptap/extension-underline@3.35.1, @tiptap/extensions@3.35.1, @tiptap/html@3.35.1, @tiptap/markdown@3.35.1, @tiptap/starter-kit@3.35.1, @tiptap/suggestion@3.35.1
+### @tiptap/core@3.35.1, @tiptap/extension-blockquote@3.35.1, @tiptap/extension-bold@3.35.1, @tiptap/extension-bubble-menu@3.35.1, @tiptap/extension-code-block@3.35.1, @tiptap/extension-code@3.35.1, @tiptap/extension-collaboration@3.35.1, @tiptap/extension-details@3.35.1, @tiptap/extension-document@3.35.1, @tiptap/extension-floating-menu@3.35.1, @tiptap/extension-hard-break@3.35.1, @tiptap/extension-heading@3.35.1, @tiptap/extension-horizontal-rule@3.35.1, @tiptap/extension-image@3.35.1, @tiptap/extension-italic@3.35.1, @tiptap/extension-link@3.35.1, @tiptap/extension-list@3.35.1, @tiptap/extension-mention@3.35.1, @tiptap/extension-paragraph@3.35.1, @tiptap/extension-strike@3.35.1, @tiptap/extension-subscript@3.35.1, @tiptap/extension-superscript@3.35.1, @tiptap/extension-table@3.35.1, @tiptap/extension-text-align@3.35.1, @tiptap/extension-text-style@3.35.1, @tiptap/extension-text@3.35.1, @tiptap/extension-underline@3.35.1, @tiptap/extensions@3.35.1, @tiptap/html@3.35.1, @tiptap/markdown@3.35.1, @tiptap/starter-kit@3.35.1, @tiptap/suggestion@3.35.1
 
 ```text
 MIT License
