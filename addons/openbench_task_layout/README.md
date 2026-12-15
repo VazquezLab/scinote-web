@@ -427,8 +427,10 @@ every upgrade. If an upgrade ever stores positions in another shape or on non-gr
 
 ## Editor font
 
-MesloLGS NF ("MesloLGS-NFPL", the powerlevel10k Nerd Font) is the default font of the editors' writing surfaces (collaborative Notes and
-its fallback, every TinyMCE editor, the label template ZPL editor); UI chrome keeps SciNote's font. Files, provenance, licenses and the
-open licensing questions to settle before publishing: `vendor/assets/obt/fonts/` (README.md, LICENSE). Wiring:
-`app/overrides/layouts/editor_font.rb`; check: `test/editor_font_check.js` (run it after a core upgrade: the TinyMCE part relies on core
-cloning `#font-css-pack` into each editor iframe).
+MesloLGS Nerd Font Mono (Nerd Fonts v3.5.1; the owner's reference was powerlevel10k's "MesloLGS NF") is the font of the writing and
+reading surfaces: collaborative Notes (editable, read-only, fallback, versions viewer), every TinyMCE editor, the label template ZPL
+editor, Handsontable data cells and cell editor, rendered rich text (step/result/description views, shareable links) and inventory item
+cells. UI chrome (menus, toolbars, buttons, table headers) keeps SciNote's font; font size is unchanged. Files, provenance, licenses
+(accepted by the owner on 2026-12-15): `vendor/assets/obt/fonts/` (README.md, LICENSE). Wiring: `app/overrides/layouts/editor_font.rb`
+(style + a small head script that re-renders Handsontable grids built before the font loaded); check: `test/editor_font_check.js` (run it
+after a core upgrade: it relies on core cloning `#font-css-pack` into each TinyMCE iframe and on Handsontable 6 globals).

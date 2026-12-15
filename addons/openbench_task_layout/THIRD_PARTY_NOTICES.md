@@ -868,4 +868,4 @@ SOFTWARE.
 
 ## Fonts (not part of the bundles)
 
-MesloLGS NF, the editor font: provenance, modifications and license texts in [`vendor/assets/obt/fonts/README.md`](vendor/assets/obt/fonts/README.md) and [`vendor/assets/obt/fonts/LICENSE`](vendor/assets/obt/fonts/LICENSE).
+MesloLGS Nerd Font Mono (Nerd Fonts v3.5.1), the editor font: provenance, modifications and license texts in [`vendor/assets/obt/fonts/README.md`](vendor/assets/obt/fonts/README.md) and [`vendor/assets/obt/fonts/LICENSE`](vendor/assets/obt/fonts/LICENSE).
