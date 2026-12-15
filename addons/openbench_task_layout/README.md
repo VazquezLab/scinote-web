@@ -91,6 +91,17 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   "Before restoring a version" entry are restorable (they keep the note's Yjs state; older entries are view-only). The requester must be
   the only editor; the version is committed as a fresh note history in one transaction that also archives the replaced note, the
   persisted description must match the version byte for byte, no @mention notifications are sent, and every open page reloads onto it.
+  Any other window or tab that has the note open FOR EDITING (yours or someone else's, incl. a Notes pop-out; read-only viewers do not
+  count) blocks it: "This note is also open in another window or tab (yours or someone else's). Close the others, then try again."
+- **Notes pop-out** (multi-display): the Notes header's "Open in new window" (and the plain "New tab" link, which works without script,
+  with the keyboard and despite pop-up blockers) opens the core task page with `?obt_popout=notes`: only the Notes pane plus a strip
+  naming the task, project and experiment; window title "Notes · <task> · SciNote". No new route, permission or CSP change (an invalid
+  value renders the normal page). The pop-out is simply another client of the same note, like a second tab: the main window keeps both
+  panes, edits converge, offline drafts merge. Each click opens a new window; it stays on its task when the main window moves on; size
+  and position of the last pop-out are passed as a hint only (no Window Management permission). Following a link inside the pop-out
+  shows a normal page; Back renders the pop-out again. The core Protocol / Details apps still load hidden in the pop-out. Check:
+  `test/notes_popout_check.js` (Playwright). Not built: a Protocol pop-out (core's Protocol UI is last-write-wins for step names,
+  checklists, tables, order and files), "follow the main window", hiding the pane in the main window.
 - **Known limitation: simultaneous structural edits of one block.** A structural change (• list, 1. list, ☑ list, quote, H1/H2, code
   block) replaces the block in the shared Yjs document. If two people make one to the SAME block before either sees the other's (within
   a network round trip, or while one of them is offline), both results are kept: the text then appears twice (e.g. two adjacent

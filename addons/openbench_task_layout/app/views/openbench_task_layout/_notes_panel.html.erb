@@ -9,7 +9,10 @@
      Rails.logger.warn("obt notes fallback render failed: #{e.class}")
      '<p>(The saved note could not be shown here.)</p>'
    end %>
+<% popout = params[:obt_popout] == 'notes'   # the Notes pop-out (_notes_popout); any other value renders the normal page %>
+<% popout_url = main_app.protocols_my_module_path(@my_module, obt_popout: 'notes') %>
 <link rel="stylesheet" href="<%= asset_v.call('notes.css') %>">
+<%= render 'openbench_task_layout/notes_popout' if popout %>
 <div id="obt-notes-root" class="obt-notes"
      data-ticket-url="<%= main_app.obt_note_ticket_path(@my_module) %>" data-task-id="<%= @my_module.id %>"
      data-mention-search-url="<%= main_app.obt_mentions_search_path %>" data-mention-resolve-url="<%= main_app.obt_mentions_resolve_path %>"
@@ -33,6 +36,12 @@
       <button type="button" class="btn btn-secondary" data-obt="import" disabled>Import .md</button>
       <input type="file" data-obt="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
       <button type="button" class="btn btn-secondary" data-obt="shortcuts" aria-haspopup="dialog" hidden>Keyboard shortcuts</button>
+      <% unless popout %>
+      <%# pop-out: the button (notes.js: window.open with a size/position hint, a new window per click) and a plain link that works
+          without any script, with the keyboard and despite pop-up blockers (modified / middle clicks behave natively) %>
+      <button type="button" class="btn btn-secondary" data-obt="popout" data-popout-url="<%= popout_url %>" hidden>Open in new window</button>
+      <a class="btn btn-light obt-notes__newtab" data-obt="popout-tab" href="<%= popout_url %>" target="_blank" rel="noopener" aria-label="Open Notes in a new tab">New tab</a>
+      <% end %>
     </span>
   </div>
   <div id="obt-notes-body" class="obt-notes__body">

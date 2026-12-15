@@ -1182,6 +1182,7 @@ async function main(root, statusEl, DEBUG, token) {
       e.preventDefault();                               // (macOS: Option+Shift+K would type the Apple-logo character U+F8FF here)
       ref.open('chord', document.activeElement);
     }, { signal: paneAC.signal });
+    wirePopout();
     if (helpBtn) {
       helpBtn.textContent = msg('dialog.open'); helpBtn.title = `${msg('dialog.open')} (${displayId(OPENER.id)})`; helpBtn.setAttribute('aria-keyshortcuts', ariaId(OPENER.id));
       helpBtn.hidden = tb.isVisible();
@@ -1242,6 +1243,33 @@ async function main(root, statusEl, DEBUG, token) {
       // INSERTED at the cursor (an ordinary, undoable edit; the size guard applies)
       editor.chain().focus().insertContent(json.content || []).run();
     }, { signal: paneAC.signal });
+  }
+  // ---- Notes pop-out (plan .trial/plans/popout-editors/plan-v6.md §5): "Open in new window" opens the task page in Notes-only mode as an
+  // independent window (noopener: no reference either way; a new window per click). Size / position are a hint only: the pop-out stores
+  // its last geometry, the next open passes it (browsers may clamp the position to the opener's screen).
+  function wirePopout() {
+    const GEOM = 'obt-popout-geom:notes';
+    const btn = root.querySelector('[data-obt="popout"]');
+    if (btn) {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        let g = null; try { g = JSON.parse(localStorage.getItem(GEOM) || 'null'); } catch { g = null; }
+        const int = (v, lo, hi) => (Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : null);
+        const sw = screen.availWidth || 1920, sh = screen.availHeight || 1080;
+        const w = int(g?.w, 360, sw) ?? Math.min(900, sw), h = int(g?.h, 320, sh) ?? Math.round(sh * 0.9);
+        const x = int(g?.x, -100000, 100000), y = int(g?.y, -100000, 100000);
+        const f = ['noopener', 'popup', `width=${w}`, `height=${h}`];
+        if (x != null && y != null) f.push(`left=${x}`, `top=${y}`);
+        window.open(btn.dataset.popoutUrl, '_blank', f.join(','));
+      }, { signal: paneAC.signal });
+    }
+    if (document.getElementById('obt-popout-strip')) {   // this window IS a pop-out: remember its geometry for the next one
+      let t = 0;
+      paneAC.signal.addEventListener('abort', () => clearTimeout(t));   // a pending save never runs after this render (e.g. a visit)
+      const save = () => { clearTimeout(t); if (paneAC.signal.aborted || !document.getElementById('obt-popout-strip')) return; try { localStorage.setItem(GEOM, JSON.stringify({ w: outerWidth, h: outerHeight, x: screenX, y: screenY })); } catch { /* storage off */ } };
+      window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(save, 500); }, { signal: paneAC.signal });
+      window.addEventListener('pagehide', save, { signal: paneAC.signal });
+    }
   }
   updateActions = () => {
     const exp = root.querySelector('[data-obt="export"]'), imp = root.querySelector('[data-obt="import"]');

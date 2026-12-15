@@ -368,7 +368,7 @@ function startRestore(name, connection, document, req) {
   }
   if (r.restoring) return fail('A restore is already in progress.');
   const others = (r.doc.getConnections?.() || []).filter((c) => c !== connection && c.context?.editing);
-  if (others.length) return fail('Someone else is editing this note; try again when you are the only editor.');
+  if (others.length) return fail("This note is also open in another window or tab (yours or someone else's). Close the others, then try again.");
   let snap; try { snap = Y.decodeSnapshot(fromB64(req.snap)); } catch { return fail('Bad request.'); }
   // the requester's FROZEN state (incl. deletions) and the whole room are committed; nothing applied, admitted, queued or saving
   const clean = !r.inflight && !r.timer && !r.dirty && !r.waiters.size && !r.admitting && r.committedSnap
