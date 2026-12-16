@@ -159,4 +159,4 @@ commit="$(git commit-tree "$tree" "${parent_args[@]}" -m "$msg")"
 git update-ref -m "make-prod: promote $src_sha" refs/heads/prod "$commit" "${old:-}"
 echo "make-prod: local branch prod -> $commit (unsigned)"
 if [ -n "$old" ]; then review="git diff --text --no-textconv --no-ext-diff $old prod"; else review="git show --root --patch --text --no-textconv --no-ext-diff prod"; fi
-echo "make-prod: NOT pushed. Review the content first: $review. Push is yours: git push vazquezlab prod"
+echo "make-prod: NOT pushed. Review the content first: $review. Push is yours: git push origin prod"
