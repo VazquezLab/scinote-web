@@ -1,0 +1,11 @@
+ruby:
+  config_file: .rubocop.yml
+  version: 1.22.1
+
+eslint:
+  enabled: true
+  version: 11.4.2
+  config_file: eslint.config.mjs
+
+scss:
+  config_file: .scss-lint.yml

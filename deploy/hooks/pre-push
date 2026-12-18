@@ -1,0 +1,13 @@
+#!/bin/bash
+# Only the reviewed, rehearsed release may be pushed to prod. The owner approves it with: git config --local release.approvedProd <full hash>
+no() { echo "Push to prod refused: $1 (see deploy/README.md, Releasing)." >&2; exit 1; }
+while IFS= read -r line; do
+  old="${line##* }"; line="${line% *}"; ref="${line##* }"; line="${line% *}"; new="${line##* }"   # from the right: the source name may contain spaces
+  [ "$ref" = refs/heads/prod ] || continue
+  [[ "$new" =~ ^0+$ ]] && no "deleting prod"
+  [ "$new" = "$(git config --local --get release.approvedProd)" ] || no "$new is not the approved release"
+  [[ "$old" =~ ^0+$ ]] && old=""
+  parents="$(git show -s --format=%P "$new")" && [ "$parents" = "$old" ] || no "it must be exactly one promotion on top of the published prod"
+  check="$(git show "$new:deploy/make-prod.sh")" && bash -c "$check" make-prod --check "$new" >/dev/null || no "it contains tests, data or unexpected files"
+done
+exit 0

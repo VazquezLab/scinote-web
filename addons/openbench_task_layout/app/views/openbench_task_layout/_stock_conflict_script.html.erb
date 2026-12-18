@@ -1,0 +1,41 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Shows the server's message when a Consume save is refused (stock_consumption.rb: status 409 or 422 with
+    obt_stock_conflict). Core's axios (XHR adapter) settles inside the request's onloadend, and Vue's .catch, which shows the
+    generic "Something went wrong." flash, runs as promise reactions right after; this listener's setTimeout(0) runs after
+    them, and HelperModule.flashAlertMsg replaces that flash. Only same-origin POSTs to
+    .../modules/<id>/repositories/<id>/update_consumption are looked at. The message is HTML-escaped (flashAlertMsg inserts
+    HTML). Installed once per page JS context (Turbolinks visits re-run this inline script; the window flag stops that).
+    Rendered only on the Assigned Items page (MyModuleRepositoriesController#index), the only page with the Consume dialog. %>
+<% if controller_name == 'my_module_repositories' && action_name == 'index' %>
+<%= javascript_tag(<<~JS, nonce: true)
+  (function () {
+    if (window.__obtStockConflict || !window.XMLHttpRequest) return;
+    window.__obtStockConflict = true;
+    var PATH = /\\/modules\\/\\d+\\/repositories\\/\\d+\\/update_consumption$/;
+    var escapeHtml = function (s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    };
+    var open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      try {
+        var u = new URL(url, window.location.href);
+        if (String(method).toUpperCase() === 'POST' && u.origin === window.location.origin && PATH.test(u.pathname)) {
+          this.addEventListener('loadend', function () {
+            if (this.status !== 409 && this.status !== 422) return;
+            var data;
+            try { data = JSON.parse(this.responseText); } catch (e) { return; }
+            if (!data || data.obt_stock_conflict !== true || !data.message) return;
+            setTimeout(function () {
+              if (window.HelperModule && HelperModule.flashAlertMsg) HelperModule.flashAlertMsg(escapeHtml(data.message), 'danger');
+            }, 0);
+          });
+        }
+      } catch (e) { /* never break the request */ }
+      return open.apply(this, arguments);
+    };
+  })();
+JS
+%>
+<% end %>

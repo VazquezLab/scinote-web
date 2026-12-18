@@ -1,0 +1,12 @@
+<% if @editing %>
+  <div class="sci-select-container">
+    <%= label_tag @name, @label %>
+    <%= select_tag @name, options_from_collection_for_select(@repositories, :id, :name, @value), placeholder: @placeholder, class: 'sci-input-field report-template-value-dropdown', data: { type: 'RepositoriesInputComponent' }, multiple: true %>
+  </div>
+<% else %>
+  <% selected_ids = Array(@value).map(&:to_s) %>
+  <% @repositories.select { |repository| selected_ids.include?(repository.id.to_s) }.each do |repository| %>
+    <%= repository.public_send(@displayed_field) %>
+    <br>
+  <% end %>
+<% end %>

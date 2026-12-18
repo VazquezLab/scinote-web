@@ -1,0 +1,31 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Editor font: MesloLGS Nerd Font Mono (vendor/assets/obt/fonts/README.md) for writing and reading surfaces: the editors, spreadsheet
+    (Handsontable) data cells and their cell editor, shareable links' native tables, rendered rich text, the Notes versions viewer,
+    inventory item cells. UI chrome (menus, toolbars, buttons, nav, table headers, the Handsontable context menu) keeps SciNote's
+    font; font size is unchanged. Code (pre/code/kbd/samp) inside rendered or edited rich text gets the font too (core gives it its own
+    monospace stack with explicit sizes, which stay); fonts set inline by the author in saved HTML still win.
+    The id "font-css-pack" is load-bearing: core's TinyMCE wrappers (packs/tiny_mce.js and vue/shared/tinymce_editor.vue,
+    initCssOverrides) append $('#font-css-pack').clone() to every editor iframe's <head>, so this one element also styles the inside
+    of each TinyMCE iframe (body.mce-content-body). Nothing in core renders that id. Rendered at most once per page.
+    data-turbolinks-track="reload": Turbolinks keeps <head> styles across visits and would append a changed copy (new font digest) next to
+    the old one, leaving two elements with that id; a tracked element that changed makes Turbolinks do a full page load instead.
+    Handsontable measures cell text when a grid initialises: _editor_font_hot_script re-renders grids built before a face loaded. %>
+<% unless @obt_editor_font_styles %>
+<% @obt_editor_font_styles = true %>
+<% versions = OpenbenchTaskLayout::NotesController.font_versions %>
+<% font_url = ->(face) { name = "MesloLGSNerdFontMono-#{face}.woff2"; [main_app.obt_asset_path(name), versions[name]].compact.join('?v=') } %>
+<style id="font-css-pack" data-turbolinks-track="reload">
+  /* MesloLGS Nerd Font Mono (Nerd Fonts v3.5.1; Meslo LG Apache-2.0, Nerd Fonts patched fonts SIL OFL 1.1, icon sets CC BY 4.0 /
+     OFL 1.1 / Apache-2.0 / MIT / Unlicense): licenses and notices <%= main_app.obt_asset_path(OpenbenchTaskLayout::NotesController::FONT_NOTICE) %> */
+<% [['Regular', 400, 'normal'], ['Bold', 700, 'normal'], ['Italic', 400, 'italic'], ['BoldItalic', 700, 'italic']].each do |face, weight, style| %>
+  @font-face { font-family: "MesloLGS Nerd Font Mono"; src: url("<%= font_url.call(face) %>") format("woff2"); font-weight: <%= weight %>; font-style: <%= style %>; font-display: swap; }
+<% end %>
+  body.mce-content-body, #obt-editor .tiptap, #obt-fallback, .label-textarea,
+  .handsontable td:not(.htContextMenu *), .handsontableInput,
+  .view-text-element, .tinymce-view, .rtf-view, .report-native-table td, .obt-versions__view > :not(.obt-versions__meta),
+  :is(.view-text-element, .tinymce-view, .rtf-view, .obt-versions__view, body.mce-content-body) :is(pre, code, kbd, samp),
+  #repositoryTable .ag-cell {
+    font-family: "MesloLGS Nerd Font Mono", Menlo, Monaco, Consolas, "Courier New", monospace;
+  }
+</style>
+<% end %>

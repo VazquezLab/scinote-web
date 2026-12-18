@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Transport check of the production mail settings: sends ONE plain message with ActionMailer and prints the envelope sender Rails submits
+# (SMTP MAIL FROM), the From and the Reply-To, so the operator can compare them with the delivered message ("Show original").
+# Usage: deploy/bin/mailtest ADDRESS      (uses the current release and secrets/smtp_password; invitations are tested separately)
+. "$(dirname "$0")/common.sh"
+to="${1:?usage: mailtest ADDRESS}"
+[[ "$to" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]] || die "not an address: $to"
+exec "$DEPLOY_DIR/bin/scinote-run.sh" exec bin/rails runner '
+  to = ARGV.fetch(0)
+  m = ActionMailer::Base.mail(to: to, subject: "SciNote mail test #{Time.now.utc.iso8601}",
+                              body: "Transport test from the SciNote deployment kit (deploy/bin/mailtest).")
+  puts "envelope from (SMTP MAIL FROM): #{m.smtp_envelope_from}"
+  puts "From: #{Array(m.from).join(", ")}  Reply-To: #{Array(m.reply_to).join(", ")}  To: #{Array(m.to).join(", ")}"
+  puts "delivery: #{ActionMailer::Base.delivery_method} via #{ActionMailer::Base.smtp_settings[:address]}:#{ActionMailer::Base.smtp_settings[:port]}"
+  m.deliver_now
+  puts "sent (accepted by the relay)"
+' "$to"

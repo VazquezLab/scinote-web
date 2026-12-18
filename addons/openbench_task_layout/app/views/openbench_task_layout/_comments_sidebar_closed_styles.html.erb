@@ -1,0 +1,13 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# A closed comments sidebar (core: .comments-sidebar at width 0, .open slides it to 280px in 0.3 s) hides its panel, so the
+    comment field and links inside leave the tab order and the accessibility tree. Opening shows it at once; closing hides it after
+    the 0.3 s slide-out. Only .sidebar-content is styled, so core's width transition on .comments-sidebar is untouched.
+    No nonce or other per-request attribute: Turbolinks matches head elements by outerHTML and would otherwise add a copy on
+    every visit. Rendered at most once per page. %>
+<% unless @obt_comments_sidebar_closed_styles %>
+<% @obt_comments_sidebar_closed_styles = true %>
+<style>
+  .comments-sidebar:not(.open) > .sidebar-content { visibility: hidden; transition: visibility 0s linear .3s; }
+  .comments-sidebar.open > .sidebar-content { visibility: visible; transition: visibility 0s; }
+</style>
+<% end %>

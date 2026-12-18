@@ -1,0 +1,67 @@
+<div class="sign-in-up-links">
+  <% unless Rails.application.config.x.disable_local_passwords %>
+    <%- if controller_name != 'sessions' %>
+      <% login = t("devise.links.login") %>
+      <% login = t("devise.links.login_with_provider") if action_name.in? %w(new_with_provider create_with_provider) %>
+      <%= link_to login, new_session_path(resource_name) %><br />
+    <% end -%>
+
+    <%- if devise_mapping.recoverable? && controller_name != 'passwords' && controller_name != 'registrations' %>
+      <%= link_to t("devise.links.forgot"), new_password_path(resource_name), class: 'forgot-password-link', :'data-e2e' => "e2e-TL-signIn-forgotPassword" %><br />
+    <% end -%>
+
+    <%- if devise_mapping.registerable? && Rails.configuration.x.enable_user_registration && controller_name != 'registrations' %>
+      <%= link_to t("devise.links.signup"), new_registration_path(resource_name), class: 'signup-link', :'data-e2e' => "e2e-TL-signIn-signUp" %><br />
+    <% end -%>
+
+    <%- if Rails.configuration.x.enable_email_confirmations && devise_mapping.confirmable? && controller_name != 'confirmations' %>
+      <%= link_to t("devise.links.not_receive_confirmation"), new_confirmation_path(resource_name) %><br />
+    <% end -%>
+
+    <%- if devise_mapping.lockable? && resource_class.unlock_strategy_enabled?(:email) && controller_name != 'unlocks' && flash[:alert] == t('devise.failure.locked') %>
+      <%= link_to t("devise.links.not_receive_unlock"), new_unlock_path(resource_name) %><br />
+    <% end -%>
+<% end %>
+
+  <%- if devise_mapping.omniauthable? && resource_class.omniauth_providers.any? %>
+    <div data-hook="omniauth-sign-in-links"></div>
+  <% end -%>
+
+  <% if controller_name != 'passwords'%>
+    <%- if sso_enabled? && okta_enabled? %>
+      <div class="okta-sign-in-actions">
+        <%= form_tag user_okta_omniauth_authorize_path, method: :post, id: 'oktaForm' do %>
+          <%= submit_tag t('devise.sessions.new.okta_submit'), class: 'btn btn-primary btn-okta' %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%- unless defined?(linkedin_skip) %>
+      <%- if Rails.configuration.x.enable_user_registration && Rails.configuration.x.linkedin_signin_enabled && @oauth_authorize != true %>
+        <%= render partial: "users/shared/linkedin_sign_in_links", locals: { resource_name: resource_name } %>
+      <% end -%>
+    <% end -%>
+
+    <% if sso_enabled? && azure_ad_enabled? %>
+      <div class="azure-sign-in-actions">
+        <%= render partial: "users/shared/azure_sign_in_links", locals: { resource_name: resource_name } %>
+      </div>
+    <% end %>
+
+    <%- if sso_enabled? && openid_connect_enabled? %>
+      <div class="azure-sign-in-actions">
+        <%= form_tag user_openid_connect_omniauth_authorize_path, method: :post, id: 'openidConnectForm' do %>
+          <%= submit_tag t('devise.sessions.new.openid_connect_submit'), class: 'btn btn-primary btn-openid-connect' %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% if sso_enabled? && saml_enabled? %>
+      <div class="azure-sign-in-actions">
+        <%= form_tag user_saml_omniauth_authorize_path, method: :post, id: 'samlForm' do %>
+          <%= submit_tag t('devise.sessions.new.saml_submit'), class: 'btn btn-primary btn-saml' %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

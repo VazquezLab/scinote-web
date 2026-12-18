@@ -1,0 +1,1 @@
+{"name":"obt-sync","private":true,"version":"0.0.0","type":"module","engines":{"node":">=22"},"dependencies":{"@hocuspocus/server":"4.9.0","happy-dom":"21.0.4","yjs":"13.6.33"}}

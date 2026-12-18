@@ -1,0 +1,25 @@
+[Unit]
+Description=SciNote job worker (delayed_job, scheduler) [%i]
+PartOf=scinote@%i.target
+Requires=scinote-db@%i.service
+After=scinote-db@%i.service
+
+[Service]
+Type=simple
+Environment=SCINOTE_ROOT=%h/%i
+# Maintenance gate (host-managed, independent of the release): while run/upgrade.state exists (upgrade, R3 or a standalone restore) and is
+# not in phase "reopened", start only when the allow marker names a LIVE process (PID + its start time from /proc, not a zombie): the
+# upgrade/R3 script running now. The marker is on tmpfs (gone after a reboot); a stale or unreadable one is refused. A refused start is
+# "condition failed" (skipped, no restart loop), not a failure.
+ExecCondition=/bin/sh -c 'S=%h/%i/run/upgrade.state; test -e "$$S" || exit 0; grep -qx phase=reopened "$$S" && exit 0; if read -r P T < %t/scinote-%i.allow && [ -n "$$P" ] && [ -n "$$T" ] && set -- $$(sed "s/.*) //" /proc/$$P/stat) && [ "$$1" != Z ] && [ "$$1" != X ] && [ "$${20}" = "$$T" ]; then exit 0; fi; echo "scinote %i: maintenance in progress, not starting" >&2; exit 1'
+ExecStart=%h/%i/current/deploy/bin/scinote-run.sh jobs
+Restart=on-failure
+RestartSec=5
+# 78 = the launcher refused its configuration (missing secret or mail settings): do not restart in a loop
+RestartPreventExitStatus=78
+# The stop signal goes to the main process only (the Apptainer starter, which forwards it to the app); the rest of the cgroup, incl.
+# the squashfuse process serving the SIF, is killed only after the app exited (control-group mode killed squashfuse first: the app
+# then died with SIGBUS while shutting down, before flushing).
+KillMode=mixed
+TimeoutStopSec=150
+

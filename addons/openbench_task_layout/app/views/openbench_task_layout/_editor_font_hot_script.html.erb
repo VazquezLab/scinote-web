@@ -1,0 +1,69 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Handsontable (core's global 6.2.2 build) measures cell text when a grid initialises. Its cells use the editor font
+    (_editor_font_styles), which loads asynchronously (font-display: swap): a grid built before a face finished loading keeps the
+    fallback measurement (stale column widths, wrapped cells, row-header clone out of step with the rows). Once one of the font's
+    faces has loaded, every live grid re-measures all its column widths and is rendered again, with the font. Nothing runs when the font is already loaded.
+    Grids are tracked through global afterInit / afterDestroy hooks on each Handsontable constructor. Core includes
+    handsontable.full in the <body> of the pages with grids (some grids are built while the body's scripts run), and Turbolinks re-runs
+    it on each visit (asynchronously, possibly after turbolinks:load), creating a new constructor; so this script runs in <head>,
+    before any of them, and observes window.Handsontable with an accessor that hooks every constructor as it is assigned, before any
+    grid can use it. window.obtEditorFontHotOff === true (set only by test/editor_font_check.js) disables the re-render. Inlined with the CSP
+    nonce at the end of <head>, data-turbolinks-eval="false": runs once per full page load (later visits keep the same document and
+    the guard below). Rendered at most once per page. %>
+<% unless @obt_editor_font_hot_script %>
+<% @obt_editor_font_hot_script = true %>
+<%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false', obt_editor_font_hot: '' })
+  (function () {
+    if (window.__obtEditorFontHot) return;
+    window.__obtEditorFontHot = true;
+    // Turbolinks merges <head> by outerHTML; the browser hides a connected script's nonce attribute, so the incoming copy (nonce
+    // still set) never matches and is appended, inert (data-turbolinks-eval=false). Keep exactly one copy.
+    document.addEventListener('turbolinks:load', function () {
+      var copies = document.head.querySelectorAll('script[data-obt-editor-font-hot]');
+      for (var i = 1; i < copies.length; i += 1) copies[i].remove();
+    });
+    if (window.obtEditorFontHotOff === true || !document.fonts) return;
+    var FAMILY = 'MesloLGS Nerd Font Mono';
+    var grids = new Set();
+    var live = function (hot) { return !hot.isDestroyed && hot.rootElement && hot.rootElement.isConnected; };
+    var prune = function () { grids.forEach(function (hot) { if (!live(hot)) grids.delete(hot); }); };
+    var hook = function (H) {
+      if (!H || !H.hooks || H.__obtEditorFont) return;
+      H.__obtEditorFont = true;
+      H.hooks.add('afterInit', function () {
+        // a context / dropdown menu is a grid of its own (chrome, not in the editor font): never re-render it
+        if (this.rootElement && this.rootElement.closest && this.rootElement.closest('.htContextMenu, .htDropdownMenu')) return;
+        grids.add(this);
+      });
+      H.hooks.add('afterDestroy', function () { grids.delete(this); });
+    };
+    var current = window.Handsontable;   // undefined here: core defines it later, in <body>
+    hook(current);
+    Object.defineProperty(window, 'Handsontable', {
+      configurable: true, enumerable: true,
+      get: function () { return current; },
+      set: function (value) { current = value; hook(value); }
+    });
+    document.addEventListener('turbolinks:load', prune);
+    document.fonts.addEventListener('loadingdone', function (event) {
+      var ours = (event.fontfaces || []).some(function (face) { return face.family.replace(/["']/g, '') === FAMILY; });
+      if (!ours) return;
+      prune();
+      grids.forEach(function (hot) {
+        try {
+          // re-measure every column (render() alone re-measures only the visible ones; scrolled-off columns kept fallback widths)
+          var widths = hot.getPlugin && hot.getPlugin('autoColumnSize');
+          if (widths && widths.isEnabled()) {
+            widths.recalculateAllColumnsWidth();
+            // Handsontable 6.2.2 measures in batches of 51 and its continuation test (current < lastIndex) skips the last column of
+            // a grid with 52, 103, ... columns: measure it explicitly (cached widths are kept, so this is a no-op otherwise)
+            widths.calculateColumnsWidth(hot.countCols() - 1);
+          }
+          hot.render();
+        } catch (e) { console.error('editor font: Handsontable re-render failed', e); }   // visible; kept for the next batch
+      });
+    });
+  })();
+JS
+%>
+<% end %>

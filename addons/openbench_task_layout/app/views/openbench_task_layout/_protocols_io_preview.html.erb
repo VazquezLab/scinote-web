@@ -1,0 +1,17 @@
+<%# protocols.io preview, rendered from the v4 API data (OpenbenchTaskLayout::ProtocolsIo.render_preview): the same rendered HTML
+    the import uses (protocol = the normalized hash), cleaned by ProtocolsIo.clean_preview (strict allowlist, no
+    images/links/scripts/styles) before it reaches the browser. %>
+<% ptext = ->(v) { OpenbenchTaskLayout::ProtocolsIo.text_of(v) } %>
+<h1><%= ptext.call(payload['title']) %></h1>
+<% if protocol[:authors].present? %><p><%= protocol[:authors] %></p><% end %>
+<p>
+  Published <%= Time.at(protocol[:published_on]).utc.to_date.iso8601 %>.
+  <% if payload['doi'].is_a?(String) && payload['doi'].present? %>DOI: <%= payload['doi'].delete_prefix('dx.doi.org/') %>. <% end %>
+  Shown from protocols.io API data.
+</p>
+<div><%= raw protocol[:description][:obt_html] %></div>
+<h2>Steps</h2>
+<% protocol[:steps].each do |step| %>
+  <h3><%= step[:name] %></h3>
+  <div><%= raw step[:description][:obt_html] %></div>
+<% end %>

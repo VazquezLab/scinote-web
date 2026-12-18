@@ -1,0 +1,49 @@
+// scss-lint:disable SelectorDepth
+// scss-lint:disable NestingDepth
+
+// `.atwho-view` (the smart-annotation flyout) is now a Vue component
+// (app/javascript/vue/shared/smart_annotation_flyout.vue) styled directly with Tailwind
+// utility classes in its template - no rules needed here for it. The class name itself is kept
+// on its root element only so a few unrelated Vue components can still detect it
+// (`.closest('.atwho-view')` / `:visible` checks), not for styling.
+//
+// Everything below still renders elsewhere (already-inserted annotation tags in comments/
+// descriptions, see app/services/smart_annotations/html_preview.rb and
+// app/javascript/packs/smart_annotations.js) and is unrelated to the flyout itself.
+
+.sa-type {
+  padding-left: 2px;
+  text-decoration: none;
+  text-transform: uppercase;
+  vertical-align: super;
+  font-size: .625rem;
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: none;
+  }
+}
+
+.atwho-user-container {
+  display: inline-block;
+  white-space: nowrap;
+
+  .atwho-user-popover {
+    cursor: pointer;
+    line-height: 1.25rem;
+  }
+
+  .atwho-user-popover:focus {
+    outline: none;
+  }
+}
+
+.atwho-inserted,
+.atwho-user-popover,
+.sa-link {
+  pointer-events: initial;
+}
+
+.atwho-inserted {
+  line-height: 16px;
+}

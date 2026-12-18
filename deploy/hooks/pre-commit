@@ -1,0 +1,5 @@
+#!/bin/sh
+# prod is generated from dev by deploy/make-prod.sh, never edited by hand.
+[ "$(git symbolic-ref -q HEAD)" = refs/heads/prod ] || exit 0
+echo "Refused: never commit on prod. Commit on dev, then run deploy/make-prod.sh (see deploy/README.md, Releasing)." >&2
+exit 1

@@ -1,0 +1,19 @@
+<%= render partial: "global_activities/references/team",
+           locals: { team: team, subject: team, breadcrumbs: breadcrumbs, values: values, type_of: type_of } %>
+<div class="ga-breadcrumb">
+  <span class="sn-icon sn-icon-inventory"></span>
+  <% if subject %>
+    <% if can_read_repository?(subject) %>
+      <%= route_to_other_team(repository_path(subject.id, team: subject.team.id),
+                              team,
+                              subject.name&.truncate(Constants::NAME_TRUNCATION_LENGTH),
+                              title: subject.name) %>
+    <% else %>
+       <%= I18n.t('repositories.private') %>
+    <% end %>
+  <% else %>
+    <span title="<%= breadcrumbs['repository'] %>">
+      <%= breadcrumbs['repository']&.truncate(Constants::NAME_TRUNCATION_LENGTH) %>
+    </span>
+  <% end %>
+</div>

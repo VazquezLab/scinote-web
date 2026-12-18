@@ -1,0 +1,6 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Simple sign-in (users/sessions/new in layouts/sign_in_halt): drop core's 1140 px body minimum so the form fits phones.
+    See app/overrides/layouts/narrow_viewports.rb. Renders nothing in layouts/application (the head partial covers it there). %>
+<% if @simple_sign_in %>
+  <style>body:has(> nav.navbar-sign-in-halt) { min-width: 0; }</style>
+<% end %>

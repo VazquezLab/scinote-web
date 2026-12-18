@@ -1,0 +1,98 @@
+@import "tailwind/inputs";
+@import "tailwind/buttons";
+@import "tailwind/modals";
+@import "tailwind/flyouts";
+@import "tailwind/radio";
+@import "tailwind/loader.css";
+@import "tailwind/tags.css";
+@import "tailwind/toast";
+@import "tailwind/table.css";
+@import "tailwind/checkbox";
+@import "tailwind/toggle";
+@import "tailwind/tabs";
+@import "tailwind/pill_tab_group";
+@import "tailwind/schedulex.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.tw-hidden {
+  @apply hidden
+}
+
+html {
+  font-size: 16px;
+}
+
+.border {
+  border-style: solid;
+  border-color: theme('borderColor.DEFAULT', currentColor);
+}
+
+.scroll-container .ps__rail-y{
+  background-color: var(--sn-white);
+  opacity: 1;
+}
+
+.scroll-container.ps-transparent .ps__rail-y{
+  background-color: transparent;
+
+  &::after,
+  &::before {
+    background-color: transparent;
+  }
+}
+
+.scroll-container .ps__thumb-y{
+  background-color: var(--sn-grey);
+  opacity: 1;
+  right: 5px;
+}
+
+.scroll-container .ps__rail-x{
+  background-color: var(--sn-white);
+  opacity: 1;
+}
+
+.scroll-container .ps__thumb-x{
+  background-color: var(--sn-grey);
+  opacity: 1;
+  bottom: 5px;
+}
+
+/* Hide caret in Safari */
+#relationships-section summary::-webkit-details-marker {
+  display: none;
+}
+
+.ag-theme-alpine {
+  --ag-font-family: "SN Inter", "Open Sans", Arial, Helvetica, sans-serif !important;
+}
+
+.ag-theme-alpine.adding-new-row .ag-row:not([row-index="0"]) {
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.5;
+}
+
+.animate-skeleton {
+  background-image: linear-gradient(90deg, #ddd 0px, #e8e8e8 40px, #ddd 80px);
+  background-size: 500px;
+  animation: shine-lines 1.6s infinite linear
+}
+
+@keyframes shine-lines {
+  0% { background-position: -150px }
+
+  40%, 100% { background-position: 320px }
+}
+
+.sn-legacy-menu-item {
+  @apply !px-3 !py-2.5 hover:!bg-sn-super-light-blue !text-sn-blue bg-white
+         border-0 whitespace-nowrap w-full text-left;
+}
+
+.sn-legacy-menu-item:disabled {
+  @apply !opacity-50 !cursor-not-allowed hover:!bg-white pointer-events-none;
+}

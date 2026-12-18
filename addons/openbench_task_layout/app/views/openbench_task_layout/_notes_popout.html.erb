@@ -1,0 +1,28 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Notes pop-out (plan .trial/plans/popout-editors/plan-v6.md): the core task page opened with ?obt_popout=notes shows only the Notes
+    pane and this strip naming the task. Rendered by _notes_panel only in that mode; the style is in <body>, which Turbolinks replaces on
+    every visit, so any other page (incl. one reached from here) renders normally. Core permissions, routes and CSP are unchanged.
+    No :has() (engines without it would drop the rules and show everything): the hidden parts are siblings along the pane's fixed
+    ancestor chain body > .sci--layout > .sci--layout-content > .my-module-content > .my-module-position-container > #obt-notes-root.
+    notes-boot.js sets document.title from data-title (no inline script). %>
+<% task_name = @my_module.name %>
+<style>
+  body, body.navigator-collapsed { min-width: 0 !important; }
+  .sci--layout { display: block !important; }
+  .sci--layout > :not(.sci--layout-content),
+  .sci--layout-content > :not(.my-module-content),
+  .my-module-content > :not(.my-module-position-container),
+  .my-module-position-container > :not(#obt-notes-root):not(#obt-popout-strip) { display: none !important; }
+  .sci--layout-content { margin: 0 !important; padding: 0 !important; width: auto !important; max-width: none !important; }
+  .my-module-content { padding: 0 !important; }
+  .my-module-position-container, .obt-task-side-by-side { display: block !important; padding: 0 !important; margin: 0 !important; }
+  .obt-task-side-by-side > .obt-notes, .obt-task-side-by-side .obt-notes {
+    position: static !important; max-height: none !important; overflow: visible !important; max-width: none !important; margin: 0 !important; }
+  .obt-popout-strip { position: sticky; top: 0; z-index: 5; background: #f9fafb; border-bottom: 1px solid #e5e7eb; padding: .5rem 1rem; }
+  .obt-popout-strip__title { margin: 0; font-size: 1rem; font-weight: 600; color: #111827; overflow-wrap: anywhere; }
+  .obt-popout-strip__path { margin: 0; font-size: .8125rem; color: #4b5563; overflow-wrap: anywhere; }
+</style>
+<div id="obt-popout-strip" class="obt-popout-strip" data-title="<%= "Notes · #{task_name} · SciNote" %>">
+  <p class="obt-popout-strip__title">Notes — <%= task_name %></p>
+  <p class="obt-popout-strip__path"><%= @my_module.experiment.project.name %> / <%= @my_module.experiment.name %></p>
+</div>

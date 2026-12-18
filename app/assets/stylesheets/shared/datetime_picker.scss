@@ -1,0 +1,370 @@
+// scss-lint:disable SelectorDepth NestingDepth
+
+.dp--menu-wrapper {
+  font-weight: normal;
+
+  .dp--menu,
+  &.dp--menu {
+    border: 0;
+    box-shadow: 0px 4px 16px rgba(35, 31, 32, 0.15)
+  }
+
+  .dp--action-buttons {
+    flex: 1;
+    gap: .5rem;
+  }
+
+  .dp--active-date {
+    background-color: var(--sn-science-blue);
+  }
+
+  .dp--calendar-header-separator {
+    display: none;
+  }
+
+  .dp--month-year-wrap {
+    font-weight: bold;
+  }
+
+  .dp--month-year-row {
+    margin-bottom: .5rem;
+  }
+
+  .dp--menu-inner {
+    margin: 0 1rem;
+    padding: 1rem 0;
+  }
+
+  .dp--time-picker-overlay-container {
+    padding-bottom: .5rem;
+  }
+
+  .dp--button-bottom {
+    background-color: var(--sn-white);
+    margin-bottom: .5rem;
+  }
+
+  .dp--tp-wrap {
+    border-top: 1px solid var(--sn-light-grey);
+    padding: .5rem 1rem;
+
+    .dp--time-display {
+      margin: .5rem 0;
+    }
+
+    .dp--button-bottom {
+      margin-bottom: 0;
+    }
+  }
+
+  .dp--action-cancel {
+    color: var(--sn-blue);
+  }
+
+  .dp--action-button {
+    margin-inline-start: 0;
+    white-space: nowrap;
+  }
+
+  .dp--inner-nav {
+    border-radius: .25rem;
+  }
+
+  .dp--tp-inline-btn-bar {
+    height: 2px;
+  }
+
+  .dp--calendar-item {
+    display: flex;
+    justify-content: center;
+  }
+
+  .dp--btn:hover {
+    .dp--tp-inline-btn-bar {
+      background-color: var(--sn-science-blue);
+    }
+  }
+
+  .dp--overlay-container {
+    padding-bottom: .5rem;
+  }
+
+  .dp--arrow-btn-nav {
+    display: flex;
+    height: 40px;
+    padding: 0;
+    width: 40px;
+
+    .dp--inner-nav {
+      height: 40px;
+      padding: 0;
+      width: 40px;
+    }
+  }
+
+  .dp--time-picker-inline-container {
+
+    .dp--flex {
+      justify-content: space-between;
+    }
+
+    .dp--time-input {
+      margin: 0 10px;
+      width: auto;
+    }
+
+    .dp--time-col-reg-inline {
+      flex-grow: 1;
+      flex-shrink: 0;
+      padding: 0 6px;
+
+    }
+
+    .dp--time-display {
+      margin-top: 4px;
+    }
+
+    .dp--time-col-reg-inline {
+      max-width: 40px;
+    }
+
+    .dp--tp-inline-btn-top .dp--tp-btn-in-l {
+      transform: rotate(-12deg) scale(1.15) translateY(-2px);
+    }
+    .dp--tp-inline-btn-top .dp--tp-btn-in-r {
+      transform: rotate(12deg) scale(1.15) translateY(-2px);
+    }
+    .dp--tp-inline-btn-bottom .dp--tp-btn-in-l {
+      transform: rotate(12deg) scale(1.15) translateY(-2px);
+    }
+    .dp--tp-inline-btn-bottom .dp--tp-btn-in-r {
+      transform: rotate(-12deg) scale(1.15) translateY(-2px);
+    }
+  }
+}
+
+.dp--input-wrap {
+  .dp--input-icon {
+    display: flex;
+    height: 1.5rem;
+    left: .5rem;
+
+    img {
+      width: 1rem;
+    }
+  }
+
+  .dp--input {
+    line-height: unset;
+
+    &::placeholder {
+      color: var(--sn-grey);
+    }
+  }
+}
+
+.dp--main.only-time {
+  .dp--tp-wrap {
+    border-top: none;
+  }
+
+  .dp--overlay-container {
+    padding-bottom: 0;
+  }
+}
+
+.dp--main.no-border {
+  .dp--input {
+    background-color: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+}
+
+.date-time-picker {
+
+  &.size-mb {
+    .dp--input {
+      height: 44px;
+    }
+  }
+
+  &.size-sm {
+    .dp--input {
+      height: 40px;
+    }
+  }
+
+  &.size-xs {
+    .dp--input {
+      height: 36px;
+    }
+  }
+
+  &.borderless-input {
+    .dp--input {
+      background-color: transparent;
+      border-color: transparent;
+    }
+  }
+
+  &.table-cell-input {
+    .dp--input {
+      border-left-width: 0;
+      padding-inline-start: 0;
+
+      &::placeholder {
+        color: var(--sn-grey);
+        opacity: 1;
+      }
+
+      &.dp--input-icon-pad {
+        padding-inline-start: 1.75rem;
+      }
+    }
+
+    .dp--input-icon {
+      left: 0;
+
+      i {
+        margin-left: 0;
+      }
+    }
+  }
+
+  &.error {
+    .dp--input {
+      border-color: var(--sn-delete-red);
+    }
+  }
+}
+
+.dp--selection-preview {
+  display: none;
+}
+
+.dp--theme-light {
+  --dp-background-color: var(--sn-white);
+  --dp-text-color: var(--sn-black);
+  --dp-hover-color: var(--sn-super-light-grey);
+  --dp-hover-text-color: #212121;
+  --dp-hover-icon-color: #959595;
+  --dp-primary-color: var(--sn-blue);
+  --dp-primary-disabled-color: var(--sn-super-light-blue);
+  --dp-primary-text-color: var(--sn-white);
+  --dp-secondary-color: var(--sn-grey);
+  --dp-border-color: var(--sn-light-grey);
+  --dp-menu-border-color: var(--sn-light-grey);
+  --dp-border-color-hover: var(--sn-sleepy-grey);
+  --dp-disabled-color: var(--sn-super-light-grey);
+  --dp-scroll-bar-background: var(--sn-white);
+  --dp-scroll-bar-color: var(--sn-grey);
+  --dp-success-color: var(--sn-blue);
+  --dp-success-color-disabled: var(--sn-super-light-blue);
+  --dp-icon-color: var(--sn-black);
+  --dp-danger-color: var(--sn-delete-red);
+  --dp-marker-color: var(--sn-delete-red-disabled);
+  --dp-tooltip-color: var(--sn-super-light-grey);
+  --dp-disabled-color-text: var(--sn-grey);
+  --dp-highlight-color: var(--sn-super-light-grey);
+  --dp-range-between-dates-background-color: var(--dp-hover-color, var(--sn-super-light-grey));
+  --dp-range-between-dates-text-color: var(--dp-hover-text-color, var(--sn-black));
+  --dp-range-between-border-color: var(--dp-hover-color, var(--sn-super-light-grey));
+}
+
+.dp--input-focus {
+  &:hover {
+    border-color: var(--sn-science-blue);
+  }
+  border-color: var(--sn-science-blue) !important;
+}
+
+:root {
+  /*General*/
+  --dp-font-family: inherit; /*Font family*/
+  --dp-border-radius: .25rem; /*Configurable border-radius*/
+  --dp-cell-border-radius: 0.75rem; /*Specific border radius for the calendar cell*/
+  --dp-common-transition: all 0.1s ease-in; /*Generic transition applied on buttons and calendar cells*/
+
+  /*Sizing*/
+  --dp-button-height: 2.5rem; /*Size for buttons in overlays*/
+  --dp-month-year-row-height: 2.5rem; /*Height of the month-year select row*/
+  --dp-month-year-row-button-size: 2.5rem; /*Specific height for the next/previous buttons*/
+  --dp-button-icon-height: 1.5rem; /*Icon sizing in buttons*/
+  --dp-cell-size: 1.875rem; /*Width and height of calendar cell*/
+  --dp-cell-padding: 0rem; /*Padding in the cell*/
+  --dp-common-padding: 1rem; /*Common padding used*/
+  --dp-input-padding: .3em 2rem .3rem 1rem; /*Padding in the input*/
+  --dp-menu-min-width: 276px; /*Adjust the min width of the menu*/
+  --dp-action-row-padding: 0 1rem 1rem; /*Adjust padding for the action row*/
+  --dp-action-buttons-padding: 0 .625rem; /*Adjust padding for the action buttons in action row*/
+  --dp-action-button-height: 1.875rem; /*Adjust height for the action buttons in action row*/
+  --dp-row-margin: 2px 0; /*Adjust the spacing between rows in the calendar*/
+  --dp-calendar-header-cell-padding:  .5rem; /*Adjust padding in calendar header cells*/
+  --dp-two-calendars-spacing:  .75rem; /*Space between multiple calendars*/
+  --dp-overlay-col-padding:  .25rem; /*Padding in the overlay column*/
+  --dp-time-inc-dec-button-size:  1.5rem; /*Sizing for arrow buttons in the time picker*/
+  --dp-menu-padding: 1rem; /*Menu padding*/
+  --dp-input-icon-padding: 2rem; /*Padding on the left side of the input if icon is present*/
+
+  /*Font sizes*/
+  --dp-font-size: .875rem; /*Default font-size*/
+  --dp-preview-font-size: .75rem; /*Font size of the date preview in the action row*/
+  --dp-time-font-size: 1.875rem; /*Font size in the time picker*/
+
+  /*Transitions*/
+  --dp-animation-duration: 0.1s; /*Transition duration*/
+  --dp-menu-appear-transition-timing: cubic-bezier(.4, 0, 1, 1); /*Timing on menu appear animation*/
+  --dp-transition-timing: ease-out; /*Timing on slide animations*/
+}
+
+
+
+// Legacy
+
+.bootstrap-datetimepicker-widget {
+  .glyphicon-calendar {
+    margin: 0;
+  }
+
+  .datepicker tbody .day {
+    font-size: 13px;
+  }
+
+  .datepicker thead th {
+    padding: 5px 5px !important;
+  }
+
+  .timepicker-picker {
+    padding: 0 60px;
+
+    td {
+      height: initial;
+      line-height: initial;
+
+      a {
+        padding: 0;
+      }
+
+      .timepicker-hour,
+      .timepicker-minute {
+        height: initial;
+        line-height: initial;
+        padding: 6px 0;
+      }
+    }
+
+    .glyphicon-chevron-up,
+    .glyphicon-chevron-down {
+      align-items: center;
+      display: flex;
+      height: 100%;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .separator {
+      width: 10px;
+    }
+  }
+}

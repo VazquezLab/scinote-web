@@ -1,0 +1,57 @@
+<% results.each do |repository_row| %>
+  <h5>
+    <i class="sn-icon sn-icon-inventory"></i>
+    <%=t "search.index.repositories.repository_row" %>
+    <%= highlight repository_row.name, search_query.strip.split(/\s+/) %>
+  </h5>
+
+  <p>
+    <span>
+      <%=t 'repository_row.modal_info.ID' %>
+      <%= highlight repository_row.code, @search_query.strip.split(/\s+/)  %>
+    </span>
+    <br />
+    <span>
+      <%=t "search.index.repositories.added_on" %>
+      <%=l repository_row.created_at, format: :full %>
+    </span>
+    <br>
+    <span>
+      <%=t "search.index.repositories.added_by" %>
+      <%= highlight repository_row.created_by.full_name, search_query.strip.split(/\s+/) %>
+    </span>
+    <br>
+    <% repository_row.repository_cells.each do |cell| %>
+      <span>
+        <%=t "search.index.repositories.custom_column", column: cell.repository_column.name %>
+        <%= highlight cell.value.formatted, search_query.strip.split(/\s+/) %>
+      </span>
+      <br>
+    <% end %>
+  </p>
+
+  <p>
+    <span>
+      <%=t "search.index.modules" %>
+      <% if repository_row.my_modules.any? %>
+        <% repository_row.my_modules.each_with_index do |mod, i|  %>
+          <%= render partial: "search/results/partials/my_module_text",
+                     locals: { my_module: mod, link_to_page: :repositories, repository: repository } %>
+          <% if i != repository_row.my_modules.count - 1 %>
+            ,&nbsp;
+          <% end %>
+        <% end %>
+      <% else %>
+        <em><%=t "search.index.repositories.no_modules" %></em>
+      <% end %>
+    </span>
+    <br>
+    <span>
+      <%=t "search.index.team" %>
+      <%= render partial: "search/results/partials/team_text",
+                 locals: { team: repository.team } %>
+    </span>
+  </p>
+
+  <hr>
+<% end %>

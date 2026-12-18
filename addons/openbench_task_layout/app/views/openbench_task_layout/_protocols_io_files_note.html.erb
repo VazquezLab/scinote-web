@@ -1,0 +1,7 @@
+<%# protocols.io import form (inside the form): what is and is not copied, and the signed list of this conversion's image URLs
+    (OpenbenchTaskLayout::ProtocolsIo::Images: create copies only these). %>
+<div class="obt-protocols-io-files-note alert alert-info" role="note" data-e2e="obt-protocols-io-files-note">
+  Images are copied into SciNote when you import. Files attached to the protocol's steps on protocols.io are not imported:
+  their links are kept; download them from protocols.io and attach them to the template's steps if needed.
+</div>
+<%= hidden_field_tag :obt_pio_images, OpenbenchTaskLayout::ProtocolsIo::Images.form_token(protocol, steps_json, current_team, current_user) %>

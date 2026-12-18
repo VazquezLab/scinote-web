@@ -1,0 +1,35 @@
+<%= render partial: "global_activities/references/team",
+           locals: { team: team, subject: team, breadcrumbs: breadcrumbs, values: values, type_of: type_of } %>
+<div class="ga-breadcrumb">
+  <span class="sn-icon sn-icon-inventory"></span>
+  <% if subject %>
+    <% if can_read_repository?(subject.repository) %>
+      <%= link_to(
+            subject.repository.name&.truncate(Constants::NAME_TRUNCATION_LENGTH),
+            repository_path(subject.repository.id,
+              team: subject.repository.team.id,
+              row_id: subject.id,
+              landing_page: true,
+              anchor: values["message_items"]["calendar_event_id"] && 'schedule-section'
+            ),
+            title: subject.repository.name
+          )
+      %>
+    <% else %>
+      <%= I18n.t('repositories.private') %>
+    <% end %>
+  <% elsif repository = Repository.find_by(id: values.dig('message_items', 'repository', 'id')) %>
+    <% if can_read_repository?(repository) %>
+      <%= route_to_other_team(repository_path(repository.id, team: repository.team.id),
+                          team,
+                          repository.name&.truncate(Constants::NAME_TRUNCATION_LENGTH),
+                          title: repository.name) %>
+    <% else %>
+      <%= I18n.t('repositories.private') %>
+    <% end %>
+  <% else %>
+    <span title="<%= breadcrumbs['repository'] %>">
+      <%= breadcrumbs['repository']&.truncate(Constants::NAME_TRUNCATION_LENGTH) %>
+    </span>
+  <% end %>
+</div>

@@ -1,0 +1,28 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Returns focus to the Dashboard "New task" button when #create-task-modal closes without creating a task (Escape, the X
+    button, a backdrop click or the dialog's Cancel), as Bootstrap's data-api would. The trigger is recorded by a delegated
+    click (mouse, Enter and Space alike); on hidden.bs.modal, if focus is lost (on <body> or still inside the hidden dialog),
+    focus goes back to the trigger. This runs synchronously in Bootstrap's hidden event, before the Vue component remounts.
+    Inlined with the CSP nonce at the end of <body>, marked data-turbolinks-eval="false" so it runs once per full page load;
+    the listeners are delegated on document and namespaced .obtNewTaskFocus. Rendered at most once per page. Does nothing if
+    jQuery or the dialog is missing. %>
+<% unless @obt_dashboard_new_task_focus_script %>
+<% @obt_dashboard_new_task_focus_script = true %>
+<%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false' })
+  (function () {
+    if (!window.jQuery || window.__obtNewTaskFocusReturn) return;
+    window.__obtNewTaskFocusReturn = true;
+    var $ = window.jQuery, trigger = null;
+    $(document).on('click.obtNewTaskFocus', '.quick-start-buttons .new-task', function () { trigger = this; });
+    $(document).on('hidden.bs.modal.obtNewTaskFocus', '#create-task-modal', function () {
+      var t = trigger, a = document.activeElement;
+      trigger = null;
+      if (!t || typeof t.focus !== 'function' || !document.documentElement.contains(t) || !$(t).is(':visible')) return;
+      if (!a || a === document.body || this.contains(a)) {
+        try { t.focus(); } catch (e) { /* ignore */ }
+      }
+    });
+  })();
+JS
+%>
+<% end %>
