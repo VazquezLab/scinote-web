@@ -95,6 +95,15 @@ Password manager (secret): `config/deploy.env`, `secrets/restic_repository`, `se
 Keep the release `current` points to, the 3 newest releases, and every SIF any kept `RELEASE` names (check `readlink -f current` first:
 after a rollback the newest releases may not be the running one). Releases are read-only: `chmod -R u+w` before removing one.
 
+## Releasing (`dev` -> `prod`)
+`prod` is generated, never edited: it is `dev` minus tests, test data and samples, one commit per release (the first has no parent).
+Once per checkout: `install -m 755 deploy/hooks/pre-* "$(git rev-parse --git-path hooks)/"` (pre-commit refuses commits on `prod`;
+pre-push lets `prod` move only to the approved commit, one release on top of the published one, after `deploy/make-prod.sh --check`).
+1. `deploy/make-prod.sh dev` (author and committer from `GIT_AUTHOR_*`/`GIT_COMMITTER_*`); note the full hash it prints.
+2. Review the delta it prints and build and test exactly that hash (`build-release.sh prod <hash>`, install or upgrade a rehearsal root).
+3. Owner only: `git config --local release.approvedProd <hash>`, then `git push origin prod`. A refused push names the reason; never use
+   `--no-verify`. Before the first push of a new prod: protect it on GitHub (no force pushes, no deletion).
+
 ## Testing the kit
 From a source checkout (prod trims `deploy/test`): `ruby deploy/test/verify-blobs-test.rb` in the app image; a full local install with its own root, ports, Service name and a stub
 `TAILSCALE_BIN`. Mail, the real Service and Healthchecks are checked in the server rehearsal.

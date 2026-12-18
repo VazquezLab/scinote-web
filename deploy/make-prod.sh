@@ -3,6 +3,7 @@
 # the source tree minus tests, test data and samples, checked mechanically. Nothing is pushed.
 #
 # Usage:  deploy/make-prod.sh [source-ref]     (run from inside the scinote-web repository)
+#         deploy/make-prod.sh --check COMMIT  is COMMIT exactly what this script would release? (pre-push hook)
 #   DRY_RUN=1 make-prod.sh dev                 build and check the tree, print what would change; no commit, no branch update
 #                                              (git may still store the trimmed tree object in the repository)
 #
@@ -13,16 +14,19 @@
 # (commit-tree ignores commit.gpgSign in older Git; signing is currently off by decision).
 set -euo pipefail
 
+CHECK=0; if [ "${1:-}" = --check ]; then CHECK=1; shift; : "${1:?--check needs a commit}"; fi
 SRC="${1:-dev}"
+if [ "$CHECK" = 0 ]; then
 : "${GIT_AUTHOR_NAME:?set GIT_AUTHOR_NAME}" "${GIT_AUTHOR_EMAIL:?set GIT_AUTHOR_EMAIL}"
 : "${GIT_COMMITTER_NAME:?set GIT_COMMITTER_NAME}" "${GIT_COMMITTER_EMAIL:?set GIT_COMMITTER_EMAIL}"
 export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+fi
 
 # Removed from prod: all tests and test data (upstream and the add-on's own), test tooling, upstream sample material.
 # prod keeps only what is needed to build and host SciNote.
 EXCLUDE=(
   spec features test
-  addons/openbench_task_layout/test addons/openbench_task_layout/sync/test
+  addons/openbench_task_layout/spec addons/openbench_task_layout/test addons/openbench_task_layout/sync/test
   deploy/test                   # the kit's own unit tests (run on dev)
   .rspec Dockerfile.test docker-compose.test.yml
   app/assets/templates          # upstream "SciNote Examples" sample experiments and their spreadsheets
@@ -35,7 +39,7 @@ src_sha="$(git rev-parse --verify --end-of-options "$SRC^{commit}")" || { echo "
 
 # prod must be a plain branch, not checked out anywhere (updating a checked-out branch would desync its worktree)
 if git symbolic-ref -q refs/heads/prod >/dev/null 2>&1; then echo "make-prod: refs/heads/prod is a symbolic ref; refusing" >&2; exit 1; fi
-if git worktree list --porcelain | grep -qx 'branch refs/heads/prod'; then echo "make-prod: prod is checked out in a worktree; switch away first" >&2; exit 1; fi
+if [ "$CHECK" = 0 ] && git worktree list --porcelain | grep -qx 'branch refs/heads/prod'; then echo "make-prod: prod is checked out in a worktree; switch away first" >&2; exit 1; fi
 old="$(git rev-parse -q --verify refs/heads/prod^{commit} 2>/dev/null || true)"
 
 # Build the trimmed tree in a throwaway index: no checkout, no hooks, no filters, no worktree to clean up.
@@ -61,7 +65,7 @@ DENY_NAME = {".env", "production.env", "config/application.yml", "config/master.
 RUNTIME_DIRS = ("storage/", "data/", "tmp/", "log/", "public/uploads/", "public/system/")
 TESTLIKE = re.compile(
     r"(^|/)(spec|specs|test|tests|__tests__|__mocks__|fixtures|features|cypress|e2e)(/|$)"
-    r"|\.(spec|test)\.[jt]sx?$|(^|/)[a-z_]*fixtures[a-z_]*\.(rb|js|mjs|json|ya?ml)$"
+    r"|[._-](spec|test)\.(rb|py|[cm]?[jt]sx?)$|(^|/)[a-z_]*fixtures[a-z_]*\.(rb|js|mjs|json|ya?ml)$"
     r"|(^|/)(\.rspec|Dockerfile\.test|docker-compose\.test\.yml)$", re.I)
 SAMPLE = re.compile(r"(^|/)(load_users_template|sample[_-]?data|seed[_-]?data)[^/]*$", re.I)
 MAX = 5 * 1024 * 1024
@@ -126,11 +130,6 @@ if fail:
 
 # review delta: files added since the previous prod
 old = sys.argv[1]
-if not old:
-    # first promotion: the human review needs the whole tree
-    print(f"make-prod: first promotion, {len(entries)} file(s):")
-    for _, _, p in entries:
-        print("  +", p)
 if old:
     d = run("git", "diff", "--cached", "--name-status", "--no-renames", "-z", old).split(b"\0")
     changes = [(d[i].decode(), d[i + 1].decode("utf-8", "surrogateescape")) for i in range(0, len(d) - 1, 2)]
@@ -144,6 +143,10 @@ print(f"make-prod: checks passed on {len(entries)} files")
 PY
 
 tree="$(git write-tree)"
+if [ "$CHECK" = 1 ]; then
+  [ "$tree" = "$(git rev-parse "$src_sha^{tree}")" ] || { echo "FORBIDDEN: it contains files make-prod.sh removes (EXCLUDE)" >&2; exit 2; }
+  exit 0
+fi
 if [ -n "$old" ] && [ "$(git rev-parse "$old^{tree}")" = "$tree" ]; then
   echo "make-prod: prod already has this tree. If only excluded files changed in $SRC, record $src_sha in the release notes."
   exit 0

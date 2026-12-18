@@ -107,3 +107,10 @@ public/marvin4js-license.cxl
 .playwright-mcp/
 bugs-claude/
 bugs-codex/
+
+# Data never belongs in this repository (deploy/make-prod.sh also refuses data in prod)
+*.dump
+*.sif
+*.sqlite3
+.env
+/data/
