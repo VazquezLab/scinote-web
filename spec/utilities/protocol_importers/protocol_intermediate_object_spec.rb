@@ -19,8 +19,7 @@ describe ProtocolImporters::ProtocolIntermediateObject do
     # restored in the after hook below: a leaked delay_jobs = true breaks every later example that expects jobs to run inline
     @original_delay_jobs = Delayed::Worker.delay_jobs
     Delayed::Worker.delay_jobs = true
-    stub_request(:get, 'https://pbs.twimg.com/media/Cwu3zrZWQAA7axs.jpg').to_return(status: 200, body: '', headers: {})
-    stub_request(:get, 'http://something.com/wp-content/uploads/2014/11/14506718045_5b3e71dacd_o.jpg')
+    stub_request(:any, //)
   end
 
   after { Delayed::Worker.delay_jobs = @original_delay_jobs }
@@ -33,7 +32,12 @@ describe ProtocolImporters::ProtocolIntermediateObject do
     context 'when have valid object' do
       it { expect { pio.import }.to change { Protocol.all.count }.by(1) }
       it { expect { pio.import }.to change { Step.all.count }.by(2) }
-      it { expect { pio.import }.to change { Asset.all.count }.by(3) }
+      # Fork (addons/openbench_task_layout, ProtocolsIo::NoDownloads): step files are never downloaded
+      it 'imports no step files and requests none of their URLs' do
+        expect(normalized_result[:protocol][:steps].sum { |s| s[:attachments].to_a.size }).to eq 3
+        expect { pio.import }.not_to(change { Asset.all.count })
+        expect(a_request(:any, //)).not_to have_been_made
+      end
       it { expect(pio.import).to be_valid }
     end
 

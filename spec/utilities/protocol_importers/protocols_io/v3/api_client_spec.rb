@@ -116,14 +116,16 @@ describe ProtocolImporters::ProtocolsIo::V3::ApiClient do
     end
   end
 
+  # Fork (addons/openbench_task_layout, ProtocolsIo::V4Client): the detail comes from API v4, public protocols only
   describe '#single_protocol' do
     PROTOCOL_ID = 15
-    SINGLE_PROTOCOL_URL = "#{CONSTANTS[:base_uri]}protocols/#{PROTOCOL_ID}"
+    SINGLE_PROTOCOL_URL = "https://www.protocols.io/api/v4/protocols/#{PROTOCOL_ID}".freeze
 
+    let(:payload) { { id: PROTOCOL_ID, public: true } }
     let(:stub_single_protocol) do
-      stub_request(:get, SINGLE_PROTOCOL_URL).to_return(
+      stub_request(:get, SINGLE_PROTOCOL_URL).with(query: { content_format: 'json' }).to_return(
         status: 200,
-        body: JSON.generate(status_code: 0),
+        body: JSON.generate(status_code: 0, payload: payload),
         headers: { 'Content-Type': 'application/json' }
       )
     end
@@ -136,31 +138,33 @@ describe ProtocolImporters::ProtocolsIo::V3::ApiClient do
     end
 
     it 'raises NetworkError on timeout' do
-      stub_request(:get, SINGLE_PROTOCOL_URL).to_timeout
+      stub_request(:get, SINGLE_PROTOCOL_URL).with(query: { content_format: 'json' }).to_timeout
 
       expect { subject.single_protocol(PROTOCOL_ID) }.to raise_error(ProtocolImporters::ProtocolsIo::V3::NetworkError)
     end
+
+    [{ id: PROTOCOL_ID, public: false }, { id: PROTOCOL_ID + 1, public: true }].each do |refused|
+      context "when the answer is #{refused}" do
+        let(:payload) { refused }
+
+        it 'raises api_response_error' do
+          stub_single_protocol
+
+          expect { subject.single_protocol(PROTOCOL_ID) }
+            .to raise_error(ProtocolImporters::ProtocolsIo::V3::Error) { |e| expect(e.error_type).to eq :api_response_error }
+        end
+      end
+    end
   end
 
+  # Fork: the public page is never fetched (it is rendered in the browser now); the preview is built from the v4 detail
   describe '#protocol_html_preview' do
-    PROTOCOL_URI = 'Extracting-DNA-from-bananas-esvbee6'
+    it 'raises not_supported without a request' do
+      stub_request(:any, //)
 
-    let(:stub_html_preview) do
-      stub_request(:get, "https://www.protocols.io/view/#{PROTOCOL_URI}.html")
-    end
-
-    it 'returns 200 on successfull call' do
-      stub_html_preview.to_return(status: 200, body: '[]', headers: {})
-
-      expect(subject.protocol_html_preview(PROTOCOL_URI).code).to eq 200
-      expect(stub_html_preview).to have_been_requested
-    end
-
-    it 'raises NetworkErrorr on timeout' do
-      stub_html_preview.to_timeout
-
-      expect { subject.protocol_html_preview(PROTOCOL_URI) }
-        .to raise_error(ProtocolImporters::ProtocolsIo::V3::NetworkError)
+      expect { subject.protocol_html_preview('Extracting-DNA-from-bananas-esvbee6') }
+        .to raise_error(ProtocolImporters::ProtocolsIo::V3::Error) { |e| expect(e.error_type).to eq :not_supported }
+      expect(a_request(:any, //)).not_to have_been_made
     end
   end
 end

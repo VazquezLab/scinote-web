@@ -41,20 +41,22 @@ describe ProtocolImporters::ImportProtocolService do
 
   context 'when have valid arguments' do
     before do
-      stub_request(:get, 'http://www.example.com/random.jpg').to_return(status: 200, body: '', headers: {})
+      stub_request(:any, //)
 
       @protocol = Protocol.new
     end
 
     # rubocop:disable MultilineMethodCallIndentation
-    it do
+    # Fork (addons/openbench_task_layout, ProtocolsIo::NoDownloads): the step's attachment URL is never opened, no asset is created
+    it 'creates the protocol, its steps and tables, and downloads no step file' do
       expect do
         service_result = service_call
         @protocol = service_result.protocol
       end.to change { Protocol.all.count }.by(1)
          .and change { @protocol.steps.count }.by(2)
          .and change { Table.joins(:step_table).where('step_tables.step_id': @protocol.steps.pluck(:id)).count }.by(2)
-         .and change { Asset.joins(:step_asset).where('step_assets.step_id': @protocol.steps.pluck(:id)).count }.by(1)
+         .and change { Asset.joins(:step_asset).where('step_assets.step_id': @protocol.steps.pluck(:id)).count }.by(0)
+      expect(a_request(:any, //)).not_to have_been_made
     end
     # rubocop:enable MultilineMethodCallIndentation
   end

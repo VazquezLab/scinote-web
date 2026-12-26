@@ -59,27 +59,31 @@ describe ExternalProtocolsController, type: :controller do
     end
   end
 
+  # Fork (addons/openbench_task_layout, ProtocolsIo::ControllerHook): the preview is built from the v4 detail, by numeric id
   describe 'GET show' do
     let(:params) do
       {
         team_id: team.id,
         protocol_source: 'protocolsio/v3',
-        protocol_id: 'protocolsio_uri'
+        protocol_id: '15'
       }
     end
 
     let(:action) { get :show, params: params }
 
-    let(:html_preview) { double('html_preview', body: '<html></html>') }
-
-    before do
-      allow(html_preview).to(receive(:as_json).and_return('<html></html>'))
-      allow(html_preview).to(receive_message_chain(:request, :last_uri, :to_s).and_return('http://www.protocols.io/test_protocol'))
+    let(:step_text) do
+      { blocks: [{ text: '<script>Mix gently</script>', type: 'unstyled', inlineStyleRanges: [], entityRanges: [] }],
+        entityMap: {} }.to_json
+    end
+    let(:detail) do
+      { status_code: 0,
+        payload: { id: 15, public: true, title: 'Synthetic protocol', published_on: 1_700_000_000, authors: [],
+                   steps: [{ id: 1, guid: 'A', previous_guid: nil, step: step_text }] } }.to_json
     end
 
     it 'returns JSON, 200 response when preview was successfully returned' do
       allow_any_instance_of(ProtocolImporters::ProtocolsIo::V3::ApiClient)
-        .to(receive(:protocol_html_preview)).and_return(html_preview)
+        .to(receive(:single_protocol)).and_return(double('detail', body: detail))
 
       # Call action
       action
@@ -89,16 +93,18 @@ describe ExternalProtocolsController, type: :controller do
 
     it 'should return html preview in the JSON' do
       allow_any_instance_of(ProtocolImporters::ProtocolsIo::V3::ApiClient)
-        .to(receive(:protocol_html_preview)).and_return(html_preview)
+        .to(receive(:single_protocol)).and_return(double('detail', body: detail))
 
       # Call action
       action
-      expect(JSON.parse(response.body)['html']).to eq('<html></html>')
+      html = JSON.parse(response.body)['html']
+      expect(html).to include('Synthetic protocol', '&lt;script&gt;Mix gently&lt;/script&gt;')
+      expect(html).not_to include('<script')
     end
 
     it 'returns error JSON and 400 response when something went wrong' do
       allow_any_instance_of(ProtocolImporters::ProtocolsIo::V3::ApiClient)
-        .to(receive(:protocol_html_preview)).and_raise(StandardError)
+        .to(receive(:single_protocol)).and_raise(ProtocolImporters::ProtocolsIo::V3::NetworkError.new(:timeout))
 
       # Call action
       action
@@ -112,6 +118,7 @@ describe ExternalProtocolsController, type: :controller do
       {
         team_id: team.id,
         protocol_source: 'protocolsio/v3',
+        protocol_client_id: '15', # fork: numeric ids only
         page_id: 1,
         page_size: 10,
         order_field: 'activity',
@@ -128,7 +135,7 @@ describe ExternalProtocolsController, type: :controller do
         service = double('success_service')
         allow(service).to(receive(:succeed?)).and_return(true)
         allow(service).to(receive(:built_protocol)).and_return(protocol)
-        allow(service).to(receive(:serialized_steps)).and_return({}.to_s)
+        allow(service).to(receive(:serialized_steps)).and_return('[]')
         allow(service).to(receive(:steps_assets)).and_return([])
 
         allow_any_instance_of(ProtocolImporters::BuildProtocolFromClientService)
@@ -151,7 +158,7 @@ describe ExternalProtocolsController, type: :controller do
       # Setup double
       service = double('failed_service')
       allow(service).to(receive(:succeed?)).and_return(false)
-      allow(service).to(receive(:errors)).and_return({})
+      allow(service).to(receive(:errors)).and_return({ upstream: 'refused' })
 
       allow_any_instance_of(ProtocolImporters::BuildProtocolFromClientService)
         .to(receive(:call)).and_return(service)
@@ -160,6 +167,7 @@ describe ExternalProtocolsController, type: :controller do
       action
       expect(response).to have_http_status(:bad_request)
       expect(response.media_type).to eq 'application/json'
+      expect(JSON.parse(response.body)['errors']).to eq('upstream' => 'refused')
     end
   end
 
@@ -170,7 +178,7 @@ describe ExternalProtocolsController, type: :controller do
           team_id: team.id,
           protocol: {
             name: 'name',
-            steps: {}.to_s
+            steps: '[]' # fork: the posted steps must be a JSON array
           }
         }
       end
@@ -195,7 +203,7 @@ describe ExternalProtocolsController, type: :controller do
         # Setup double
         service = double('success_service')
         allow(service).to(receive(:succeed?)).and_return(false)
-        allow(service).to(receive(:errors)).and_return({})
+        allow(service).to(receive(:errors)).and_return({ protocol: { name: ['refused'] } })
 
         allow_any_instance_of(ProtocolImporters::ImportProtocolService).to(receive(:call)).and_return(service)
 
@@ -203,6 +211,7 @@ describe ExternalProtocolsController, type: :controller do
         action
         expect(response).to have_http_status(:bad_request)
         expect(response.media_type).to eq 'application/json'
+        expect(JSON.parse(response.body)['validation_errors']).to eq('protocol' => { 'name' => ['refused'] })
       end
     end
 
