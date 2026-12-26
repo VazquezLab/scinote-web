@@ -8,7 +8,8 @@ require_relative 'protocols_io_images'
 module OpenbenchTaskLayout
   # protocols.io import (core's ProtocolImporters, on when PROTOCOLS_IO_ACCESS_TOKEN is set; deploy kit: PROTOCOLS_IO_ENABLED and
   # secrets/protocols_io_token), ported to protocols.io API v4 for the protocol detail. Installed from the engine's to_prepare
-  # block (re-applied after every reload); core files are unchanged and keep the source key 'protocolsio/v3' everywhere.
+  # block (re-applied after every reload); core keeps the source key 'protocolsio/v3' everywhere. The only core file changed is the modal
+  # script app/assets/javascripts/protocols/protocolsio.js (paging and error handling, see the README).
   # - Search / latest publications: core's v3 client (v4 has no public protocol search), with the shared response checker.
   # - Detail: GET https://www.protocols.io/api/v4/protocols/<numeric id>?content_format=json (V4Client; Draft.js rich text,
   #   the only format that carries table data), body capped while streaming. Normalized here into the hash core's
@@ -775,6 +776,7 @@ module OpenbenchTaskLayout
         params[:protocol][:name] = ProtocolsIo.text_safe(params[:protocol][:name])
         params[:protocol][:authors] = ProtocolsIo.text_safe(params[:protocol][:authors]) if params[:protocol][:authors]
         Images.with_staging(staging) { super }
+        escape_success_message
       rescue InvalidImport
         render json: { validation_errors: { protocol: INVALID_IMPORT } }, status: :bad_request
       ensure
@@ -782,6 +784,20 @@ module OpenbenchTaskLayout
       end
 
       private
+
+      # core merges every permitted parameter into the protocols.io query: the team id stays here
+      def index_params
+        super.except(:team_id)
+      end
+
+      # core puts the template name (the title from protocols.io, or what the user typed) unescaped into a message shown as HTML
+      def escape_success_message
+        return unless response.status == 200 && response.media_type == 'application/json'
+
+        body = JSON.parse(response.body)
+        name = ERB::Util.html_escape(body.dig('protocol', 'name'))
+        response.body = body.merge('message' => I18n.t('protocols.index.protocolsio.import.success_flash', name: name)).to_json
+      end
 
       # The conversion's form as the browser will post it (every named field of the form, URL-encoded): above MAX_FORM_BYTES it
       # would be refused at save (Rack's 4 MiB limit), so the conversion is refused now with the same fixed message.

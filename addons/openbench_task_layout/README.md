@@ -323,7 +323,7 @@ nested lists, bold / italic / underline / strike / sup / sub / code, code blocks
 never evaluated), so they are HTML tables, not SciNote spreadsheet tables; quantities (amount, concentration, temperature,
 duration as "1 h 5 min", centrifuge) and reagents as chips (fixed inline styles: dark text on a light tint with a border, the
 kind in `title`; the text alone carries the meaning); notes / safety information / expected results as boxes with a bold label
-first; commands as code blocks; software, citations (DOI link), files (link, not downloaded), go-to-step references with the
+first; commands as code blocks; emoji as their character (trade mark, registered, copyright) or name (`:snowflake:`); software, citations (DOI link), files (link, not downloaded), go-to-step references with the
 protocols.io step number; step names "Step 12.1: <section>". A component that cannot be rendered shows a visible
 `[protocols.io <type> not imported]` marker. The description starts with the source line (title linked to the version on
 protocols.io, authors, version, DOI, date, "converted automatically"; no licence is stated: the API does not give one) followed
@@ -369,12 +369,16 @@ Checks: `spec/protocols_io_spec.rb` (rspec, offline, header says how; includes t
 content and stay out of the repository: the spec's "real protocols.io fixtures" group reads them from `OBT_PIO_REAL_FIXTURES` and
 is skipped without them), `test/protocols_io_preview_check.js`
 (real modal JS, stubbed answers from `test/protocols_io_preview_fixtures.rb`; the preview frame must make no request),
-`deploy/test/protocols-io-env-test.sh <app SIF>`. Core specs that now fail by design (13): the step-file downloads
-(`attachments_builder_spec` 20/24, `protocol_intermediate_object_spec` 36, `import_protocol_service_spec` 50), the v3 detail
-(`protocols_io/v3/api_client_spec` 131/138: the detail is v4 now), core's public-page fetch, disabled (`api_client_spec` 152/159),
-the preview examples of `external_protocols_controller_spec` (80/90: they stub that fetch), its `new` examples (138/144: no
-numeric protocol id) and its `create` example (180: it posts `steps: "{}"`, which the import's form check refuses: steps must be
-a JSON array).
+`test/protocols_io_modal_unit.mjs` (node + jsdom, offline: core's modal script with stubbed answers: paging, failed searches,
+previews, conversions and imports), `deploy/test/protocols-io-env-test.sh <app SIF>`. Core's own specs for the parts the add-on
+replaces (`attachments_builder_spec`, `protocol_intermediate_object_spec`, `import_protocol_service_spec`,
+`protocols_io/v3/api_client_spec`, `external_protocols_controller_spec`) are adapted in this fork ("Fork" comments) to assert the
+replaced behaviour: no step-file requests, v4 detail, no public-page fetch, numeric ids, JSON-array steps. An upstream merge that
+brings the old examples back makes them fail.
+**Core change** (`app/assets/javascripts/protocols/protocolsio.js`; the add-on has no hook inside that script): "Load more" asks for
+the next page (protocols.io's `page_id` starts at 0, `current_page` at 1: core skipped page 2) and appends it; refused searches,
+previews and conversions show the server's message; "Convert" is disabled while nothing is previewed; a failed import shows its
+message and can be retried.
 
 ## Upstream dependencies (check on every SciNote upgrade)
 

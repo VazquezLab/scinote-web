@@ -181,6 +181,15 @@ describe ExternalProtocolsController, type: :controller do
       expect(requests_made).to eq 0
     end
 
+    it 'puts the template name into the success message as text (core shows the message as HTML)' do
+      params[:protocol][:name] = 'Growth <img src="https://evil.example/x"> & <37 C'
+      protocol = import(params)
+      expect(protocol.name).to include('<img')
+      message = Nokogiri::HTML5.fragment(JSON.parse(response.body)['message'])
+      expect(message.css('img')).to be_empty
+      expect(message.at_css('strong').text).to eq protocol.name
+    end
+
     it 'grants the requested team-wide role on the imported template' do
       user.update!(current_team_id: team.id)
       role = UserRole.find_predefined_viewer_role
@@ -757,6 +766,16 @@ describe ExternalProtocolsController, type: :controller do
       end
     end
 
+    it 'sends the search, sort and page only, nothing from SciNote (no team id)' do
+      api = stub_request(:get, PIO_API).with { |r| @query = r.uri.query_values }
+                                       .to_return(status: 200, body: list, headers: json_headers)
+      get :index, params: { team_id: team.id, protocol_source: 'protocolsio/v3', key: 'PCR', page_id: 1, sort_by: 'oldest' }
+      expect(response).to have_http_status(:success)
+      expect(api).to have_been_requested.once
+      expect(@query).to include('key' => 'PCR', 'page_id' => '1', 'order_field' => 'date', 'order_dir' => 'asc')
+      expect(@query.keys).to match_array %w(filter key order_field order_dir page_size page_id fields)
+    end
+
     it 'maps v3 answers through the same checker (fixed messages, no redirects)' do
       other = stub_request(:get, %r{\Ahttps://evil\.example/})
       cases = [
@@ -935,6 +954,14 @@ describe OpenbenchTaskLayout::ProtocolsIo::Draft::Renderer, type: :model do
                             '[protocols.io temperature not imported]', '>Secret</span>')
     expect(html).not_to include('example.org/r', 'placeholder')
     expect { renderer.render('{"entityMap": {}}') }.to raise_error(ProtocolImporters::ProtocolsIo::V3::NormalizerError)
+  end
+
+  it 'renders an emoji as its character or its escaped name (the text under it is a placeholder), without a name as a marker' do
+    map = { 0 => f.entity('emoji', 'guid' => 'E1', 'name' => ':tm:'), 1 => f.entity('emoji', 'name' => ':<b>x:'),
+            2 => f.entity('emoji', 'guid' => 'E3') }
+    html = render([f.block("Reagent \u2031 one, q two, z three", entities: [[0, "\u2031"], [1, 'q'], [2, 'z']])], map)
+    expect(html).to include("Reagent \u2122 one, :&lt;b&gt;x: two, ", '[protocols.io emoji not imported]')
+    expect(html).not_to include("\u2031", '<b>')
   end
 
   it 'renders references to other steps with their protocols.io number, and markers for anything unusable' do
