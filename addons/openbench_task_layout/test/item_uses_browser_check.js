@@ -68,7 +68,7 @@ async (page) => {
       await list.getByRole('button', { name: 'Record use' }).click(); await dlg.locator('input[type=search]').fill('QA Buffer');
       await dlg.getByText('QA Buffer tube').click(); await dlg.getByRole('button', { name: 'Next' }).click();
       await dlg.locator('input[type=number]').waitFor(); await dlg.locator('input[type=number]').fill('2.5');
-      await dlg.getByLabel('The container is now empty').check(); check('slot to free offered', await dlg.getByText('Slot to free').isVisible());
+      check('no slot asked before it is empty', !(await dlg.getByText('Slot to free').isVisible())); await dlg.getByLabel('The container is now empty').check(); check('slot to free offered', await dlg.getByText('Slot to free').isVisible());
       await dlg.getByLabel('Sent to someone else').check(); await dlg.getByLabel('Recipient').fill('Partner lab');
       await dlg.getByRole('button', { name: 'Save' }).click(); await dlg.waitFor({ state: 'detached' });
       const row = list.locator('li', { hasText: 'QA Buffer tube' }).first(); await row.getByText('sent to Partner lab').waitFor();
@@ -90,6 +90,21 @@ async (page) => {
       await p.keyboard.press('Shift+Enter'); await p.waitForTimeout(500); check('Shift+Enter on a person opens no form', (await dlg.count()) === 0);
       await type('QA Lot one'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
       check('Enter still just mentions', (await dlg.count()) === 0 && (await panel(d.one)).used.total === 1);
+    });
+    await step("Consume lowered for a boxed item: where is it now?", async () => {
+      await p.goto(`${BASE}/modules/${d.task}/repositories`);
+      await p.locator('#assignedItems h3').first().waitFor({ timeout: 30000 }); await p.getByText('Expand All').click();
+      await p.getByText('QA Returned lot').first().waitFor({ timeout: 20000 });
+      const cell = p.locator('.ag-row .text-sn-blue', { hasText: /^\s*4 vial\s*$/ }); await cell.click();
+      const m = p.locator('.modal.in, .modal.show').first(); const amount = m.locator('input').first(); await amount.waitFor(); await amount.fill('2'); await m.locator('input').nth(1).fill('not thawed');
+      await m.getByRole('button', { name: 'Save' }).click(); await dlg.locator('select').first().waitFor({ timeout: 15000 });
+      check('no error message behind the form', (await p.getByText(/went wrong/i).count()) === 0); check('comment taken over', (await dlg.getByLabel('Comment').inputValue()) === 'not thawed');
+      await dlg.locator('label', { hasText: 'Container 1 is now' }).locator('select').selectOption('kept'); await dlg.locator('label', { hasText: 'Container 2 is now' }).locator('select').selectOption(`box:${d.box}`);
+      const slots = dlg.locator('label:visible', { hasText: /^Slot/ }); check('Slot only for the container that needs it', (await slots.count()) === 1, await slots.count()); const slot = slots.locator('select'); await slot.locator('option', { hasText: 'QA LN2 box H8' }).waitFor({ state: 'attached' }); await slot.selectOption({ label: 'QA LN2 box H8' });
+      await p.screenshot({ path: `${SHOTS}/where-now.png` });
+      await dlg.getByRole('button', { name: 'Save' }).click(); await dlg.waitFor({ state: 'detached' }); await p.locator('.ag-row', { hasText: '6.00 vial' }).first().waitFor({ timeout: 15000 });
+      await p.waitForTimeout(1000); check('the list is still there', await p.locator('#assignedItems h3').first().isVisible() && await p.locator('.ag-row .text-sn-blue', { hasText: /^\s*2 vial\s*$/ }).last().isVisible());
+      await p.screenshot({ path: `${SHOTS}/after-return.png` });
     });
     await step('Notes-only window, narrow', async () => {
       const w = await p.context().newPage(); w.on('pageerror', (e) => errors.push(e.message)); await w.setViewportSize({ width: 375, height: 700 }); await w.goto(`${url}?obt_popout=notes`);

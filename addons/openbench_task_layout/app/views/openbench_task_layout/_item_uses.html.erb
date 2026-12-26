@@ -7,4 +7,4 @@
     <h2 class="obt-notes__title">Items used</h2>
   </div>
 </div>
-<script src="<%= main_app.obt_asset_path('uses.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/uses.js')).hexdigest[0, 12] %>"></script>
+<%= render 'openbench_task_layout/uses_script' %>

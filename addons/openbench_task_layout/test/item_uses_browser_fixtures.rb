@@ -16,7 +16,8 @@ put = ->(row, *at) { StorageLocationRepositoryRow.create!(repository_row: row, s
 one = item(INV, 5, name: 'QA Lot one slot'); put.(one, 1, 3)
 two = item(INV, 5, name: 'QA Lot two slots'); put.(two, 2, 1); put.(two, 2, 2)
 tube = item(INV, 100, name: 'QA Buffer tube', unit: INV.ml); put.(tube, 3, 3)
+back = item(INV, 8, name: 'QA Returned lot'); assign(t, back); consume!(t, back, 4); put.(back, 9, 1)
 OpenbenchTaskLayout.with_note_writer { t.update!(description: '<p>First line</p><p>Second line</p>') }
 File.write(Rails.root.join('tmp/obt-uses-browser.json'), { email: U.email, email2: mate.email, password: PASSWORD, task: t.id, box: box.id,
-  one: one.id, two: two.id, tube: tube.id }.to_json, perm: 0o600)
+  one: one.id, two: two.id, tube: tube.id, back: back.id, repo: INV.repo.id }.to_json, perm: 0o600)
 puts 'fixtures ready'

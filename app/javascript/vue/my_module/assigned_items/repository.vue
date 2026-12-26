@@ -456,8 +456,14 @@ export default {
         }).then(() => {
           this.reloadingTable = true;
           this.submitting = false;
-        }).catch(() => {
+        }).catch((error) => {
           this.submitting = false;
+          // An item kept in boxes: the add-on asks where the returned containers are now and saves (uses.js)
+          const question = error.response?.data?.obt_return;
+          if (question && window.obtUses) {
+            window.obtUses.returned(question).then((saved) => { if (saved) this.reloadingTable = true; });
+            return;
+          }
           HelperModule.flashAlertMsg(this.i18n.t('errors.general'), 'danger');
         });
       }

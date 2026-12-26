@@ -169,6 +169,7 @@ module OpenbenchTaskLayout
           # recorded uses of inventory items (item_uses.rb)
           get 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#index', format: false, as: :obt_task_uses, constraints: { id: /\d+/ }
           get 'tasks/:id/uses/form', to: 'openbench_task_layout/item_uses#form', format: false, constraints: { id: /\d+/ }
+          get 'tasks/:id/free_slots', to: 'openbench_task_layout/item_uses#slots', format: false, constraints: { id: /\d+/ }
           post 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#create', format: false, constraints: { id: /\d+/ }
           get 'uses/:use_id/undo_form', to: 'openbench_task_layout/item_uses#undo_form', format: false, constraints: { use_id: /\d+/ }
           post 'uses/:use_id/undo', to: 'openbench_task_layout/item_uses#undo', format: false, constraints: { use_id: /\d+/ }

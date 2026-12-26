@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Recorded uses of inventory items: the "Used..." / "Record use" form, the Undo form and the "Items used" list on the task page.
-// window.obtUses.record({ taskId, item }) -> the saved use, or null when cancelled. Server: item_uses_controller.rb. Text only, never HTML.
+// window.obtUses.record({ taskId, item }) -> the saved use, or null when cancelled; .returned(question): "Where is it now?" after Consume. Server: item_uses_controller.rb. Text only, never HTML.
 (function () {
   if (window.obtUses) return;
   var RED = '#b42318', GREY = 'color:#667085;font-size:12px;overflow-wrap:anywhere';
@@ -21,7 +21,8 @@
     input.style.cssText += ';display:block;width:100%;margin-top:4px;font-weight:400';
     if (input.type !== 'checkbox') input.classList.add('sci-input-field');
     if (hint) l.append(el('span', hint, GREY + ';font-weight:400'));
-    return l;
+    var wrap = el('div'); wrap.append(l);   // `hidden` works on this one: the label's own display would win over it
+    return wrap;
   }
   function choice(options) {
     var s = el('select');
@@ -48,7 +49,7 @@
     return fetch(url, o).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) {
         if (r.ok && j) return j;
-        throw { text: (j && j.obt_message) || 'The server answered with an error (' + r.status + ').', lost: r.ok || r.status >= 500 };
+        throw { text: (j && j.obt_message) || 'The server answered with an error (' + r.status + ').', lost: r.ok || r.status >= 500, stale: r.status === 409 };
       });
     }, function () { throw { text: 'No answer from the server.', lost: true }; });
   }
@@ -71,7 +72,7 @@
     }, function (error) {
       if (!d.isConnected && error.lost) return new Promise(function (again) { setTimeout(again, 3000); }).then(function () { free(); return settle(save, d); });
       free();
-      if (!d.isConnected) window.alert('The last entry was not saved. ' + error.text);
+      if (!d.isConnected) window.alert((error.unsure ? '' : 'The last entry was not saved. ') + error.text);
       throw error;
     });
   }
@@ -88,7 +89,7 @@
       // While an answer is pending nothing closes; after a lost answer only on purpose: the use may be saved, a new form would take stock again.
       var leave = function () {
         if (busy) return false;
-        if (lost && !window.confirm('This may already be saved. Close anyway? Then look in "Items used" on the task before you record it again.')) return false;
+        if (lost && !window.confirm('This may already be saved. Close anyway? Then look on the task what was saved before you enter it again.')) return false;
         if (lost) {
           document.dispatchEvent(new CustomEvent('obt:uses-changed'));
           var root = document.getElementById('obt-uses');   // the Notes-only window hides the list: here it is needed
@@ -181,6 +182,60 @@
     });
   }
 
+  function slotKey(x) { return JSON.stringify([x.location_id, x.position]); }
+  // One question per container: where is it now? f: { task, places, boxes }; own(i): more answers for container i; chosen(i): preselected.
+  // Returns a function that gives { slots, outside, kept }.
+  function places(body, say, f, own, chosen) {
+    var rows = [];
+    for (var i = 0; i < f.places; i++) (function (i) {
+      var mine = own(i), first = choice((mine.length || f.boxes.length ? [['', 'Choose…']] : []).concat(mine, [['outside', 'Not in a box']],
+        f.boxes.map(function (b) { return ['box:' + b.id, 'In another slot of ' + b.name + '…']; })));
+      first.required = true;
+      if (chosen(i)) first.value = chosen(i);
+      var second = choice([]), more = field('Slot', second), latest = 0; more.hidden = true;
+      first.addEventListener('change', function () {
+        var m = /^box:(\d+)$/.exec(first.value); more.hidden = !m; second.required = !!m; second.replaceChildren(); var asked = ++latest;
+        if (!m) return;
+        ask('/obt/tasks/' + f.task + '/free_slots?box=' + m[1]).then(function (r) {
+          if (asked !== latest) return;
+          second.append.apply(second, choice([['', r.free.length ? 'Choose…' : 'This box is full']].concat(r.free.map(function (x) { return [slotKey(x), x.label]; }))).children);
+        }, function (e) { say(e.text); });
+      });
+      body.append(field(f.places > 1 ? 'Container ' + (i + 1) + ' is now' : 'The container is now', first), more);
+      rows.push(function () { return /^box:/.test(first.value) ? second.value : first.value; });
+    })(i);
+    return function () {
+      var now = rows.map(function (r) { return r(); }), count = function (v) { return now.filter(function (x) { return x === v; }).length; };
+      return { outside: count('outside'), kept: count('kept'), slots: now.filter(function (x) { return x !== 'outside' && x !== 'kept'; })
+        .map(function (x) { var s = JSON.parse(x); return { location_id: s[0], position: s[1] }; }) };
+    };
+  }
+
+  // Core's Consume was lowered for an item kept in boxes (stock_consumption.rb): stock and slots are saved together, to Consume's own address.
+  function returned(f) {
+    if (waiting()) return Promise.resolve(null);
+    return dialog('Where is it now?', 'Save', function (body, setSave, say) {
+      var unsure = false, comment = el('input');
+      body.append(el('div', f.name + ': ' + f.text + ' back in stock', 'font-weight:600;margin:0 0 12px;overflow-wrap:anywhere'));
+      var now = places(body, say, f, function () { return f.shown.length ? [['kept', 'Still in its slot: the boxes are right']] : []; },
+                       function () { return null; });
+      var old = f.shown.map(function (x) { var c = check(x.label); c.id = x.id; return c; });
+      if (old.length) {
+        var box = el('fieldset', null, 'max-height:160px;overflow:auto;margin:0 0 12px;border:0;padding:0');
+        box.append(el('legend', 'Old slots that are empty now (tick to free them)', 'font-size:inherit;font-weight:600;border:0;margin:0 0 4px')); old.forEach(function (c) { c.label.style.marginBottom = '4px'; box.append(c.label); }); body.append(box);
+      }
+      comment.maxLength = 1000; comment.required = true; comment.value = f.comment; body.append(field('Comment', comment, 'Why it comes back.'));
+      setSave(function () {
+        return ask(f.url, { stock_consumption: f.total, comment: comment.value,
+          places: Object.assign({ freed: old.filter(function (c) { return c.box.checked; }).map(function (c) { return c.id; }) }, now()) }).then(function () { return true; }, function (e) {
+          // sent again after a lost answer it is refused as outdated if the first one was saved: never counted twice
+          if (unsure && e.stale) throw { text: 'The stock or the box has changed meanwhile, perhaps by this entry. Close this form and look at the consumed amount.', unsure: true };
+          unsure = unsure || !!e.lost; throw e;
+        });
+      });
+    });
+  }
+
   function undo(use) {
     if (waiting()) return Promise.resolve(null);
     return dialog('Undo this use', 'Undo', function (body, setSave, say) {
@@ -189,33 +244,15 @@
         body.replaceChildren(el('div', f.item + ' (' + f.text + ')', 'font-weight:600;margin:0 0 12px;overflow-wrap:anywhere'));
         var reason = choice([['', 'Choose…'], ['mistake', 'Recorded by mistake'], ['returned', 'It went back unused']]); reason.required = true;
         body.append(field('Why', reason, 'Taken out and then thrown away is a use: do not undo it, write it in a comment.'));
-        var rows = [];
-        for (var i = 0; i < f.places; i++) (function (i) {
-          var old = f.freed[i], here = [];
-          var first = choice((f.freed.length || f.boxes.length || f.unknown ? [['', 'Choose…']] : []).concat(
-            f.freed.filter(function (x) { return x.free; }).map(function (x) { return [JSON.stringify([x.location_id, x.position]), 'Back in ' + x.label]; }),
-            f.unknown ? [['kept', 'Still in its slot: the boxes were right']] : [], [['outside', 'Not in a box']], f.boxes.map(function (b) { return ['box:' + b.id, 'In another slot of ' + b.name + '…']; })));
-          first.required = true;
-          if (old && old.free) first.value = JSON.stringify([old.location_id, old.position]);
-          var second = choice([]), more = field('Slot', second); more.hidden = true;
-          first.addEventListener('change', function () {
-            var m = /^box:(\d+)$/.exec(first.value); more.hidden = !m; second.required = !!m; second.replaceChildren(); here = [];
-            if (!m) return;
-            ask('/obt/uses/' + use.id + '/undo_form?box=' + m[1]).then(function (r) {
-              if (first.value !== m[0]) return;
-              second.append.apply(second, choice([['', r.free.length ? 'Choose…' : 'This box is full']].concat(r.free.map(function (x) { return [JSON.stringify([x.location_id, x.position]), x.label]; }))).children);
-            }, function (e) { say(e.text); });
-          });
-          body.append(field(f.places > 1 ? 'Container ' + (i + 1) + ' is now' : 'The container is now', first), more);
-          rows.push(function () { return /^box:/.test(first.value) ? second.value : first.value; });
-        })(i);
+        var now = places(body, say, f, function (i) {
+          return f.freed.filter(function (x) { return x.free; }).map(function (x) { return [slotKey(x), 'Back in ' + x.label]; })
+            .concat(f.unknown ? [['kept', 'Still in its slot: the boxes were right']] : []);
+        }, function (i) { return f.freed[i] && f.freed[i].free ? slotKey(f.freed[i]) : null; });
         var comment = el('input'); comment.maxLength = 1000; body.append(field('Comment (optional)', comment));
         body.append(el('div', 'The text in the note stays as it is: correct it there.', GREY));
         reason.focus();
         setSave(function () {
-          var now = rows.map(function (r) { return r(); });
-          return ask('/obt/uses/' + use.id + '/undo', { reason: reason.value, comment: comment.value, outside: now.filter(function (x) { return x === 'outside'; }).length,
-            kept: now.filter(function (x) { return x === 'kept'; }).length, slots: now.filter(function (x) { return x !== 'outside' && x !== 'kept'; }).map(function (x) { var s = JSON.parse(x); return { location_id: s[0], position: s[1] }; }) });
+          return ask('/obt/uses/' + use.id + '/undo', Object.assign({ reason: reason.value, comment: comment.value }, now()));
         });
       }).catch(function (e) { body.replaceChildren(); say(e.text || String(e)); });
     });
@@ -229,11 +266,11 @@
         var q = el('input'), list = el('div', null, 'max-height:300px;overflow:auto'), latest = 0; q.type = 'search'; q.autocomplete = 'off';
         body.append(field('Item name or ID', q), list);
         var search = function () {
-          var mine = ++latest; chosen = null; setSave(null);
+          var asked = ++latest; chosen = null; setSave(null);
           fetch(searchUrl + '?task_id=' + taskId + '&q=' + encodeURIComponent(q.value.trim()), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
             .then(function (j) {
-              if (mine !== latest) return;
+              if (asked !== latest) return;
               var items = j.inventory || [];
               list.replaceChildren.apply(list, items.length ? items.map(function (i) {
                 var l = el('label', null, 'display:flex;gap:8px;margin:0;padding:6px 0;cursor:pointer;overflow-wrap:anywhere'), radio = el('input'); radio.type = 'radio'; radio.name = 'obt-item';
@@ -280,9 +317,9 @@
     var latest = 0;
     function load(then) {
       if (typeof then === 'function') unseen.push(then); // (as a click handler it gets the event)
-      var mine = ++latest;                                // an older answer never replaces a newer one
+      var asked = ++latest;                                // an older answer never replaces a newer one
       ask('/obt/tasks/' + taskId + '/uses' + (all ? '?all=1' : '')).then(function (j) {
-        if (mine !== latest) return;
+        if (asked !== latest) return;
         add.hidden = !j.can_record;
         rows.replaceChildren.apply(rows, j.uses.length ? j.uses.map(function (u) { return line(u, j.can_record); }) : [el('li', 'Nothing recorded yet.', 'list-style:none;' + GREY)]);
         if (j.uses.length < j.total) rows.append(button('Show all', 'light', function () { all = true; load(); }));
@@ -307,5 +344,5 @@
   });
   document.addEventListener('turbolinks:load', list);
   if (document.readyState !== 'loading') list(); else document.addEventListener('DOMContentLoaded', list);
-  window.obtUses = { record: record };
+  window.obtUses = { record: record, returned: returned };
 })();

@@ -21,6 +21,7 @@
             var data;
             try { data = typeof this.response === 'object' ? this.response : JSON.parse(this.responseText); } catch (e) { return; }
             if (!data || data.obt_stock_conflict !== true || !data.obt_message) return;
+            if (data.obt_return && window.obtUses) return;   // a question: the page opens the form (assigned_items/repository.vue)
             setTimeout(function () {
               if (window.HelperModule && HelperModule.flashAlertMsg) HelperModule.flashAlertMsg(escapeHtml(data.obt_message), 'danger');
             }, 0);

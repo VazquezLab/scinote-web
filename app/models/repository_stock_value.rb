@@ -105,11 +105,19 @@ class RepositoryStockValue < ApplicationRecord
 
   def data_different?(new_data)
     (new_data[:amount].present? && BigDecimal(new_data[:amount].to_s) != amount) ||
-      (new_data[:unit_item_id].present? && new_data[:unit_item_id] != repository_stock_unit_item_id)
+      (new_data[:unit_item_id].present? && new_data[:unit_item_id] != repository_stock_unit_item_id) ||
+      (new_data.key?(:low_stock_threshold) && low_stock_threshold_different?(new_data[:low_stock_threshold]))
+  end
+
+  # What is not a number counts as different, so that saving it gives the validation error.
+  def low_stock_threshold_different?(value)
+    value.to_s.blank? ? !low_stock_threshold.nil? : BigDecimal(value.to_s) != low_stock_threshold
+  rescue ArgumentError
+    true
   end
 
   def update_data!(new_data, user, preview: false)
-    self.low_stock_threshold = new_data[:low_stock_threshold].presence if new_data.key?(:low_stock_threshold)
+    self.low_stock_threshold = new_data[:low_stock_threshold].to_s.presence if new_data.key?(:low_stock_threshold)
     self.repository_stock_unit_item = repository_cell
                                       .repository_column
                                       .repository_stock_unit_items

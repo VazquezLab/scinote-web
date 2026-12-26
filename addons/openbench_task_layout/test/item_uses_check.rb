@@ -228,7 +228,7 @@ section 'Undo' do
   use = id_of(record(t, row, amount: '2', outside: 1, slots: [place.id]))
   form = json(WEB.call(:get, "/obt/uses/#{use}/undo_form"))
   check 'undo form', form['places'] == 2 && form['freed'].map { |f| f.values_at('label', 'free') } == [["#{bx.name} A1", true]] && form['boxes'].any? { |b| b['id'] == bx.id }, form
-  free = json(WEB.call(:get, "/obt/uses/#{use}/undo_form?box=#{bx.id}"))['free']
+  free = json(WEB.call(:get, "/obt/tasks/#{t.id}/free_slots?box=#{bx.id}"))['free']
   check 'free slots of a box', free.size == 99 && free.none? { |f| f['position'] == [9, 9] }, free.size
   full = [{ location_id: bx.id, position: [1, 1] }]
   refuses('no reason', row) { undo(use, reason: '', slots: full, outside: 1) }
@@ -263,8 +263,43 @@ section "Core's Consume" do
   boxed = item(INV, 10); assign(t, boxed); consume!(t, boxed, 2); put(boxed, box, [1, 1])
   refuses('boxed item: no increase (web)', boxed) { web_consume(consume_url(t, INV, boxed), 3) }
   refuses('boxed item: no increase (REST)', boxed) { rest_consume(t, boxed, 3, rev(boxed)) }
-  refuses('decrease needs a comment', boxed) { web_consume(consume_url(t, INV, boxed), 1) }
-  check 'decrease with a comment', web_consume(consume_url(t, INV, boxed), 0, 'back in the box').code == '200' && amount(boxed) == 10.0
+  bx2 = box; back = ->(total, comment = 'not thawed', row: boxed, url: consume_url(t, INV, row), **places) { WEB.call(:post, url, { stock_consumption: total, comment: comment, places: places }) }
+  refuses('decrease: the page asks where they are', boxed) { web_consume(consume_url(t, INV, boxed), 0, 'x') }
+  ask = json(web_consume(consume_url(t, INV, boxed), 0, 'x'))['obt_return']
+  check 'and gets what it needs', ask.values_at('places', 'text', 'total', 'comment') == [2, '2 vials', '0', 'x'] && ask['shown'].size == 1 && ask['url'].include?('obt_stock_revision') && ask['boxes'].any? { |b| b['id'] == bx2.id }, ask
+  refuses('one answer missing', boxed) { back.(0, outside: 1) }
+  refuses('no comment', boxed) { back.(0, '', outside: 2) }
+  refuses('more kept than the boxes show', boxed) { back.(0, kept: 2) }
+  other = item(INV, 1); put(other, bx2, [5, 5])
+  refuses('taken slot: stock stays too', boxed, 409) { back.(0, slots: [{ location_id: bx2.id, position: [1, 1] }, { location_id: bx2.id, position: [5, 5] }]) }
+  refuses('slot outside the grid', boxed) { back.(1, slots: [{ location_id: bx2.id, position: [11, 1] }]) }
+  refuses('places do not allow an increase', boxed) { back.(3, outside: 1) }
+  old = consume_url(t, INV, boxed); res = back.(1, slots: [{ location_id: bx2.id, position: [2, 3] }])
+  led = RepositoryLedgerRecord.order(:id).last
+  check 'stock and slot in one save, place in the ledger', res.code == '200' && [amount(boxed), used(t, boxed)] == [9.0, 1.0] && slots(boxed).last == [bx2.id, [2, 3]] && led.comment == "not thawed (now: #{S.label(bx2, [2, 3])})", [res.body, led.comment]
+  refuses('sent twice: outdated, no second vial', boxed, 409) { back.(1, url: old, slots: [{ location_id: bx2.id, position: [2, 4] }]) }
+  refuses('REST: asked too', boxed) { rest_consume(t, boxed, 0, rev(boxed)) }
+  rest = API.call(:patch, "#{task_items_path(t)}/#{boxed.id}", { data: { type: 'inventory_items', id: boxed.id.to_s, attributes: { stock_consumption: 0, stock_revision: rev(boxed), stock_consumption_comment: 'back', stock_return: { kept: 1 } } } })
+  check 'REST with stock_return', rest.code == '200' && amount(boxed) == 10.0 && slots(boxed).size == 2, rest.body[0, 300]
+  full = item(INV, 2); assign(t, full); consume!(t, full, 1); put(full, bx2, [7, 1]); put(full, bx2, [7, 2])
+  refuses('old slot still shown: no second one', full) { back.(0, row: full, slots: [{ location_id: bx2.id, position: [7, 3] }]) }
+  refuses('nor "not in a box" with the old slot still taken', full) { back.(0, row: full, outside: 1) }
+  keys = slots(full) && StorageLocationRepositoryRow.where(repository_row_id: full.id).order(:id).pluck(:id)
+  moved = item(INV, 1); assign(t, moved); consume!(t, moved, 1); at = put(moved, bx2, [6, 1])
+  check 'moved: old slot freed, new one filled, in one save', back.(0, row: moved, freed: [key(at.id)], slots: [{ location_id: bx2.id, position: [6, 2] }]).code == '200' && slots(moved) == [[bx2.id, [6, 2]]] && amount(moved) == 1.0
+  refuses('old slot that is no longer there', full, 409) { back.(0, row: full, freed: ["#{keys[0]}-#{bx2.id}-9-9"], outside: 1) }
+  wrong = consume_url(t, INV, full).sub("/repositories/#{INV.repo.id}/", "/repositories/#{inventory.repo.id}/")
+  refuses('another inventory in the address', full, 409) { back.(0, row: full, url: wrong, kept: 1) }
+  raced = item(INV, 2); assign(t, raced); consume!(t, raced, 1); pl = put(raced, bx2, [10, 1]); url = consume_url(t, INV, raced); taken = Queue.new; go = Queue.new
+  mate = Thread.new { ActiveRecord::Base.connection_pool.with_connection { ActiveRecord::Base.transaction { pl.discard; taken << 1; go.pop } } }
+  taken.pop; mine = Thread.new { back.(0, row: raced, url: url, kept: 1) }; sleep 1; held = mine.alive?; go << 1; mate.join
+  check 'slot emptied during the save: "still in its slot" is refused', held && mine.value.code == '422' && amount(raced) == 1.0, mine.value.body[0, 200]
+  check 'still in its slot', back.(0, row: full, kept: 1).code == '200' && slots(full).size == 2 && amount(full) == 2.0
+  tube = item(INV, 10, unit: INV.ml); assign(t, tube); consume!(t, tube, 4); spot = put(tube, bx2, [8, 1])
+  refuses('measured, in its slot: comment only', tube) { web_consume(consume_url(t, INV, tube), 3) }
+  check 'and then saved without a question', web_consume(consume_url(t, INV, tube), 3, 'spilled less').code == '200' && amount(tube) == 7.0 && slots(tube).size == 1
+  gone = item(INV, 5); assign(t, gone); consume!(t, gone, 1); was = put(gone, bx2, [9, 1]); url = consume_url(t, INV, gone); was.discard
+  check 'slot emptied by a colleague meanwhile: the answer still counts', back.(0, row: gone, url: url, slots: [{ location_id: bx2.id, position: [9, 2] }]).code == '200' && slots(gone) == [[bx2.id, [9, 2]]], slots(gone)
   lots = inventory; lots.repo.update!(name: 'cell_lots'); lot = item(lots, 5); assign(t, lot)
   refuses('grid-managed inventory with an empty map', lot) { web_consume(consume_url(t, lots, lot), 1) }
   check 'but Record use works', record(t, lot).code == '200' && amount(lot) == 4.0

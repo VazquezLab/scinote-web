@@ -41,6 +41,16 @@ module OpenbenchTaskLayout
       def http_status = :conflict
     end
 
+    # Refused until the person answers a question; `extra` tells the page what to ask.
+    class Question < Refused
+      attr_reader :extra
+
+      def initialize(message, extra)
+        super(message)
+        @extra = extra
+      end
+    end
+
     module_function
 
     # Re-entrant; released at commit or rollback. Must run inside a transaction.
@@ -124,14 +134,14 @@ module OpenbenchTaskLayout
       if controller.is_a?(::Api::ApiController)
         controller.render json: { errors: [{ id: controller.request.uuid, status: Rack::Utils.status_code(refusal.http_status),
                                              title: 'Refused by the inventory guards', detail: text }],
-                                  obt_stock_conflict: true, obt_message: text }, status: refusal.http_status
+                                  obt_stock_conflict: true, obt_message: text }.merge(refusal.try(:extra) || {}), status: refusal.http_status
       elsif controller.is_a?(::Users::Settings::TeamsController)
         controller.flash[:error] = text
         controller.redirect_to controller.main_app.teams_path
       else
         html = ERB::Util.html_escape(text).to_str
         controller.render json: { obt_stock_conflict: true, obt_message: text, message: html, flash: html, error: html,
-                                  errors: [html] }, status: refusal.http_status
+                                  errors: [html] }.merge(refusal.try(:extra) || {}), status: refusal.http_status
       end
     end
 

@@ -34,18 +34,20 @@ module OpenbenchTaskLayout
       end
     end
 
-    # The places a container can go back to: the slots it left, and the free slots of any box of the team (box=<id>).
-    def undo_form
-      boxes = ::StorageLocation.kept.where(team: @task.team, container: true).where("metadata->>'display_type' = 'grid'").order(:name, :id)
-      box = boxes.find_by(id: params[:box]) if params[:box].present?
-      return render json: { free: box ? free_slots(box) : [] } if params[:box].present?
+    # Free slots of one box of the team (Undo, and containers returned through Consume).
+    def slots
+      box = ::StorageLocation.kept.find_by(id: params[:box], team: @task.team, container: true)
+      render json: { free: box ? free_slots(box) : [] }
+    end
 
+    # The places a container can go back to: the slots it left, and the team's boxes.
+    def undo_form
       freed = @use.slots.map do |slot|
         home = ::StorageLocation.kept.find_by(id: slot['location_id'])
         slot.slice('location_id', 'position', 'label').merge(free: home && ItemUses.box_readable?(current_user, @task.team, home) ? free_slots(home).any? { |free| free[:position] == slot['position'] } : false)
       end
       render json: { text: ItemUses.text(@use), item: @use.item_name, places: ItemUses.places_to_fill(@use), freed: freed, unknown: @use.unknown_quantity,
-                     boxes: boxes.pluck(:id, :name).map { |id, name| { id: id, name: name } } }
+                     task: @task.id, boxes: ItemUses.boxes(@task.team) }
     end
 
     def undo

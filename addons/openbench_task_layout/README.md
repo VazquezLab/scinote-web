@@ -190,8 +190,11 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   edited: *Undo* returns the stock, puts the tube back in a slot (or leaves it: "still in its slot") and keeps the use, marked; everyone in the team may undo, also in an archived task. The sentence in the note is only text; the use is the
   record. Items counted in containers (`OBT_CONTAINER_UNITS`, default `vial,tube,bottle`) are taken in whole numbers, each from a slot, from
   outside the box, or from "slot not known" (always saves; the item is flagged until the box is right). In `OBT_GRID_INVENTORIES` (default
-  `Cell_Lots,Samples`) the slots are always asked. `Status` Hold or Closed: refused. An item with stock 0 can only be used without an amount, and only with *Monitor stock* off. Core's own Consume on a boxed item needs a comment
-  when it lowers the stock, and the slot is then corrected on the box page. Code: `item_uses.rb`, `item_uses_controller.rb`, `vendor/assets/obt/uses.js`, table
+  `Cell_Lots,Samples`) the slots are always asked. `Status` Hold or Closed: refused. An item with stock 0 can only be used without an amount, and only with *Monitor stock* off. Core's own Consume on a boxed item cannot be
+  raised (use *Record use*). When it is lowered, the page asks for every returned container where it is now (still in its slot, a free slot, not in
+  a box) and saves stock, slots and comment together; a measured tube still in its slot needs only the comment. REST sends the answer as
+  `stock_return: { slots: [{ location_id, position: [row, column] }], outside, kept, freed }` (`freed`: old slots to empty,
+  as listed in the refusal) Code: `item_uses.rb`, `item_uses_controller.rb`, `vendor/assets/obt/uses.js`, table
   `obt_item_uses`. Checks: `test/item_uses_check.rb`, `test/item_uses_browser_check.js`.
 - **Monitor stock and the low-stock alert.** Every item card with stock has the switch *Monitor stock* (on by default, anyone in the team may
   change it, table `obt_item_monitoring`). On: one alert each time the stock falls to its threshold, 0 included, sent after the save
@@ -511,8 +514,10 @@ Recorded uses, monitoring and reports: `RepositoryStockValue` (`amount`, `low_st
 layout `fluid`, `RepositoryCell.create_with_value!`, `PermissionExtends`, `team_assignments` / `user_assignments` of projects, experiments, tasks and inventories.
 
 Also `RepositoryRowsController#show` (`CardTeam` in `where_used.rb`: the card opens in the task's team), `StorageLocationsController#update` / `#move`
-with `check_read_permissions` and `check_manage_permissions`, and the columns named `Status` and `Move_By`. Known core gap: a REST change of only
-`low_stock_threshold` is ignored (core compares amount and unit); set the threshold in the stock dialog.
+with `check_read_permissions` and `check_manage_permissions`, and the columns named `Status` and `Move_By`.
+Core edits: `RepositoryStockValue#data_different?` (a REST change of only `low_stock_threshold` is saved) and the `catch` of `updateConsume` in
+`app/javascript/vue/my_module/assigned_items/repository.vue` (opens `obtUses.returned` for the answer `obt_return`; `uses.js` is
+loaded by an override of `my_modules/_header`).
 
 The storage slot guard (`storage_slots.rb` + the `obt_storage_slot_unique` index) relies on core's
 `storage_location_repository_rows` table (`storage_location_id`, `metadata` jsonb with `position` = `[column, row]`,

@@ -143,13 +143,15 @@ module OpenbenchTaskLayout
       ActiveSupport::IsolatedExecutionState[:obt_item_use] = before
     end
 
-    # Called under the gate, before core changes the task's total.
-    def check_native!(assignment, total, comment)
-      return if ActiveSupport::IsolatedExecutionState[:obt_item_use]
+    # Called under the gate, before core changes the task's total. Returns the comment to save.
+    # places: { slots:, outside:, kept:, freed: } where returned containers of a boxed item are now, and old slots to free; nil = not said, the page then asks (REST:
+    # `stock_return`).
+    def check_native!(assignment, total, comment, user: nil, places: nil)
+      return comment if ActiveSupport::IsolatedExecutionState[:obt_item_use]
 
       item = assignment.repository_row
       before = assignment.stock_consumption.to_d
-      return if total == before
+      return comment if total == before
 
       recorded = ItemUse.live.where(task_id: assignment.my_module_id, item_id: item.id).sum(:amount)
       if total < recorded
@@ -159,13 +161,78 @@ module OpenbenchTaskLayout
       if total > before
         status = blocked_status(item)
         raise Refused, "#{item.name} is set to #{status}. Nothing was saved." if status
-        return unless grid_managed?(item)
+        return comment unless grid_managed?(item)
 
         raise Refused, "#{item.name} is kept in boxes: use \"Record use\" in \"Items used\" on the task, so its slot is freed too. " \
                        'Nothing was saved.'
-      elsif comment.blank? && grid_managed?(item)
-        raise Refused, "Say in the comment where #{item.name} is now, and correct its box on the storage page. Nothing was saved."
       end
+      return comment unless places || grid_managed?(item) # an answer always counts, also when a colleague emptied the slot meanwhile
+
+      amount = before - total
+      if places.nil? && returned_containers(item, amount).positive?
+        raise StockGate::Question.new("Say for each returned container of #{item.name} where it is now (REST: stock_return with slots, outside, " \
+                                      'kept, freed). Nothing was saved.', obt_return: return_form(assignment.my_module, item, amount))
+      end
+      raise Refused, "Say in the comment why #{item.name} comes back. Nothing was saved." if comment.blank?
+
+      places ? return!(user, assignment.my_module, item, amount, places, comment) : comment
+    end
+
+    # --- containers that come back through Consume ----------------------------------------------------------------------------------
+
+    # How many need an answer: every whole container; for a measured (or broken) amount the tube itself, unless the boxes show it already.
+    def returned_containers(item, amount)
+      return amount.to_i if counted?(stock(item)&.unit) && amount.frac.zero?
+
+      placements(item).any? ? 0 : 1
+    end
+
+    def return_form(task, item, amount)
+      unit = stock(item)&.unit
+      { task: task.id, name: item.name, text: amount_text(amount, unit), places: returned_containers(item, amount),
+        shown: placements(item).map { |place| { id: slot_key(place), label: label(place.storage_location, place.metadata['position']) } }, boxes: boxes(task.team) }
+    end
+
+    # Every box with a grid of the team: [{ id:, name: }]
+    def boxes(team)
+      ::StorageLocation.kept.where(team: team, container: true).where("metadata->>'display_type' = 'grid'").order(:name, :id)
+                       .pluck(:id, :name).map { |id, name| { id: id, name: name } }
+    end
+
+    def places_param(value)
+      return unless value.respond_to?(:permit)
+
+      given = value.permit(:outside, :kept, freed: [], slots: [:location_id, { position: [] }])
+      { slots: Array(given[:slots]).map { |slot| slot_param(slot) }, outside: whole(given[:outside]), kept: whole(given[:kept]),
+        freed: Array(given[:freed]).map(&:to_s).uniq }
+    end
+
+    def slot_param(slot) = { location_id: whole(slot[:location_id]), position: Array(slot[:position]).map { |n| whole(n) } }
+
+    # Puts them in their slots, in the caller's transaction. Returns the comment with the places added.
+    def return!(user, task, item, amount, places, comment)
+      count = returned_containers(item, amount)
+      if places[:slots].size + places[:outside] + places[:kept] != count
+        raise Refused, "#{count} returned containers need an answer where they are now. Nothing was saved. Open Consume again."
+      end
+      # Nobody moves or removes them until this is saved.
+      ::StorageLocationRepositoryRow.kept.where(repository_row_id: item.id).order(:id).lock.load
+      ActiveRecord::Base.lease_connection.clear_query_cache
+      freed = places[:freed].map { |key| free_slot!(user, task, item, key)[:label] }
+      shown = placements(item).size
+      raise Refused, "The boxes show only #{shown} of #{item.name}. Nothing was saved." if places[:kept] > shown
+
+      balance = stock(item)
+      if counted?(balance.unit) && places[:kept] < count && shown + places[:slots].size + places[:outside] > balance.amount + amount
+        raise Refused, "The boxes would then show more of #{item.name} than there is: an old slot is still taken. Choose \"Still in its slot\", " \
+                       'or tick the old slot to free it. Nothing was saved.'
+      end
+
+      now = places[:slots].map { |slot| fill_slot!(user, task, item, slot)[:label] }
+      now << "#{places[:outside]} not in a box" if places[:outside].positive?
+      now << "#{places[:kept]} still in its slot" if places[:kept].positive?
+      now << "freed: #{freed.join(', ')}" if freed.any?
+      now.empty? ? comment : "#{comment} (now: #{now.join(', ')})"
     end
 
     # --- recording ---------------------------------------------------------------------------------------------------------------
@@ -325,7 +392,7 @@ module OpenbenchTaskLayout
       comment = short_text(comment)
       outside = whole(outside)
       kept = whole(kept)
-      slots = slots.map { |slot| { location_id: whole(slot[:location_id]), position: Array(slot[:position]).map { |n| whole(n) } } }
+      slots = slots.map { |slot| slot_param(slot) }
       StockGate.transaction do
         use = ItemUse.lock.find(use.id)
         next use if use.undone?

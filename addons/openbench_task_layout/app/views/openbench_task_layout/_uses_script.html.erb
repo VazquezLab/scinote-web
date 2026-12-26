@@ -1,0 +1,2 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<script src="<%= main_app.obt_asset_path('uses.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/uses.js')).hexdigest[0, 12] %>"></script>

@@ -416,7 +416,10 @@ section '12. Unchanged' do
   check 'task protocol saved as template with its items', kept.persisted? && kept.protocol_repository_rows.pluck(:repository_row_id) == [row.id]
   check 'copies wrote no consumption record', RepositoryLedgerRecord.where(reference_type: 'MyModuleRepositoryRow').count == before + 1
   threshold = rest_cell(INV, row, { low_stock_threshold: 2, amount: '' })
-  check 'threshold alone needs no revision (REST: core ignores it as before)', %w(200 204).include?(threshold.code), threshold.body
+  check 'REST: threshold alone is saved, stock untouched, no revision needed', threshold.code == '200' && value(row).low_stock_threshold == 2 && amount(row) == 9, threshold.body
+  check 'the same again: nothing to do', rest_cell(INV, row, { low_stock_threshold: '2.0' }).code == '204'
+  check 'not a number, below 0: refused', ['x', '2junk', true, false, -1].all? { |v| rest_cell(INV, row, { low_stock_threshold: v }).code.start_with?('4') } && value(row).low_stock_threshold == 2
+  check 'cleared', rest_cell(INV, row, { low_stock_threshold: '' }).code == '200' && value(row).low_stock_threshold.nil?
   err = link(t, row).update!(stock_consumption: 5) && nil rescue $!
   check 'consumption cannot be written around Consume', err.is_a?(OpenbenchTaskLayout::StockGate::Refused) && used(t, row) == 1
 end

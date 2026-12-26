@@ -27,13 +27,18 @@ module OpenbenchTaskLayout
       def update_consumption
         StockGate.request(self) do
           row = @my_module.my_module_repository_rows.find_by(id: params[:module_row_id])
-          raise StockGate::StaleStock, 'This item is no longer assigned to the task. Nothing was saved.' unless row
+          raise StockGate::StaleStock, 'This item is no longer assigned to the task. Nothing was saved.' unless row && row.repository_row.repository_id == @repository.id
 
           before = row.stock_consumption
-          row.consume_stock(current_user, params[:stock_consumption], params[:comment], revision: params[:obt_stock_revision])
-          log_activity(row, before, params[:comment])
+          row.consume_stock(current_user, params[:stock_consumption], params[:comment], revision: params[:obt_stock_revision],
+                                                                                              places: ItemUses.places_param(params[:places]))
+          log_activity(row, before, row.comment)
           protocol_consumption_notification(params[:comment], row)
           render json: {}, status: :ok
+        rescue StockGate::Question => e
+          # The page asks where the containers are now and posts to the same address again.
+          e.extra[:obt_return].merge!(url: request.fullpath, total: params[:stock_consumption].to_s, comment: params[:comment].to_s)
+          raise
         end
       end
     end

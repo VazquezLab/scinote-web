@@ -197,7 +197,8 @@ module OpenbenchTaskLayout
     end
 
     module Consume
-      def consume_stock(user, amount, comment = nil, revision: nil)
+      # places: where returned containers are now (ItemUses.check_native!); nil = not said.
+      def consume_stock(user, amount, comment = nil, revision: nil, places: nil)
         transaction(requires_new: true) do
           StockGate.take!
           number = StockConsumption.parse_decimal(amount, blank: 0)
@@ -209,7 +210,7 @@ module OpenbenchTaskLayout
 
           StockGuards.check_revision!(repository_row.name, snap, revision)
           lock! # the total as it is now, not as it was loaded
-          ItemUses.check_native!(self, number, comment)
+          comment = ItemUses.check_native!(self, number, comment, user: user, places: places)
           begin
             @obt_consuming = true
             super(user, number, comment)
@@ -440,7 +441,8 @@ module OpenbenchTaskLayout
 
           @task_inventory_item.consume_stock(current_user, repository_row_params[:attributes][:stock_consumption],
                                              repository_row_params[:attributes][:stock_consumption_comment],
-                                             revision: params.dig(:data, :attributes, :stock_revision))
+                                             revision: params.dig(:data, :attributes, :stock_revision),
+                                             places: ItemUses.places_param(params.dig(:data, :attributes, :stock_return)))
           render jsonapi: @inventory_item, serializer: ::Api::V1::TaskInventoryItemSerializer, show_repository: true,
                  my_module: @task, include: %i(inventory_cells inventory)
         end
