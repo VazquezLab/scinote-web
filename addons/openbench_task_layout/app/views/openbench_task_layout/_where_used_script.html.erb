@@ -60,6 +60,7 @@
 
     function draw(panel, data) {
       panel.replaceChildren();
+      if (data.vials && window.obtVials) panel.appendChild(window.obtVials.section(data.vials));
       if (data.monitoring) panel.appendChild(monitor(data.item_id, data.monitoring));
       panel.appendChild(el('div', 'Where used', 'font-size:18px;font-weight:600;margin:24px 0 12px'));
       var recall = link('/obt/items/' + data.item_id + '/recall', 'Recall report'); recall.target = '_blank'; recall.rel = 'noopener'; panel.appendChild(recall);
@@ -97,9 +98,11 @@
           panel.replaceChildren(el('div', 'Could not load where this item was used.', 'margin:24px 0 6px'), button('Retry', function () { load(panel, all); }));
         });
     }
-    document.addEventListener('obt:item-card', function () {
+    document.addEventListener('obt:item-card', function (e) {
       var panel = document.getElementById('obt-item-panel');
-      if (panel && panel.dataset.itemId) load(panel, false);
+      if (!panel || !panel.dataset.itemId) return;
+      if (e.detail !== 'changed') load(panel, false);
+      else if (window.obtVials) window.obtVials.refresh(panel.dataset.itemId);   // an edit on the card: only the vials depend on it
     });
 
     // Notes-only window: it has no item card, so item links open the inventory page in a new tab.

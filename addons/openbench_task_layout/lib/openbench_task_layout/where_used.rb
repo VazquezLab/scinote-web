@@ -4,6 +4,7 @@
 require_relative 'item_mentions'
 require_relative 'item_uses'
 require_relative 'monitoring'
+require_relative 'vials'
 
 module OpenbenchTaskLayout
   # The item card opened from a task's note or step (core sends my_module_id): when the team selected in the browser cannot see the
@@ -36,6 +37,7 @@ module OpenbenchTaskLayout
 
     def initialize(item, user, all: false)
       @item = item
+      @user = user
       @teams = user.teams.pluck(:id)
       @limit = all ? nil : LIMIT
       @url = Rails.application.routes.url_helpers
@@ -43,7 +45,7 @@ module OpenbenchTaskLayout
 
     def as_json(*)
       { item_id: @item.id, used: used, assigned: assigned, mentioned: mentioned, warning: box_warning,
-        monitoring: (Monitoring.card(@item) if @teams.include?(@item.repository.team_id)) }
+        monitoring: (Monitoring.card(@item) if @teams.include?(@item.repository.team_id)), vials: Vials.new(@item, @user).as_json }
     end
 
     private

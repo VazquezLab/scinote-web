@@ -184,6 +184,17 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   text. **Upgrade:** stop the app and worker while the migration runs (the deploy kit does); it fills the table from all existing texts.
   Not listed: mentions in tables, checklists, comments and protocol descriptions. Checks: `test/item_mentions_check.rb` (through
   `.trial/bin/guards.sh`), `test/item_mentions_browser_check.js`.
+- **Vials in stock** (always on). The item card of a cell line shows its vials in stock: per owner, then per passage every lot with its
+  count and box slots. Resting the pointer on an item (inventory list, boxes, relationships, assigned items, step and result texts, Notes)
+  for 0.4 s shows the table per owner; keyboard focus does the same, Escape closes it, touch screens have the card. A lot shows its line, a
+  pooled lot each of its lines. Computed on each call from lots, stock and slots (`vials.rb`, `GET /obt/vials`), nothing is stored.
+  Lines are the items of the inventory `Cell_Lines` (`OBT_LINE_INVENTORIES`), lots the active items of `Cell_Lots`
+  (`OBT_LOT_INVENTORIES`) with the line as parent; columns `Passage`, `Owner`, `Status` are read by name. `P12`, `p12` and `12` are one
+  passage. Only stock in the unit `vial` counts; lots without it are mentioned, archived ones are not. Hold and Closed lots count and are
+  named. **Upgrade:** core's `RepositoryItemSidebar.vue` tells the panel after an edit of a column or relationship (`refreshItemPanel`),
+  `RepositoryStockValue.vue` after one of the stock, and a click in the table does not close the card (`#obt-vials-tip`);
+  `vials.js` relies on core's class `record-info-link` and the links `/repository_rows/<id>` and `~rep_item~<code>`.
+  Checks: `test/vials_check.rb`, `test/vials_browser_check.js`.
 - **Recorded uses** (`OBT_USED_IN_NOTES=false` switches the button in Notes off). *Used…* in the item picker of collaborative Notes, or *Record
   use* on the task, records one use of an item: amount, box slots, comment, recipient. Stock, slot, assignment and use are saved in one
   transaction, exactly once (a retry after a lost answer adds nothing; after Back the page itself asks again until it knows; no new form opens until then, nor until an "Items used" list on the page, if there is one, was read again). A mention alone never changes stock. A wrong use is undone, never

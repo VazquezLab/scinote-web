@@ -56,7 +56,7 @@ module OpenbenchTaskLayout
 
     # Which note mentions which item, and the item card's "Where used" panel (item_mentions.rb, where_used.rb).
     config.to_prepare do
-      %w(item_mentions where_used).each { |file| require_relative file }
+      %w(item_mentions vials where_used).each { |file| require_relative file }
       OpenbenchTaskLayout::ItemMentions.install!
       ::RepositoryRowsController.prepend(OpenbenchTaskLayout::CardTeam) unless ::RepositoryRowsController < OpenbenchTaskLayout::CardTeam
     end
@@ -161,6 +161,7 @@ module OpenbenchTaskLayout
                                           constraints: { id: /\d+/ }
           post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
                                                        as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
+          get 'vials', to: 'openbench_task_layout/items#vials', format: false, as: :obt_vials
           get 'items/:id/where_used', to: 'openbench_task_layout/items#where_used', format: false, as: :obt_item_where_used,
                                       constraints: { id: /\d+/ }
           patch 'items/:id/monitoring', to: 'openbench_task_layout/items#monitoring', format: false, constraints: { id: /\d+/ }

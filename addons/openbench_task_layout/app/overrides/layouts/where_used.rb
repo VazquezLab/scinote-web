@@ -9,3 +9,11 @@ Deface::Override.new(
   insert_bottom: 'body',
   partial: 'openbench_task_layout/where_used_script'
 )
+
+# "Vials in stock": its section on that card and the table on hover.
+Deface::Override.new(
+  virtual_path: 'layouts/application',
+  name: 'openbench_vials_script',
+  insert_bottom: 'body',
+  partial: 'openbench_task_layout/vials_script'
+)

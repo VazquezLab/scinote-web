@@ -555,6 +555,7 @@ export default {
       event.stopPropagation();
       event.preventDefault();
       const addRelationCallback = (data, connectionRelation) => {
+        this.refreshItemPanel();
         if (connectionRelation === 'parent') {
           this.parentsCount = data.parents.length;
           this.parents = data.parents;
@@ -599,7 +600,8 @@ export default {
         '.label-printing-progress-modal',
         '.atwho-view',
         '.sn-select-dropdown',
-        '.dp--action-button'
+        '.dp--action-button',
+        '#obt-vials-tip'
       ];
 
       const excludeSelectors = ['#myModuleRepositoryFullViewModal'];
@@ -742,6 +744,7 @@ export default {
       ).then((response) => {
         const row = response.data.data;
         if (this.defaultColumns) this.defaultColumns.name = row.attributes.name;
+        this.refreshItemPanel();
         if (this.isSameRepository) {
           if (window.repositoryAssignTable) {
             window.repositoryAssignTable.updateRowData(row);
@@ -761,6 +764,10 @@ export default {
       // reload to revert the item card to the persisted state
       this.reload();
     },
+    // The add-on's panel reads the item's columns and relationships itself
+    refreshItemPanel() {
+      document.dispatchEvent(new CustomEvent('obt:item-card', { detail: 'changed' }));
+    },
     updateCustomColumn(params) {
       const colId = Object.keys(params.repository_cells)[0];
       const value = params.repository_cells[colId];
@@ -774,6 +781,7 @@ export default {
         { value }
       ).then((response) => {
         const result = response.data.cell;
+        this.refreshItemPanel();
         this.customColumns = this.customColumns.map((col) => (String(col.id) === String(colId) ? { ...col, ...result } : col));
         if (this.isSameRepository) {
           if (window.repositoryAssignTable) {

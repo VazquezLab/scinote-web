@@ -12,6 +12,17 @@ module OpenbenchTaskLayout
       render json: WhereUsed.new(item, current_user, all: params[:all] == '1').as_json.deep_transform_values { |v| time(v) }
     end
 
+    # The table shown when the pointer rests on an item: ?id=<item id> or ?key=<its base62 code> (mentions). null for any item that is
+    # neither a cell line nor a lot of one.
+    def vials
+      id = params[:key].to_s.match?(/\A[0-9a-zA-Z]{1,10}\z/) ? params[:key].base62_decode : params[:id].to_s[/\A\d{1,18}\z/]
+      item = id && ::RepositoryRow.find_by(id: id)
+      return head :not_found unless item && readable?(item)
+
+      response.headers['Cache-Control'] = 'no-store'
+      render json: Vials.new(item, current_user).as_json.to_json
+    end
+
     # The "Monitor stock" switch, for every member of the inventory's team.
     def monitoring
       item = ::RepositoryRow.find_by(id: params[:id])

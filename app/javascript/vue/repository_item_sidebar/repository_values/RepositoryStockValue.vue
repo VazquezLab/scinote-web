@@ -100,6 +100,8 @@ export default {
     },
     submitCallback(values) {
       if (values) this.values = values;
+      // The add-on's panel reads the stock itself
+      document.dispatchEvent(new CustomEvent('obt:item-card', { detail: 'changed' }));
     }
   }
 };

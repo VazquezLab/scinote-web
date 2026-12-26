@@ -1,0 +1,2 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<script data-turbolinks-eval="false" src="<%= main_app.obt_asset_path('vials.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/vials.js')).hexdigest[0, 12] %>"></script>
