@@ -36,10 +36,10 @@ describe StorageLocations::ImportService do
     expect(box.storage_location_repository_rows.pluck(:id)).to match_array(kept.map(&:id))
   end
 
-  it 'reads a zero-padded id and an id without IT as the same item' do
+  it 'reads a zero-padded id and a formatted number as the same item' do
     kept = [place(first, [1, 1]), place(second, [2, 3])]
 
-    result = import(["A1,IT0#{first.id}", "B3, #{second.id} "])
+    result = import(["A1,IT0#{first.id}", "B3, #{second.id}.0 "])
 
     expect(result).to include(status: :ok, assigned_count: 0, unassigned_count: 0)
     expect(box.storage_location_repository_rows.pluck(:id)).to match_array(kept.map(&:id))
@@ -61,10 +61,10 @@ describe StorageLocations::ImportService do
     file&.unlink
   end
 
-  it 'refuses an id it cannot read and leaves the box as it was' do
+  it 'refuses an id that only starts like a real one and leaves the box as it was' do
     kept = place(first, [1, 1])
 
-    result = import(["A1,IT#{first.id}", 'B2,IT12x'])
+    result = import(["A1,IT#{first.id}", "B2,#{second.id}x"])
 
     expect(result[:status]).to eq(:error)
     expect(box.storage_location_repository_rows.pluck(:id)).to eq([kept.id])

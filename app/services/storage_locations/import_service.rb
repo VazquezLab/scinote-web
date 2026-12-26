@@ -23,6 +23,11 @@ module StorageLocations
 
       parse_rows!
 
+      # Every id must read as a whole number before anything changes: Rails would read "12x" as item 12.
+      if (bad = @rows.find { |r| r[:repository_row_id].present? && !r[:repository_row_id].is_a?(Integer) })
+        return { status: :error, message: I18n.t('storage_locations.show.import_modal.errors.invalid_item', row_id: bad[:repository_row_id]) }
+      end
+
       # Check duplicate positions in the file
       if @storage_location.with_grid? && @rows.pluck(:position).uniq.length != @rows.length
         return { status: :error, message: I18n.t('storage_locations.show.import_modal.errors.invalid_position') }
@@ -78,14 +83,14 @@ module StorageLocations
     end
 
     # The id as an Integer, so it matches the placements already in the box (kept as text, it never did, and every placement
-    # was discarded and re-created). "IT123", "123", "IT0123" and a whole number from an xlsx cell (a BigDecimal) all give 123;
-    # anything else stays as written and is refused as an unknown item, which rolls the whole import back.
+    # was discarded and re-created). "IT123", "123", "IT0123", "123.0" (a formatted xlsx number) and a whole number from an xlsx
+    # cell (a BigDecimal) all give 123; anything else stays as written and import_items refuses the file before changing anything.
     def item_id(value)
       return if value.blank?
       return value.to_i if value.is_a?(Numeric) && value.finite? && value == value.to_i
 
       text = value.to_s.sub(/\A[[:space:]]+/, '').sub(/[[:space:]]+\z/, '')
-      text.match?(/\A(IT)?\d+\z/) ? text.delete_prefix('IT').to_i : text
+      text.match?(/\A(IT)?\d+(\.0+)?\z/) ? text.delete_prefix('IT').to_i : text
     end
 
     def import_row!(row)
