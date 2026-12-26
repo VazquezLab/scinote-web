@@ -70,11 +70,22 @@ module StorageLocations
         row = SpreadsheetParser.parse_row(r, @sheet)
         {
           position: convert_position_letter_to_number(row[0]),
-          repository_row_id: (row[1].to_s.gsub('IT', '') if row[1].present?)
+          repository_row_id: item_id(row[1])
         }
       end
 
       @rows.reject! { |r| r[:repository_row_id].blank? && r[:position].blank? }
+    end
+
+    # The id as an Integer, so it matches the placements already in the box (kept as text, it never did, and every placement
+    # was discarded and re-created). "IT123", "123", "IT0123" and a whole number from an xlsx cell (a BigDecimal) all give 123;
+    # anything else stays as written and is refused as an unknown item, which rolls the whole import back.
+    def item_id(value)
+      return if value.blank?
+      return value.to_i if value.is_a?(Numeric) && value.finite? && value == value.to_i
+
+      text = value.to_s.sub(/\A[[:space:]]+/, '').sub(/[[:space:]]+\z/, '')
+      text.match?(/\A(IT)?\d+\z/) ? text.delete_prefix('IT').to_i : text
     end
 
     def import_row!(row)
