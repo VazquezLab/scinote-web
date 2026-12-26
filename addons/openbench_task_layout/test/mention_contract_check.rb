@@ -178,8 +178,9 @@ srow, prow = shared_rows.first, private_rows.first
 tags = [{ kind: 'item', id: srow.id.base62_encode }, { kind: 'item', id: prow.id.base62_encode },
         { kind: 'user', id: member_before.id.base62_encode }, { kind: 'user', id: outsider.id.base62_encode },
         { kind: 'item', id: 'zzzzzz' }, { kind: 'item', id: 'bad id!' }, { kind: 'bogus', id: 'abc' }, { kind: 'item', id: archived_row.id.base62_encode }]
-expect_owner = %w(ok ok ok unavailable unavailable unavailable unavailable unavailable)
-expect_member = %w(ok unavailable ok unavailable unavailable unavailable unavailable unavailable)
+# last one: an archived item keeps its name and link (as in core's own links), marked archived
+expect_owner = %w(ok ok ok unavailable unavailable unavailable unavailable ok)
+expect_member = %w(ok unavailable ok unavailable unavailable unavailable unavailable ok)
 [[admin, expect_owner, 'owner'], [member_before, expect_member, 'member']].each do |u, expect, label|
   st, j, body = resolve.(u, task.id, tags)
   r = j.is_a?(Hash) && j['tags'].is_a?(Array) ? j['tags'] : []
@@ -230,7 +231,7 @@ res = j2.is_a?(Hash) ? j2['tags'] : []
 check 'parity people: status 200, every suggestion resolves to exactly the same kind+id+name', st2 == 200 && ppl.any? && res.size == ppl.size &&
       ppl.each_with_index.all? { |p, k| res[k] && res[k]['state'] == 'ok' && res[k]['kind'] == 'user' && res[k]['id'] == p['id'] && res[k]['name'] == p['name'] }
 st, j, = resolve.(member_before, task.id, [{ kind: 'item', id: archived_row.id.base62_encode }])
-check 'archived item: member resolve -> unavailable with no name', st == 200 && j['tags'] == [{ 'kind' => 'item', 'id' => archived_row.id.base62_encode, 'state' => 'unavailable' }], j.inspect
+check 'archived item: member resolve -> name and link, marked archived', st == 200 && j['tags'].size == 1 && j['tags'][0].values_at('state', 'name', 'archived') == ['ok', archived_row.name, true], j.inspect
 
 # ---------- token contract against core's renderer ----------
 ok_tok = OpenbenchTaskLayout::MentionAdapter.token('item', srow.id.base62_encode)
@@ -607,7 +608,9 @@ check "team ctx: search 'PRIVATE' returns no inventory", st == 200 && shape_sear
 rtags = [{ kind: 'item', id: srow.id.base62_encode }, { kind: 'item', id: prow.id.base62_encode }]
 st, j, = keep.(multi, 'mention resolve') { resolve.(multi, task.id, rtags) }
 check 'team ctx: resolve shared ok with name, private unavailable without metadata',
-      st == 200 && j['tags'] == [{ 'kind' => 'item', 'id' => srow.id.base62_encode, 'state' => 'ok', 'name' => srow.name, 'code' => srow.code },
+      st == 200 && j['tags'] == [{ 'kind' => 'item', 'id' => srow.id.base62_encode, 'state' => 'ok', 'name' => srow.name, 'code' => srow.code, 'archived' => false,
+                                   'url' => "/repositories/#{srow.repository_id}/repository_rows/#{srow.id}",
+                                   'inventory_url' => "/repositories/#{srow.repository_id}?landing_page=true&row_id=#{srow.id}" },
                                  { 'kind' => 'item', 'id' => prow.id.base62_encode, 'state' => 'unavailable' }], j.inspect
 check 'team ctx: resolve body equals a single-team member', j == resolve.(member_before, task.id, rtags)[1]
 act = ->(u, tid, path, params) { s = session_for(u); s.post "/obt/tasks/#{tid}/notes/#{path}", params: params, as: :json; [s.response.status, json(s.response.body)] }

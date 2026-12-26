@@ -1,0 +1,189 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Item card panel "Where used" (GET /obt/items/:id/where_used) and the highlight of a mention (?obt_item=<id>-<base62>&obt_text=<id>).
+    Everything is written with textContent. Runs once per full page load (Turbolinks keeps the listeners). %>
+<%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false' })
+  (function () {
+    if (window.__obtWhereUsed) return;
+    window.__obtWhereUsed = true;
+    var RED = '#b42318';
+    var latest = 0, running = null;
+
+    function el(tag, text, style) {
+      var e = document.createElement(tag);
+      if (text != null) e.textContent = text;
+      if (style) e.style.cssText = style;
+      return e;
+    }
+    function join(parts) { return parts.filter(Boolean).join(', '); }
+    function link(url, text, color) {
+      var a = el('a', text, 'overflow-wrap:anywhere;' + (color ? 'color:' + color : ''));
+      a.href = url;
+      if (!color) a.className = 'text-sn-science-blue hover:text-sn-science-blue hover:no-underline';
+      return a;
+    }
+
+    function line(l) {
+      var li = el('li', null, 'margin:0 0 8px;list-style:none');
+      var title = join([l.place, l.task]) || 'Unknown';
+      if (l.state === 'deleted') {
+        var d = el('details');
+        d.appendChild(el('summary', title + ' (' + l.what + ' deleted)', 'color:' + RED + ';cursor:pointer;overflow-wrap:anywhere;display:list-item'));
+        if (l.at || l.by) d.appendChild(el('div', 'Last saved: ' + join([l.at || 'date unknown', l.by || 'person unknown'])));
+        d.appendChild(el('div', 'Deleted: ' + join([l.deleted_at || 'date unknown', l.deleted_by || 'person unknown'])));
+        if (l.task_url) d.appendChild(link(l.task_url, 'Open the task'));
+        li.appendChild(d);
+        return li;
+      }
+      li.appendChild(link(l.url, title + (l.state === 'archived' ? ' (' + l.what + ' archived)' : ''), l.state === 'archived' ? RED : null));
+      var more = join([l.text, l.sent_to && 'sent to ' + l.sent_to, l.assigned_at && 'assigned ' + l.assigned_at, l.assigned_by, l.at, l.by, l.comment]);
+      if (more) li.appendChild(el('div', more, 'color:#667085;font-size:12px;overflow-wrap:anywhere;' + (l.undone ? 'text-decoration:line-through' : '')));
+      if (l.undone) li.appendChild(el('div', join(['undone', l.undone.reason === 'mistake' ? 'recorded by mistake' : 'went back unused', l.undone.at, l.undone.by]), 'color:#667085;font-size:12px'));
+      return li;
+    }
+
+    // "Monitor stock": the only thing on the panel a person can change.
+    function monitor(id, m) {
+      var box = el('div', null, 'margin:24px 0 0'), label = el('label', null, 'display:flex;gap:8px;align-items:center;font-weight:600;margin:0'), i = el('input');
+      var info = el('div', null, 'color:#667085;font-size:12px'); info.setAttribute('role', 'status');
+      function say(s) { i.checked = s.on; info.textContent = (s.on ? 'Low-stock alert and weekly check are on.' : 'No alert, no weekly check, the amount of a use is optional.') + (s.by ? ' Changed ' + join([s.at, s.by]) + '.' : ''); }
+      i.type = 'checkbox'; label.appendChild(i); label.appendChild(el('span', 'Monitor stock')); box.appendChild(label); box.appendChild(info); say(m);
+      i.addEventListener('change', function () {
+        i.disabled = true;
+        fetch('/obt/items/' + id + '/monitoring', { method: 'PATCH', credentials: 'same-origin', body: JSON.stringify({ monitored: i.checked }), headers: {
+          'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' } })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (s) { m = s; say(s); }, function () { say(m); info.textContent = 'Not saved. Try again.'; })
+          .then(function () { i.disabled = false; });
+      });
+      return box;
+    }
+
+    function draw(panel, data) {
+      panel.replaceChildren();
+      if (data.monitoring) panel.appendChild(monitor(data.item_id, data.monitoring));
+      panel.appendChild(el('div', 'Where used', 'font-size:18px;font-weight:600;margin:24px 0 12px'));
+      var recall = link('/obt/items/' + data.item_id + '/recall', 'Recall report'); recall.target = '_blank'; recall.rel = 'noopener'; panel.appendChild(recall);
+      var weekly = link('/obt/audit', 'Weekly inventory check'); weekly.target = '_blank'; weekly.rel = 'noopener'; weekly.style.marginLeft = '16px'; panel.appendChild(weekly);
+      if (data.warning) panel.appendChild(el('div', data.warning, 'color:' + RED + ';margin:0 0 12px'));
+      var cut = false;
+      [['Used', data.used], ['Assigned', data.assigned], ['Mentioned', data.mentioned]].forEach(function (pair) {
+        panel.appendChild(el('div', pair[0] + ' (' + pair[1].total + ')', 'font-weight:600;margin:12px 0 6px'));
+        var ul = el('ul', null, 'margin:0;padding:0');
+        pair[1].lines.forEach(function (l) { ul.appendChild(line(l)); });
+        panel.appendChild(ul);
+        if (pair[1].lines.length < pair[1].total) cut = true;
+      });
+      if (cut) panel.appendChild(button('Show all', function () { load(panel, true); }));
+    }
+    function button(text, run) {
+      var b = el('button', text);
+      b.type = 'button'; b.className = 'btn btn-light';
+      b.addEventListener('click', run);
+      return b;
+    }
+
+    function load(panel, all) {
+      var mine = ++latest;
+      if (running) running.abort();
+      running = new AbortController();
+      if (!all) panel.replaceChildren(el('div', 'Loading where used...', 'color:#667085;margin-top:24px'));
+      var current = function () { return mine === latest && panel.isConnected; };
+      fetch('/obt/items/' + encodeURIComponent(panel.dataset.itemId) + '/where_used' + (all ? '?all=1' : ''),
+            { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: running.signal })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) { if (current()) draw(panel, data); })
+        .catch(function () {
+          if (!current()) return;
+          panel.replaceChildren(el('div', 'Could not load where this item was used.', 'margin:24px 0 6px'), button('Retry', function () { load(panel, all); }));
+        });
+    }
+    document.addEventListener('obt:item-card', function () {
+      var panel = document.getElementById('obt-item-panel');
+      if (panel && panel.dataset.itemId) load(panel, false);
+    });
+
+    // Notes-only window: it has no item card, so item links open the inventory page in a new tab.
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a.record-info-link');
+      if (!a || !document.getElementById('obt-popout-strip') || a.origin !== window.location.origin) return;
+      var m = /^\\/repositories\\/(\\d+)\\/repository_rows\\/(\\d+)/.exec(a.pathname);
+      if (!m) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      window.open('/repositories/' + m[1] + '?landing_page=true&row_id=' + m[2], '_blank', 'noopener');
+    }, true);
+
+    // ---- outline the mention a panel link leads to ----
+    var stop = null;
+    function shown(e) { return !!e && e.getClientRects().length > 0; }
+    function highlight() {
+      if (stop) stop();
+      var q = new URLSearchParams(window.location.search);
+      var item = /^(\\d+)-([0-9a-zA-Z]{1,12})$/.exec(q.get('obt_item') || '');
+      if (!item) return;
+      var text = /^\\d+$/.test(q.get('obt_text') || '') ? q.get('obt_text') : null;
+      var parent = q.get('step_id') ? ['#stepContainer', '#stepBody', q.get('step_id')] : ['.result-wrapper', '#resultBody', q.get('result_id')];
+      if (text && !/^\\d+$/.test(parent[2] || '')) return;
+      var done = null, late = false, observer, timer, fallback;
+      stop = function () { observer.disconnect(); clearTimeout(timer); clearTimeout(fallback); stop = null; };
+
+      function block() {
+        var notes = document.getElementById('obt-notes-body'), toggle = document.querySelector('#obt-notes-root [data-obt="toggle"]');
+        if (!text && notes && notes.hidden && toggle) toggle.click();
+        var plain = !text && !notes && document.querySelector('.my-module-description[data-e2e="e2e-IF-task-notes"]');   // collaborative Notes off
+        if (plain) {
+          var opener = document.querySelector('[data-e2e="e2e-BT-task-notes-visibilityToggle"]');
+          if (plain.style.maxHeight === '0px' && opener && !block.opened) { block.opened = true; opener.click(); }
+          return plain;
+        }
+        if (!text) return ['#obt-editor', '#obt-fallback'].map(function (s) { return document.querySelector(s); }).filter(shown)[0] || null;
+        var box = document.querySelector(parent[0] + (parent[0][0] === '#' ? parent[2] : '[data-id="' + parent[2] + '"]'));
+        var body = document.querySelector(parent[1] + parent[2]);
+        if (body && !body.classList.contains('in') && !body.classList.contains('collapsing')) window.jQuery(body).collapse('show');
+        return box && box.querySelector('.content__text-container[data-e2e$="-textElement' + text + '"]');
+      }
+      function mention(box) {
+        return Array.prototype.filter.call(box.querySelectorAll('.obt-mention[data-kind="item"], a[href]'), function (e) {
+          if (!shown(e)) return false;
+          if (e.classList.contains('obt-mention')) return e.dataset.id === item[2];
+          var href = e.getAttribute('href');
+          try { href = decodeURIComponent(href); } catch (x) { /* a stray % in some other link */ }
+          return new RegExp('/repository_rows/' + item[1] + '(?![0-9])').test(href) || new RegExp('~rep_item~' + item[2] + '(?![0-9a-zA-Z])').test(href);
+        })[0];
+      }
+      function token(box) {
+        var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) if (walk.currentNode.data.indexOf('~rep_item~' + item[2] + ']') >= 0) return walk.currentNode.parentElement;
+        return null;
+      }
+      function mark(e) {
+        e.scrollIntoView({ block: 'center' });
+        e.style.outline = '3px solid #f79009'; e.style.outlineOffset = '2px';
+        setTimeout(function () { e.style.outline = ''; e.style.outlineOffset = ''; }, 4000);
+      }
+      function look() {
+        if (done && done.isConnected && shown(done)) return;      // the editor may still replace the read-only view: then look again
+        var box = block();
+        if (!shown(box)) return;
+        var hit = mention(box);
+        // tokens in steps and results become links only once they are on screen: bring the paragraph with the token there first
+        if (!hit) {
+          var raw = text && token(box);
+          if (raw && look.scrolled !== raw) { look.scrolled = raw; raw.scrollIntoView({ block: 'center' }); }
+          if (late && !done) { mark(box); stop(); }               // the text is there but shows no such link (e.g. just edited)
+          return;
+        }
+        done = hit;
+        mark(hit);
+        if (text) stop();
+      }
+      observer = new MutationObserver(function () { requestAnimationFrame(function () { if (stop) look(); }); });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+      timer = setTimeout(function () { if (stop) stop(); }, 60000);
+      fallback = setTimeout(function () { late = true; if (stop) look(); }, 15000);
+      look();
+    }
+    document.addEventListener('turbolinks:load', highlight);
+    document.addEventListener('turbolinks:before-visit', function () { if (stop) stop(); });
+  })();
+JS
+%>

@@ -103,7 +103,10 @@ module OpenbenchTaskLayout
         mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| (Base62.decode(b) rescue nil) }.uniq
         previous = doc.persisted? && !doc.mentioned_user_ids.nil? ? doc.mentioned_user_ids : current.scan(/\[@[^~\]]*~([0-9a-zA-Z]+)\]/).flatten.filter_map { |b| (Base62.decode(b) rescue nil) }
         newly = mentioned - previous
-        OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }   # the ONLY allowed description writer
+        # the sync server names the last person who changed the document (item_mentions.rb records them); unknown if it does not
+        StockGate.as_job(params[:last_editor_id].to_s[/\A[1-9]\d{0,18}\z/]&.to_i) do
+          OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }   # the ONLY allowed description writer
+        end
         NoteImages.claim!(task, task.description.to_s)   # images this note shows are kept for good (note_images.rb)
         doc.assign_attributes(ydoc: state, generation: doc.generation + 1, mirrored_digest: digest(task.description.to_s),
                               schema_fp: params[:schema_fp].to_s.first(32).presence, mentioned_user_ids: mentioned)
@@ -223,7 +226,7 @@ module OpenbenchTaskLayout
 
         NoteVersion.create!(my_module: task, kind: 'before_restore', content: current, generation: doc.generation, ydoc: doc.ydoc,
                             created_at: Time.current)
-        OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }
+        StockGate.as_job(actor.id) { OpenbenchTaskLayout.with_note_writer { task.update!(description: html) } }
         raise RestoreMismatch unless task.reload.description.to_s == v.content   # exact, on the PERSISTED bytes
         NoteImages.claim!(task, task.description.to_s)
 

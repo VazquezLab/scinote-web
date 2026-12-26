@@ -320,6 +320,9 @@
                     {{ i18n.t('repositories.item_card.assigned.empty') }}
                   </div>
                 </section>
+                <!-- "Where used": filled by the add-on (addons/openbench_task_layout, _where_used_script) -->
+                <div v-if="!repository?.is_snapshot" id="obt-item-panel" :key="`obt-item-panel-${repositoryRowId}`"
+                     :data-item-id="repositoryRowId"></div>
 
                 <div v-if="!repository?.is_snapshot" id="divider" class="bg-sn-light-grey flex px-8 items-center self-stretch h-px  "></div>
                 <!-- Locations -->
@@ -650,6 +653,9 @@ export default {
       openModals.forEach((modal) => $(modal).modal('hide'));
     },
     loadRepositoryRow(repositoryRowUrl, scrollTop = 0) {
+      // only the answer to the latest request may fill the card (fast switching between items)
+      this.loadNumber = (this.loadNumber || 0) + 1;
+      const { loadNumber } = this;
       this.dataLoading = true;
       this.loadingError = false;
       if (this.defaultColumns?.name) {
@@ -659,6 +665,7 @@ export default {
         repositoryRowUrl,
         { params: { my_module_id: this.myModuleId } }
       ).then((response) => {
+        if (loadNumber !== this.loadNumber) return;
         const result = response.data;
         this.repositoryRow = result;
         this.repositoryRowId = result.id;
@@ -679,6 +686,7 @@ export default {
         this.snapshotByName = result.snapshot_by_name;
         this.snapshotAt = result.snapshot_at;
         this.$nextTick(() => {
+          document.dispatchEvent(new CustomEvent('obt:item-card'));
           this.generateBarCode(this.defaultColumns.code);
 
           // if scrollTop was provided, scroll to it
@@ -690,6 +698,7 @@ export default {
           }
         });
       }).catch(() => {
+        if (loadNumber !== this.loadNumber) return;
         this.loadingError = true;
         this.dataLoading = false;
       });

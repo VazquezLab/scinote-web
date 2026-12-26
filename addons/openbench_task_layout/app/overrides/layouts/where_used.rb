@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+# frozen_string_literal: true
+
+# "Where used" on the item card (core leaves an empty #obt-item-panel there and announces it), and the outline of the mention a link
+# from that panel leads to.
+Deface::Override.new(
+  virtual_path: 'layouts/application',
+  name: 'openbench_where_used_script',
+  insert_bottom: 'body',
+  partial: 'openbench_task_layout/where_used_script'
+)

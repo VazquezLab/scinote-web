@@ -23,6 +23,9 @@ export const mentionPluginKey = new PluginKey('obtMention');
 export const NAME_TTL_MS = 90_000;
 const isFresh = (n) => !!n && (n.state !== 'ok' || Date.now() - n.at < NAME_TTL_MS);
 
+// Links come from this SciNote only: a plain path, nothing else is ever opened.
+const localPath = (u) => (typeof u === 'string' && /^\/repositories\/\d+[/?]/.test(u) ? u : null);
+
 // Batch resolver. One drain loop; a key stays "in flight" until its batch settles (no duplicate requests, no older answer
 // overwriting a newer one). Each POST (<= 200 keys) has a deadline and one retry; after that the chips show the generic
 // "unavailable" state until the next refresh. Every mounted chip is re-resolved every refreshMs, which bounds how long a name stays
@@ -60,7 +63,7 @@ export function createResolver({ url, taskId, names, csrf, refreshMs = 60_000, t
           inflight.delete(k);
           const t = res.tags?.[n], want = parts(k);
           const ok = t && t.state === 'ok' && t.kind === want.kind && t.id === want.id && typeof t.name === 'string';
-          names.set(k, ok ? { state: 'ok', name: t.name, code: typeof t.code === 'string' ? t.code : '', at: Date.now() } : { state: 'unavailable' });
+          names.set(k, ok ? { state: 'ok', name: t.name, code: typeof t.code === 'string' ? t.code : '', url: localPath(t.url), inventoryUrl: localPath(t.inventory_url), archived: t.archived === true, at: Date.now() } : { state: 'unavailable' });
         });
       }
     } finally { draining = false; }
@@ -84,7 +87,14 @@ export function createResolver({ url, taskId, names, csrf, refreshMs = 60_000, t
   };
 }
 
-export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegion, onOpen }) {
+export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegion, onOpen, openItem, onUsed }) {
+  const openMention = (node) => {
+    const { kind, id } = node.attrs;
+    const n = kind === 'item' && validMention(kind, id) ? names.get(mentionKey(kind, id)) : null;
+    if (!openItem || !isFresh(n) || n.state !== 'ok' || !n.url) return false;
+    setTimeout(() => openItem(n), 0);                   // after this click's own handlers: an open item card closes on clicks outside it
+    return true;
+  };
   return ObtMention.extend({
     addNodeView() {
       return ({ node }) => {
@@ -93,6 +103,9 @@ export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegio
         const { kind, id } = node.attrs;
         const valid = validMention(kind, id);               // validate BEFORE building keys or touching the store
         const key = valid ? mentionKey(kind, id) : null;
+        if (valid) { dom.dataset.kind = kind; dom.dataset.id = id; }
+        dom.addEventListener('click', (e) => { if (e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey) openMention(node); });
+        dom.addEventListener('keydown', (e) => { if (e.key === 'Enter' && openMention(node)) e.preventDefault(); });
         let expiry = null;
         const paint = () => {
           const got = valid ? names.get(key) : { state: 'unavailable' };
@@ -100,14 +113,18 @@ export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegio
           clearTimeout(expiry);                               // and it is un-painted exactly at its TTL (the sweep only re-queues)
           if (n?.state === 'ok') expiry = setTimeout(paint, Math.max(0, n.at + NAME_TTL_MS - Date.now()) + 10);
           const fallback = kind === 'user' ? 'person' : 'item';
-          dom.textContent = n?.state === 'unavailable' ? '@Unavailable reference' : `@${n?.name || fallback}`;   // textContent only, never innerHTML
+          dom.textContent = n?.state === 'unavailable' ? '@Unavailable reference' 
+            : `@${n?.name || fallback}${n?.archived ? ' (archived)' : ''}`;   // textContent only, never innerHTML
           dom.dataset.state = n?.state || 'pending';
-          dom.title = n?.code || '';
+          dom.title = n?.url ? `${n.code} (click to open the item)` : n?.code || '';
+          dom.style.cursor = n?.url ? 'pointer' : '';
+          if (n?.url) { dom.tabIndex = 0; dom.setAttribute('role', 'link'); } else { dom.removeAttribute('tabindex'); dom.removeAttribute('role'); }
         };
         paint();
         const off = valid ? names.subscribe(key, paint) : () => {};
         if (valid) resolver?.mount(key);
-        return { dom, destroy: () => { clearTimeout(expiry); off(); if (valid) resolver?.unmount(key); }, ignoreMutation: () => true };
+        return { dom, destroy: () => { clearTimeout(expiry); off(); if (valid) resolver?.unmount(key); }, ignoreMutation: () => true,
+                 stopEvent: (e) => e.type === 'keydown' && e.target === dom };
       };
     }
   }).configure({
@@ -148,14 +165,15 @@ export function mentionExtension({ searchUrl, taskId, names, resolver, liveRegio
         if (!live?.active || !live.range) return;
         const range = live.range;
         if (editor.state.doc.textBetween(range.from, range.to, '\n', '\n') !== `@${item.query}`) return;
+        if (item.used) { exitSuggestion(editor.view, mentionPluginKey); onUsed(editor, item, range); return; }   // the form first, then the text
         editor.chain().focus().insertContentAt(range, [{ type: 'mention', attrs: { kind: item.kind, id: item.id } }, { type: 'text', text: ' ' }]).run();
       },
-      render: () => popupRenderer(liveRegion, onOpen)
+      render: () => popupRenderer(liveRegion, onOpen, !!onUsed)
     }
   });
 }
 
-function popupRenderer(liveRegion, onOpen) {
+function popupRenderer(liveRegion, onOpen, canUse) {
   let el = null, items = [], active = -1, props = null, loading = false;
   const selectable = (i) => i >= 0 && i < items.length && !items[i].error;
   const announce = (t) => { if (liveRegion) liveRegion.textContent = t; };
@@ -172,7 +190,7 @@ function popupRenderer(liveRegion, onOpen) {
     el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
     el.style.top = `${r.bottom + 4 + h > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
   };
-  const select = (i) => { if (selectable(i)) props.command(items[i]); };
+  const select = (i, used = false) => { if (selectable(i)) props.command(used ? { ...items[i], used } : items[i]); };
   const draw = () => {
     if (!el) return;
     el.textContent = '';
@@ -195,12 +213,19 @@ function popupRenderer(liveRegion, onOpen) {
         o.classList.add('obt-mperson'); main.dir = 'auto';        // isolate RTL / emoji names from the email
         if (it.email) { const sub = document.createElement('span'); sub.className = 'obt-msub obt-memail'; sub.dir = 'ltr'; sub.textContent = ` ${it.email}`; o.appendChild(sub); }
       }
-      if (it.kind === 'item') { const sub = document.createElement('span'); sub.className = 'obt-msub'; sub.textContent = ` ${it.code || ''} · ${it.inventory || ''}`; o.appendChild(sub); }
+      if (it.kind === 'item') { const sub = document.createElement('span'); sub.className = 'obt-msub'; sub.textContent = ` ${it.code || ''} · ${it.inventory || ''}`; o.appendChild(sub);
+        if (canUse) {
+          const use = document.createElement('button'); use.type = 'button'; use.tabIndex = -1; use.className = 'obt-muse'; use.textContent = 'Used…';
+          use.title = 'Record that it was used (Shift+Enter)';
+          use.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); select(i, true); });
+          o.appendChild(use);
+        }
+      }
       o.addEventListener('mousedown', (e) => { e.preventDefault(); select(i); });
       groupEl.appendChild(o);
     });
     const people = items.filter((x) => x.kind === 'user').length, inv = items.filter((x) => x.kind === 'item').length;
-    announce(`${people} people, ${inv} inventory items`);
+    announce(`${people} people, ${inv} inventory items${canUse && inv ? '. Shift+Enter records a use' : ''}`);
     setActive(selectable(active) ? active : items.findIndex((x) => !x.error));
   };
   function setActive(i) {
@@ -239,6 +264,7 @@ function popupRenderer(liveRegion, onOpen) {
       if (event.isComposing || event.keyCode === 229) return false;    // IME confirmation is not a picker command
       if (event.key === 'ArrowDown') return move(1);
       if (event.key === 'ArrowUp') return move(-1);
+      if (event.key === 'Enter' && event.shiftKey && canUse && items[active]?.kind === 'item') { select(active, true); return true; }
       if (event.key === 'Enter') { if (selectable(active)) { select(active); return true; } return false; }
       if (event.key === 'Tab') { if (selectable(active)) { select(active); return true; } return false; }   // never trap Tab
       if (event.key === 'Escape') { exitSuggestion(props.editor.view, mentionPluginKey); return true; }

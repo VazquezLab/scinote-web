@@ -15,6 +15,7 @@
 <%= render 'openbench_task_layout/notes_popout' if popout %>
 <div id="obt-notes-root" class="obt-notes"
      data-ticket-url="<%= main_app.obt_note_ticket_path(@my_module) %>" data-task-id="<%= @my_module.id %>"
+     data-used="<%= OpenbenchTaskLayout::ItemUses.in_notes? ? 1 : 0 %>"
      data-mention-search-url="<%= main_app.obt_mentions_search_path %>" data-mention-resolve-url="<%= main_app.obt_mentions_resolve_path %>"
      data-image-resolve-url="<%= main_app.obt_images_resolve_path %>"
      data-approve-url="<%= main_app.obt_note_approve_path(@my_module) %>"

@@ -13,7 +13,10 @@ module OpenbenchTaskLayout
     included do
       before_destroy(prepend: true) do
         StockGate.take!
-        @obt_removed_link = self.class.unscoped.lock.find_by(id: id)&.then { |link| LinkHistoryHooks.describe(link) }
+        @obt_removed_link = self.class.unscoped.lock.find_by(id: id)&.then do |link|
+          # the cascade is only known to the object being destroyed, not to the fresh copy
+          LinkHistoryHooks.describe(link, task_deleted: destroyed_by_association&.active_record == ::MyModule)
+        end
       end
       after_destroy do
         LinkHistory.insert(@obt_removed_link, unique_by: %i(kind removed_id)) if @obt_removed_link
@@ -23,14 +26,15 @@ module OpenbenchTaskLayout
 
     module_function
 
-    def describe(link)
+    def describe(link, task_deleted: false)
       user, source = StockGate.actor
       assignment = link.is_a?(::MyModuleRepositoryRow)
       item = ::RepositoryRow.unscoped.find_by(id: assignment ? link.repository_row_id : link.parent_id)
       child = ::RepositoryRow.unscoped.find_by(id: link.child_id) unless assignment
       {
         kind: assignment ? 'assignment' : 'parent_child', removed_id: link.id,
-        task_id: (link.my_module_id if assignment), task_name: (::MyModule.where(id: link.my_module_id).pick(:name) if assignment),
+        **(assignment ? ItemMentions.task_facts(link.my_module_id) : { task_id: nil, task_name: nil, team_id: ::RepositoryBase.unscoped.where(id: (child || item)&.repository_id).pick(:team_id) }),
+        task_deleted: (task_deleted if assignment),
         item_id: item&.id, item_name: item&.name,
         inventory_name: item && ::RepositoryBase.unscoped.where(id: item.repository_id).pick(:name),
         child_item_id: child&.id, child_item_name: child&.name,

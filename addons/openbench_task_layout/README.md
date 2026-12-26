@@ -171,6 +171,39 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   formatter). `StockImportText`, `StockText`, `XlsxStockCells` in `lib/openbench_task_layout/inventory_import.rb`; check:
   `test/inventory_import_stock_text_check.rb` (rails runner).
 
+- **Where used** (item card, always on). Below *Assigned*, every item card lists where the item was used, where it is assigned, and every
+  Notes, step text and result text that mentions it (the `@` picker or core's `#`), with who saved it last and a link that opens the page
+  at the mention and outlines it. Archived places are red with the word "archived" and still open; deleted ones are red and open a small
+  box with the last names, dates and persons. Every member of the team sees every line, whatever their role in a project. The record is
+  written by the system only, in the same transaction as the text (`lib/openbench_task_layout/item_mentions.rb`, table
+  `obt_item_mentions`; there is no route that changes it); a nightly repair at 03:30 in the worker (needs
+  `SCINOTE_SCHEDULER_ENABLED=true`) catches writes that bypass it. Names and archived/deleted states are read when the card is opened
+  (`where_used.rb`, `GET /obt/items/:id/where_used`). In collaborative Notes a click on an item chip opens the item card (in the
+  Notes-only window: the inventory in a new tab); archived items keep their name and link. Core's team importer leaves the exporter's
+  item ids in step and result texts: they are pointed to the imported items, and mentions of items that were not exported become plain
+  text. **Upgrade:** stop the app and worker while the migration runs (the deploy kit does); it fills the table from all existing texts.
+  Not listed: mentions in tables, checklists, comments and protocol descriptions. Checks: `test/item_mentions_check.rb` (through
+  `.trial/bin/guards.sh`), `test/item_mentions_browser_check.js`.
+- **Recorded uses** (`OBT_USED_IN_NOTES=false` switches the button in Notes off). *Used…* in the item picker of collaborative Notes, or *Record
+  use* on the task, records one use of an item: amount, box slots, comment, recipient. Stock, slot, assignment and use are saved in one
+  transaction, exactly once (a retry after a lost answer adds nothing; after Back the page itself asks again until it knows; no new form opens until then, nor until an "Items used" list on the page, if there is one, was read again). A mention alone never changes stock. A wrong use is undone, never
+  edited: *Undo* returns the stock, puts the tube back in a slot (or leaves it: "still in its slot") and keeps the use, marked; everyone in the team may undo, also in an archived task. The sentence in the note is only text; the use is the
+  record. Items counted in containers (`OBT_CONTAINER_UNITS`, default `vial,tube,bottle`) are taken in whole numbers, each from a slot, from
+  outside the box, or from "slot not known" (always saves; the item is flagged until the box is right). In `OBT_GRID_INVENTORIES` (default
+  `Cell_Lots,Samples`) the slots are always asked. `Status` Hold or Closed: refused. An item with stock 0 can only be used without an amount, and only with *Monitor stock* off. Core's own Consume on a boxed item needs a comment
+  when it lowers the stock, and the slot is then corrected on the box page. Code: `item_uses.rb`, `item_uses_controller.rb`, `vendor/assets/obt/uses.js`, table
+  `obt_item_uses`. Checks: `test/item_uses_check.rb`, `test/item_uses_browser_check.js`.
+- **Monitor stock and the low-stock alert.** Every item card with stock has the switch *Monitor stock* (on by default, anyone in the team may
+  change it, table `obt_item_monitoring`). On: one alert each time the stock falls to its threshold, 0 included, sent after the save
+  (core's own repeats at every save and is silent at 0; replaced in `monitoring.rb`). Off: no alert, not in the weekly check, and the amount of a use is optional.
+- **Daily -80 °C check** (06:00, worker with `SCINOTE_SCHEDULER_ENABLED=true`). Items with stock at -80 °C whose date column `Move_By` is
+  missing or past are set to `Status` Hold, and the team's Owners get one notice. At -80 °C: the box or any location above it has "-80" in its
+  name (`OBT_MINUS80_NAME`). Time zone of all jobs and of "today": `OBT_LAB_TIME_ZONE` (default `America/New_York`). Edits of `Status` and
+  `Move_By` and moves of a box wait for the check and have the last word. Code: `minus80.rb`.
+- **Recall report and weekly inventory check** (links on the item card; read-only; CSV). Recall: all descendants, also through removed links, and every task
+  they reached (used, consumed, sent, undone, assigned, only mentioned). Weekly check (`/obt/audit`, notice to the Owners on Monday 07:00): boxes and
+  stock that disagree, lots too long at -80 °C, double names, no parent (`OBT_PARENT_INVENTORIES`, default `Samples,Cell_Lines,Cell_Lots`,
+  and Supplies lots), expired but Available, new list options, things not open to everyone. Code: `reports/`. Check: `test/inventory_jobs_check.rb`.
 - **Inventory guards** (always on; no access restriction). Every absolute stock write (Consume, stock dialogs, cells, REST) carries
   the stock revision it was opened with (id of the newest ledger record); an old or missing one is refused with 409 and nothing is
   saved. REST clients read `value.revision` (inventory cells) or `stock_revision` (task items) and send it back in the same field
@@ -460,6 +493,26 @@ links are removed with callbacks only (the check scans for `delete_all`). Discar
 `RepositoryBase#destroy_discarded` (delayed_job, in the same database). `StockGate.respond` clears `@_response_body` (Rails 8.1).
 The message script needs XHR-based axios and `HelperModule.flashAlertMsg`; without it a refused save shows core's generic error.
 One core edit: new storage boxes default to 10x10 (`app/javascript/vue/storage_locations/modals/new_edit.vue`).
+
+The item mentions rely on core as follows; run `test/item_mentions_check.rb` after an upgrade. Texts with mentions are
+`my_modules.description`, `step_texts.text` and `result_texts.text`, written with callbacks (exceptions are repaired nightly); the token
+pattern is `SmartAnnotations::TagToHtml::ITEMS_REGEX`; steps and results are destroyed child first; results are discarded
+(`Discard::Model`), and `MyModule#results` leaves discarded ones out, so the add-on destroys those before the task. `TeamImporter`:
+`import_from_dir`, `import_experiment_template_from_dir`, `update_smart_annotations`, `update_smart_annotations_in_project`,
+`update_annotation` and the `@..._mappings` hashes. Pages: `#stepContainer<id>`, `#stepBody<id>`, `.result-wrapper[data-id]`,
+`#resultBody<id>`, the text block's `data-e2e` ending in `-textElement<id>`, the archive page's `mode`, `step_id`, `result_id`.
+Core edit: `app/javascript/vue/repository_item_sidebar/RepositoryItemSidebar.vue` (empty `#obt-item-panel`, event `obt:item-card`, and
+only the answer to the latest request fills the card).
+
+Recorded uses, monitoring and reports: `RepositoryStockValue` (`amount`, `low_stock_threshold`, private
+`send_low_stock_notification`, which is replaced), `RepositoryLedgerRecord` (`my_module_references`), `MyModuleRepositoryRow#consume_stock`,
+`StorageLocationRepositoryRow` (`Discard::Model`, `metadata.position`), `LowStockNotification.send_notifications` and its parameters, `BaseNotification`
+(`subtype` `item_low_stock_reminder` must exist in `NotificationExtends::NOTIFICATIONS_GROUPS`), `Rufus::Scheduler.singleton` in the worker, the
+layout `fluid`, `RepositoryCell.create_with_value!`, `PermissionExtends`, `team_assignments` / `user_assignments` of projects, experiments, tasks and inventories.
+
+Also `RepositoryRowsController#show` (`CardTeam` in `where_used.rb`: the card opens in the task's team), `StorageLocationsController#update` / `#move`
+with `check_read_permissions` and `check_manage_permissions`, and the columns named `Status` and `Move_By`. Known core gap: a REST change of only
+`low_stock_threshold` is ignored (core compares amount and unit); set the threshold in the stock dialog.
 
 The storage slot guard (`storage_slots.rb` + the `obt_storage_slot_unique` index) relies on core's
 `storage_location_repository_rows` table (`storage_location_id`, `metadata` jsonb with `position` = `[column, row]`,

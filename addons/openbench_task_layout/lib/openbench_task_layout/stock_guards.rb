@@ -208,6 +208,8 @@ module OpenbenchTaskLayout
           raise Refused, "#{repository_row.name} has no stock. Nothing was saved." unless snap
 
           StockGuards.check_revision!(repository_row.name, snap, revision)
+          lock! # the total as it is now, not as it was loaded
+          ItemUses.check_native!(self, number, comment)
           begin
             @obt_consuming = true
             super(user, number, comment)
@@ -334,7 +336,7 @@ module OpenbenchTaskLayout
       end
     end
 
-    # Protocol "replace": core removes every assigned item of the task; items the task has consumed must stay. For this one call the
+    # Protocol "replace": core removes every assigned item of the task; items the task has consumed or has a recorded use of (also undone or without an amount) must stay. For this one call the
     # task's association method returns only the removable rows.
     module ProtocolReplace
       def destroy_contents(user)
@@ -345,6 +347,7 @@ module OpenbenchTaskLayout
           StockGate.take!
           removable = ::MyModuleRepositoryRow.where(my_module_id: task.id)
                                              .where("NOT COALESCE(#{CONSUMED}, FALSE)")
+                                             .where.not(repository_row_id: ItemUse.where(task_id: task.id).select(:item_id))
           task.define_singleton_method(:my_module_repository_rows) { removable }
           begin
             super
@@ -412,6 +415,18 @@ module OpenbenchTaskLayout
 
       def update_params
         super.merge(params.permit(:obt_stock_revision).to_h)
+      end
+    end
+
+    # Loaded and allowed before the wait for the gate: someone may have moved the box meanwhile.
+    module LocationRequests
+      %i(update move).each do |action|
+        define_method(action) do
+          @storage_location.reload
+          check_read_permissions
+          check_manage_permissions unless performed?
+          super() unless performed?
+        end
       end
     end
 
@@ -496,6 +511,9 @@ module OpenbenchTaskLayout
       def stock_consumption = obt_consumption[0]
     end
 
+    # Cells written under the gate: the stock, and what the -80 C check decides on (minus80.rb), also when they are first filled or emptied.
+    def self.gated_cell?(column) = column.repository_stock_value? || %w(status move_by).include?(column.name.downcase)
+
     def self.install!
       once = ->(target, mod) { target.include(mod) unless target < mod }
       over = ->(target, mod) { target.prepend(mod) unless target < mod }
@@ -519,6 +537,7 @@ module OpenbenchTaskLayout
       over.call(::RepositoryStockValuesController, StockDialogs)
       over.call(::RepositoryCellsController, CellRequests)
       over.call(::RepositoryRowsController, ItemParams)
+      over.call(::StorageLocationsController, LocationRequests)
       over.call(::Api::V1::InventoryCellsController, RestCells)
       over.call(::Api::V1::InventoryItemsController, RestItems)
       over.call(::Api::V1::TaskInventoryItemsController, RestTaskItems)
@@ -528,13 +547,14 @@ module OpenbenchTaskLayout
 
       # Outermost, so the checks above run inside the request's transaction and gate.
       StockGate.wrap(::RepositoryStockValuesController, :create_or_update)
-      StockGate.wrap(::RepositoryCellsController, :update, only: -> { @repository_column.repository_stock_value? })
+      StockGate.wrap(::RepositoryCellsController, :update, only: -> { StockGuards.gated_cell?(@repository_column) })
+      StockGate.wrap(::StorageLocationsController, :update, :move) # a whole box into or out of a -80 C freezer (minus80.rb)
       StockGate.wrap(::MyModuleRepositoriesController, :create, :update, :batch_destroy)
       StockGate.wrap(::ProtocolsController, :revert, :update_from_parent, :load_from_repository)
       StockGate.wrap(::TeamSharedObjectsController, :update, only: -> { @model.is_a?(::Repository) })
       StockGate.wrap(::RepositoryColumns::StockColumnsController, :create, :update)
       StockGate.wrap(::Api::V1::InventoryCellsController, :create, :update, :destroy,
-                     only: -> { (@inventory_column || @inventory_cell.repository_column).repository_stock_value? })
+                     only: -> { StockGuards.gated_cell?(@inventory_column || @inventory_cell.repository_column) })
       StockGate.wrap(::Api::V1::TaskInventoryItemsController, :create, :destroy)
       StockGate.wrap(::Api::V1::InventoryStockUnitItemsController, :create, :update, :destroy)
     end

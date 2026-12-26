@@ -4,7 +4,7 @@
 require_relative 'stock_gate'
 
 module OpenbenchTaskLayout
-  # Items, tasks and everything containing them cannot be deleted once stock was consumed (a ledger row written by a task), also after
+  # Items, tasks and everything containing them cannot be deleted once stock was consumed (a ledger row written by a task) or a use was recorded, also after
   # the consumption was set back to 0 or the item unassigned. Archive them instead. Inventory snapshots are exempt.
   # The whole scope is checked under the gate before anything is changed, logged or purged.
   module DeleteGuards
@@ -14,6 +14,7 @@ module OpenbenchTaskLayout
                 AND l.reference_type = 'MyModuleRepositoryRow')
       OR EXISTS (SELECT 1 FROM my_module_repository_rows m
                  WHERE m.repository_row_id = repository_rows.id AND m.stock_consumption <> 0)
+      OR EXISTS (SELECT 1 FROM obt_item_uses x WHERE x.item_id = repository_rows.id)
     SQL
     TASK_HISTORY = <<~SQL.squish
       EXISTS (SELECT 1 FROM repository_ledger_records l WHERE l.reference_type = 'MyModuleRepositoryRow'
@@ -21,6 +22,7 @@ module OpenbenchTaskLayout
       OR EXISTS (SELECT 1 FROM my_module_repository_rows m WHERE m.my_module_id = my_modules.id
                    AND (m.stock_consumption <> 0 OR EXISTS (SELECT 1 FROM repository_ledger_records l
                         WHERE l.reference_type = 'MyModuleRepositoryRow' AND l.reference_id = m.id)))
+      OR EXISTS (SELECT 1 FROM obt_item_uses x WHERE x.task_id = my_modules.id)
     SQL
     LIVE_ITEMS = "repository_rows.repository_id IN (SELECT id FROM repositories WHERE type IS DISTINCT FROM 'RepositorySnapshot')"
 
@@ -41,7 +43,7 @@ module OpenbenchTaskLayout
 
       list = names.first(5).join(', ')
       list += ' and others' if names.size > 5
-      raise StockGate::Refused, "#{"#{prefix} cannot be deleted: " if prefix}#{list} #{names.one? ? 'has' : 'have'} stock history; " \
+      raise StockGate::Refused, "#{"#{prefix} cannot be deleted: " if prefix}#{list} #{names.one? ? 'has' : 'have'} stock or use history; " \
                                 'keep it archived. Nothing was deleted.'
     end
 

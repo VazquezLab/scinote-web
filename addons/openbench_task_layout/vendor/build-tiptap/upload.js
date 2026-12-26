@@ -41,6 +41,13 @@ export function anchorAt(state, pos) {
   return b ? absolutePositionToRelativePosition(pos, b.type, b.mapping) : null;
 }
 
+// Where the anchor is now, or null when that place no longer exists.
+export function positionOf(state, anchor) {
+  const b = bindingOf(state);
+  const pos = b && anchor ? relativePositionToAbsolutePosition(b.doc, b.type, anchor, b.mapping) : null;
+  return pos == null || pos < 0 || pos > state.doc.content.size ? null : pos;
+}
+
 // The content to insert at `pos` under the ONE placement rule (inline images where the parent takes them, else one paragraph of them at a
 // block boundary), or null when no image can go there (e.g. inside a code block). Used before uploading and again at insertion.
 export function placement(state, pos, tokens = ['x']) {

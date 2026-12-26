@@ -25,6 +25,15 @@ Deface::Override.new(
   partial: 'openbench_task_layout/notes_panel'
 )
 
+# "Items used" below Notes: recorded uses of inventory items.
+Deface::Override.new(
+  virtual_path: 'my_modules/protocols',
+  name: 'openbench_task_item_uses',
+  insert_after: '#myModuleShow',
+  partial: 'openbench_task_layout/item_uses',
+  sequence: { before: 'openbench_task_notes_panel' }
+)
+
 # Task header: the Navigator opener becomes a native, keyboard-operable button (core binds its click by class, so behavior is unchanged).
 # aria-expanded: "false" is right whenever the button is shown (core hides it while the pane is open); float-nav.js keeps it in sync.
 Deface::Override.new(

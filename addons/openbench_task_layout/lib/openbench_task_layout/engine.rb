@@ -46,12 +46,33 @@ module OpenbenchTaskLayout
     # Inventory guards, always on: stale stock writes refused, consumed items stay assigned, anything with stock history stays
     # undeletable, removed links recorded (stock_gate.rb, stock_guards.rb, stock_consumption.rb, delete_guards.rb, link_history.rb).
     config.to_prepare do
-      %w(stock_gate stock_guards stock_consumption delete_guards link_history).each { |file| require_relative file }
+      %w(stock_gate stock_guards stock_consumption item_uses delete_guards link_history).each { |file| require_relative file }
       OpenbenchTaskLayout::StockGate.install!
       OpenbenchTaskLayout::StockGuards.install!
       OpenbenchTaskLayout::StockConsumption.install!
       OpenbenchTaskLayout::DeleteGuards.install!
       OpenbenchTaskLayout::LinkHistoryHooks.install!
+    end
+
+    # Which note mentions which item, and the item card's "Where used" panel (item_mentions.rb, where_used.rb).
+    config.to_prepare do
+      %w(item_mentions where_used).each { |file| require_relative file }
+      OpenbenchTaskLayout::ItemMentions.install!
+      ::RepositoryRowsController.prepend(OpenbenchTaskLayout::CardTeam) unless ::RepositoryRowsController < OpenbenchTaskLayout::CardTeam
+    end
+
+    # "Monitor stock" and the low-stock alert, the daily -80 C check, the recall report and the weekly check.
+    config.to_prepare do
+      %w(monitoring minus80 reports/recall reports/audit).each { |file| require_relative file }
+      OpenbenchTaskLayout::Monitoring.install!
+    end
+
+    # Nightly repair, daily -80 C check and weekly check, in the process that runs core's own scheduler (config/initializers/scheduler.rb).
+    config.after_initialize do
+      if ENV['SCINOTE_SCHEDULER_ENABLED'] == 'true'
+        require 'rufus-scheduler'
+        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
+      end
     end
 
     # One kept item per storage grid slot under concurrency (see storage_slots.rb; index from the add-on migration).
@@ -140,6 +161,17 @@ module OpenbenchTaskLayout
                                           constraints: { id: /\d+/ }
           post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
                                                        as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
+          get 'items/:id/where_used', to: 'openbench_task_layout/items#where_used', format: false, as: :obt_item_where_used,
+                                      constraints: { id: /\d+/ }
+          patch 'items/:id/monitoring', to: 'openbench_task_layout/items#monitoring', format: false, constraints: { id: /\d+/ }
+          get 'items/:id/recall', to: 'openbench_task_layout/reports#recall', format: false, as: :obt_item_recall, constraints: { id: /\d+/ }
+          get 'audit', to: 'openbench_task_layout/reports#audit', format: false, as: :obt_audit
+          # recorded uses of inventory items (item_uses.rb)
+          get 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#index', format: false, as: :obt_task_uses, constraints: { id: /\d+/ }
+          get 'tasks/:id/uses/form', to: 'openbench_task_layout/item_uses#form', format: false, constraints: { id: /\d+/ }
+          post 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#create', format: false, constraints: { id: /\d+/ }
+          get 'uses/:use_id/undo_form', to: 'openbench_task_layout/item_uses#undo_form', format: false, constraints: { use_id: /\d+/ }
+          post 'uses/:use_id/undo', to: 'openbench_task_layout/item_uses#undo', format: false, constraints: { use_id: /\d+/ }
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
