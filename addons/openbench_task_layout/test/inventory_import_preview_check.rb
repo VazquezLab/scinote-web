@@ -57,7 +57,7 @@ begin
   File.write(path, CSV.generate do |csv|
     csv << ['ID', 'Name', 'QA Stock', 'QA Kind', 'QA Count']
     csv << ['', 'QA Bad Sample', '2 QA vials', 'QA buffer', 'not-a-number']
-    csv << [existing.code, 'QA Existing Sample', '3 QA vials', 'QA buffer', '7']
+    csv << [existing.code, 'QA Existing Sample', '5', 'QA buffer', '7'] # same stock: an import never changes existing stock
     csv << ['', 'QA Preview Sample', '4 QA vials', 'QA buffer', '1']
   end)
   mappings = { '0' => '0', '1' => '-1', '2' => stock.id.to_s, '3' => kind.id.to_s, '4' => count.id.to_s }
@@ -74,7 +74,7 @@ begin
                                                       result[:updated_rows_count] == 1, result.except(:changes).inspect
     check 'preview shows the new unit on the new item', table.dig('QA Preview Sample', stock.id) == '4.00 QA vials',
           table['QA Preview Sample'].inspect
-    check 'preview shows the new unit on the existing item', table.dig('QA Existing Sample', stock.id) == '3.00 QA vials' &&
+    check 'preview shows the existing item updated, stock unchanged', table.dig('QA Existing Sample', stock.id).to_s.strip == '5.00' &&
                                                              table.dig('QA Existing Sample', 'status') == 'updated',
           table['QA Existing Sample'].inspect
     check 'preview shows the new list label', table.dig('QA Preview Sample', kind.id) == 'QA buffer'
@@ -105,8 +105,8 @@ begin
   values = repo.repository_rows.reload.includes(repository_cells: :value).to_h do |row|
     [row.name, row.repository_cells.to_h { |c| [c.repository_column_id, c.value.formatted] }]
   end
-  check 'existing item updated with the unit and label',
-        values['QA Existing Sample']&.values_at(stock.id, kind.id) == ['3.00 QA vials', 'QA buffer'], values['QA Existing Sample'].inspect
+  check 'existing item updated with the label, stock unchanged',
+        values['QA Existing Sample']&.values_at(stock.id, kind.id)&.map(&:strip) == ['5.00', 'QA buffer'], values['QA Existing Sample'].inspect
   check 'new item imported with the unit and label',
         values['QA Preview Sample']&.values_at(stock.id, kind.id) == ['4.00 QA vials', 'QA buffer'], values['QA Preview Sample'].inspect
 rescue StandardError => e

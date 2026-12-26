@@ -43,10 +43,15 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::InventoryImport.install!
     end
 
-    # Stale Consume dialogs on Assigned Items re-checked against the locked balance (see stock_consumption.rb).
+    # Inventory guards, always on: stale stock writes refused, consumed items stay assigned, anything with stock history stays
+    # undeletable, removed links recorded (stock_gate.rb, stock_guards.rb, stock_consumption.rb, delete_guards.rb, link_history.rb).
     config.to_prepare do
-      require_relative 'stock_consumption'
+      %w(stock_gate stock_guards stock_consumption delete_guards link_history).each { |file| require_relative file }
+      OpenbenchTaskLayout::StockGate.install!
+      OpenbenchTaskLayout::StockGuards.install!
       OpenbenchTaskLayout::StockConsumption.install!
+      OpenbenchTaskLayout::DeleteGuards.install!
+      OpenbenchTaskLayout::LinkHistoryHooks.install!
     end
 
     # One kept item per storage grid slot under concurrency (see storage_slots.rb; index from the add-on migration).

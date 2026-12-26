@@ -357,9 +357,9 @@ begin
   original = existing_values.call
 
   table = preview_table(import(both, mappings, repo, true))
-  check 'rollback preview: existing item invalid (incorrect format)',
+  check 'rollback preview: existing item invalid (existing stock is never changed)',
         table.dig('QA Existing Sample', 'status') == 'invalid' &&
-        table.dig('QA Existing Sample', 'message').to_s.include?(INCORRECT), table['QA Existing Sample'].inspect
+        table.dig('QA Existing Sample', 'message').to_s.include?('Stock of existing items cannot be changed by import'), table['QA Existing Sample'].inspect
   check 'rollback preview: next row created with the new label and 3 mL',
         table.dig('QA Next Sample', 'status') == 'created' && table.dig('QA Next Sample', kind.id) == 'QA fresh' &&
         table.dig('QA Next Sample', stock.id) == '3.00 mL', table['QA Next Sample'].inspect

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # frozen_string_literal: true
 
+require_relative 'stock_gate'
+
 module OpenbenchTaskLayout
   # Fixes for SciNote's inventory import (core RepositoryImportParser::Importer, app/utilities/repository_import_parser/importer.rb).
   # Installed from the engine's to_prepare block, so they are re-applied after every code reload. CHECK ON EVERY SCINOTE UPGRADE:
@@ -55,7 +57,13 @@ module OpenbenchTaskLayout
           result = super
           rolled_back = result.nil?
         end
-        @columns.each { |column| column&.reload } if rolled_back
+        if rolled_back
+          @columns.each do |column|
+            column&.reload
+          rescue ::ActiveRecord::RecordNotFound
+            nil # deleted while the import runs: its remaining rows are skipped (ExistingStock)
+          end
+        end
         result
       end
     end
@@ -227,8 +235,90 @@ module OpenbenchTaskLayout
       end
     end
 
+    # Import never changes the stock of an existing item (stock_guards.rb: absolute writes need the revision they were based on, and a
+    # spreadsheet has none). Same amount and unit: skipped. Anything else: the row is invalid in the preview and skipped by the
+    # confirmed import. Items created by the import get their starting stock as before. Runs under the stock gate.
+    module ExistingStock
+      MESSAGE = 'Stock of existing items cannot be changed by import; leave Stock out of the mapping'
+
+      private
+
+      # A mapped column deleted between preview and import would be dropped silently: refuse the import with core's mapping error.
+      def check_for_duplicate_columns
+        super || begin
+          ids = @mappings.map { |_, value| value.to_s.to_i }.select(&:positive?).uniq # 0, -1, do_not_import: not columns
+          if @repository_columns.where(id: ids).count < ids.size
+            { status: :error, total_rows_count: total_rows_count, updated_rows_count: 0, created_rows_count: 0 }
+          end
+        end
+      end
+
+      def import_row(repository_row, values)
+        index = @columns.index { |column| column&.repository_stock_value? }
+        return super unless index
+
+        result = nil
+        counts = [@created_rows_count, @updated_rows_count]
+        ::ActiveRecord::Base.transaction(requires_new: true) do
+          StockGate.take! unless @preview # a preview writes nothing and would hold the gate until its end
+          mapped = @columns[index]
+          fresh = ::RepositoryColumn.find_by(id: mapped.id, repository_id: @repository.id) if ::Repository.exists?(id: @repository.id)
+          raise ::ActiveRecord::Rollback unless fresh
+
+          @columns[index] = fresh
+          if repository_row
+            repository_row = ::RepositoryRow.active.where(repository_id: @repository.id)
+                                            .includes(repository_cells: :value).find_by(id: repository_row.id)
+            raise ::ActiveRecord::Rollback unless repository_row
+
+            allowed = same_stock?(repository_row, fresh, values[index])
+            raise ::ActiveRecord::Rollback unless allowed || @preview
+
+            @columns[index] = nil # core skips unmapped columns
+            result = super(repository_row, values)
+            @columns[index] = fresh
+            refuse_preview(result, counts) if result && !allowed
+          else
+            result = super(repository_row, values)
+          end
+          raise ::ActiveRecord::Rollback if result.nil?
+        ensure
+          @columns[index] ||= mapped
+        end
+        result
+      end
+
+      def refuse_preview(row, counts)
+        @created_rows_count, @updated_rows_count = counts
+        row.import_status = 'invalid'
+        row.import_message = [row.import_message.presence, MESSAGE].compact.join(', ')
+      end
+
+      # true when the cell leaves the item's stock as it is.
+      def same_stock?(row, column, value)
+        value = try_decimal_to_string(value)
+        stock = row.repository_cells.find { |cell| cell.repository_column_id == column.id }&.value
+        return stock.nil? if value.blank?
+        return false unless stock
+
+        parsed = case value
+                 when XlsxStockNumber
+                   amount = value.raw == :invalid ? nil : StockText.raw_amount(value.raw)
+                   amount && [amount, '', '']
+                 when String then StockText.parse(value)
+                 end
+        return false unless parsed
+
+        amount, core_unit, unit = parsed
+        # An exported sheet shows the amount rounded to the column's decimals.
+        same_amount = amount == stock.amount || amount == BigDecimal(stock.formatted_value.to_s)
+        same_amount && (unit.empty? || [core_unit, unit].include?(stock.repository_stock_unit_item&.data))
+      end
+    end
+
     def self.install!
       importer = ::RepositoryImportParser::Importer
+      importer.prepend(ExistingStock) unless importer < ExistingStock # inside RolledBackRowReset, which must see its nil result
       importer.prepend(PreviewRollback) unless importer < PreviewRollback
       importer.prepend(RolledBackRowReset) unless importer < RolledBackRowReset
       importer.prepend(StockColumnPositions) unless importer < StockColumnPositions

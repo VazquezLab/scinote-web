@@ -171,16 +171,16 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   formatter). `StockImportText`, `StockText`, `XlsxStockCells` in `lib/openbench_task_layout/inventory_import.rb`; check:
   `test/inventory_import_stock_text_check.rb` (rails runner).
 
-- **Stale Consume dialogs re-checked** (core fix): on a task's Assigned Items, a Consume dialog opened before someone else changed
-  the item's stock (another tab, another person, an inventory edit) can no longer drive the stock negative without SciNote's
-  "Out of stock!" confirmation. The save is refused (nothing saved) with a clear message ("The stock of ... changed since you opened
-  this form: it is now ... Open Consume again ...") when, against the locked current balance, it would take more stock, leave it
-  negative, and the dialog was computed from a different balance or consumption. Reopening the dialog shows the current stock and
-  core's confirmation as usual. Truly concurrent saves are serialized by the stock row lock (the second one is re-checked).
-  Unchanged: fresh dialogs (core's own warning), saves that stay non-negative or do not take more stock, the REST API.
-  `lib/openbench_task_layout/stock_consumption.rb` (prepended to `MyModuleRepositoriesController`) and
-  `app/overrides/my_modules/stock_conflict.rb` (message script); check: `test/stock_consumption_check.rb` (rails runner, HTTP
-  against the running app).
+- **Inventory guards** (always on; no access restriction). Every absolute stock write (Consume, stock dialogs, cells, REST) carries
+  the stock revision it was opened with (id of the newest ledger record); an old or missing one is refused with 409 and nothing is
+  saved. REST clients read `value.revision` (inventory cells) or `stock_revision` (task items) and send it back in the same field
+  (`?stock_revision=` when deleting a cell; `new` for a first value of an existing item). A REST consumption update must state the amount (0 clears it). A stock unit stays once set. Import never
+  changes the stock of existing items. An item consumed in a task cannot be unassigned until the consumption is 0, and protocol
+  "replace" keeps it. Items, tasks, Stock columns, inventories, experiments, projects and teams with consumption history cannot be
+  deleted (archive them). Removed assignments and parent-child links are kept in `obt_link_history`. Pages show the reason
+  (`app/overrides/layouts/stock_conflict.rb`). Code: `stock_gate.rb`, `stock_guards.rb`, `stock_consumption.rb`, `delete_guards.rb`,
+  `link_history.rb`, `ExistingStock` in `inventory_import.rb`. Check: `test/inventory_guards_check.rb`, only through
+  `.trial/bin/guards.sh` (disposable database and files, because consumed test data cannot be deleted).
 
 - **One item per storage grid slot, also under concurrency** (core fix): two people placing different items into the same empty
   box position at the same moment could both succeed (core only runs an `exists?` check). An add-on migration adds the partial
@@ -273,8 +273,7 @@ Checks (`test/`, `sync/test/`; each file's header says how to run it and what it
 through the Playwright MCP `browser_run_code_unsafe` with the file as `filename` and cannot read environment variables: set the
 constants at the top of the file (`BASE`, the app under test, default `http://127.0.0.1:3000`; `narrow_viewports_check.js` targets a
 separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run with `bin/rails runner`; the live-HTTP parts of
-`notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set, and
-`stock_consumption_check.rb` needs `OBT_PASSWORD_FILE` and talks to `OBT_BASE` (default `http://127.0.0.1:3000`).
+`notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set.
 
 ## Enabled SciNote features
 
@@ -448,18 +447,15 @@ that grammar, update `StrictStockText` and re-run `test/inventory_import_stock_t
 The Notes size limit copies core's `Constants::RICH_TEXT_MAX_LENGTH` (1,000,000, `config/initializers/constants.rb`) into
 `MAX_HTML_CHARS` in `sync/server.mjs`; if core changes it, update that constant and run `sync/test/size_limit_check.mjs`.
 
-The stale Consume dialog check (`stock_consumption.rb`) relies on core `MyModuleRepositoriesController#consume_modal` setting
-`@module_repository_row` and `@stock_value` and rendering `my_modules/repositories/consume_modal.json.jbuilder`, whose `update_url`
-the Vue dialog (`app/javascript/vue/my_module/assigned_items/repository.vue#updateConsume`) posts to verbatim (the add-on appends
-`obt_seen_stock` / `obt_seen_consumption` to it); on `#update_consumption` loading the row with
-`@my_module.my_module_repository_rows.find_by(id: params[:module_row_id])` after its permission before_actions and saving through
-`MyModuleRepositoryRow#consume_stock` (`lock!` on the row, then `repository_stock_value.lock!` in `deduct_stock_balance`; the add-on
-takes the same locks in the same order). The message script (`_stock_conflict_script.html.erb`, inserted after
-`div.my-module-header` of `my_modules/_header` and rendered only for `my_module_repositories#index`; NOT a Deface override of
-`my_module_repositories/index` itself, which mangles its `:can-assign="<%= ... %>"` Vue binding) relies on the dialog's axios
-using the XHR adapter, on the POST path `/modules/<id>/repositories/<id>/update_consumption`, and on the global
-`HelperModule.flashAlertMsg`. If the script stops matching, a refused save shows core's generic "Something went wrong." and still
-saves nothing. Run `test/stock_consumption_check.rb` after an upgrade.
+The inventory guards rely on core as follows; run `.trial/bin/guards.sh` after an upgrade. Stock is written only through
+`RepositoryStockValue#update_data!`, `RepositoryCell.create_with_value!`, `RepositoryStockValuesController#create!`,
+`MyModuleRepositoryRow#consume_stock` and the importer. `#update_consumption` and REST `task_inventory_items#update` are core's actions
+re-implemented with the revision passed on; compare them. Dialogs post to the `update_url` / `stock_url` they were given. Protocol
+"replace" (`Protocol#destroy_contents`) removes items with `my_module.my_module_repository_rows.destroy_all`. Assignments and item
+links are removed with callbacks only (the check scans for `delete_all`). Discarded inventories are emptied by
+`RepositoryBase#destroy_discarded` (delayed_job, in the same database). `StockGate.respond` clears `@_response_body` (Rails 8.1).
+The message script needs XHR-based axios and `HelperModule.flashAlertMsg`; without it a refused save shows core's generic error.
+One core edit: new storage boxes default to 10x10 (`app/javascript/vue/storage_locations/modals/new_edit.vue`).
 
 The storage slot guard (`storage_slots.rb` + the `obt_storage_slot_unique` index) relies on core's
 `storage_location_repository_rows` table (`storage_location_id`, `metadata` jsonb with `position` = `[column, row]`,
