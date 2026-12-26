@@ -170,7 +170,7 @@ export default {
     return {
       object: {
         metadata: {
-          dimensions: [9, 9],
+          dimensions: [10, 10],
           display_type: 'grid'
         }
       },
