@@ -14,6 +14,7 @@
         v-model="newValue"
         :data-e2e="`e2e-IF-${dataE2e}`"
         @keydown="handleKeypress"
+        @input="dirty = true"
         @blur="handleBlur"
         @keyup.escape="cancelEdit && this.atWhoOpened"
         @paste="$emit('paste', e)"
@@ -30,6 +31,7 @@
         v-model="newValue"
         :data-e2e="`e2e-IF-${dataE2e}`"
         @keydown="handleKeypress"
+        @input="dirty = true"
         @blur="handleBlur"
         @keyup.escape="cancelEdit && this.atWhoOpened"
         @paste="$emit('paste', e)"
@@ -216,6 +218,7 @@ export default {
       if (e && $(e.target).parent().hasClass('atwho-inserted')) return;
 
       this.editing = true;
+      this.dirty = false; // a new edit session: only what is changed in it is saved
       this.$nextTick(() => {
         this.focus();
         this.$refs.input.value = this.newValue;
@@ -275,6 +278,10 @@ export default {
       if (this.error) return;
       if (!this.$refs.input) return;
       this.newValue = this.$refs.input.value.trim(); // Fix for smart annotation
+      if (!this.isBlank && this.newValue === (this.value || '').trim()) { // changed and changed back: nothing to save
+        this.editing = false;
+        return;
+      }
 
       this.editing = false;
       this.$emit('update', this.newValue, withKey);
