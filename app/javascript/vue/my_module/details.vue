@@ -76,7 +76,9 @@
         </span>
       </div>
     </div>
-    <div ref="detailsContainer" class="overflow-hidden flex flex-col gap-1 transition-all pr-4 pl-9" style="max-height: 0px;">
+    <!-- invisible while closed: the closed section is only squeezed to height 0, and its fields must not stay reachable -->
+    <div ref="detailsContainer" class="overflow-hidden flex flex-col gap-1 transition-all pr-4 pl-9" :class="{ invisible: !sectionOpened }"
+         style="max-height: 0px;">
       <div class="flex items-center">
         <span class="sn-icon sn-icon-calendar"></span>
         <span class="tw-hidden lg:block ml-2">
