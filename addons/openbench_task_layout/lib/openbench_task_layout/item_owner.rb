@@ -15,16 +15,21 @@ module OpenbenchTaskLayout
 
     module_function
 
-    def column(repository)
-      repository.repository_columns.where(data_type: TYPES).order(:id).detect { |c| c.name.to_s.squish.casecmp?('owner') }
+    def column(repository) = named_column(repository, 'owner')
+
+    # A person column (list or text) by name, squished, any case. Also used for "In use by" (in_use.rb).
+    def named_column(repository, name)
+      repository.repository_columns.where(data_type: TYPES).order(:id).detect { |c| c.name.to_s.squish.casecmp?(name) }
     end
 
     def label(user) = user&.full_name.to_s.squish.presence
 
     # replace: false sets Owner only when the item has none (create); true overwrites it (duplicate, "make me the Owner").
     # Returns true when Owner was written.
-    def assign!(row, user, replace: false)
-      col = row && column(row.repository)
+    def assign!(row, user, replace: false) = person!(row, row && column(row.repository), user, replace: replace)
+
+    # Writes the person's name into a person column. true when written.
+    def person!(row, col, user, replace: false)
       name = label(user)
       return false unless col && name
 

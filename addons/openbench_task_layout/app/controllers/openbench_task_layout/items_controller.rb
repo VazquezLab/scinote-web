@@ -36,7 +36,47 @@ module OpenbenchTaskLayout
       end
     end
 
+    # "In use" (in_use.rb): the card's state, and mark / still_using / finished. Anyone who may edit the inventory's items.
+    def in_use_card
+      item = ::RepositoryRow.find_by(id: params[:id])
+      return head :not_found unless item && readable?(item) && item.repository.is_a?(::Repository)
+
+      response.headers['Cache-Control'] = 'no-store'
+      render json: InUse.card(item, current_user)
+    end
+
+    def in_use
+      item = ::RepositoryRow.find_by(id: params[:id])
+      repository = item && ::Repository.find_by(id: item.repository_id)
+      return head :not_found unless repository.is_a?(::Repository) && readable?(item)
+      finishing_stock = params[:act] == 'finished' && StockGuards.stock_value_id(item.id)
+      return head :forbidden unless InUse.permitted?(current_user, item, stock: finishing_stock)
+
+      StockGate.request(self) do
+        said = case params[:act]
+               when 'mark' then InUse.mark!(item, current_user, take_owner: params[:take_owner] == true) && nil
+               when 'still_using' then InUse.confirm!(item, current_user) && nil
+               when 'finished' then InUse.finish!(item, current_user)
+               else next head(:unprocessable_content)
+               end
+        render json: { card: InUse.card(item.reload, current_user), message: said, row: table_row(item) }
+      end
+    end
+
     private
+
+    # The inventory table's row, as core's own create answers it, so the open table shows the new In use / Owner / Stock at once.
+    def table_row(item)
+      repository = item.repository
+      ::ActiveModelSerializers::SerializableResource.new(
+        item, serializer: ::Lists::RepositoryRowSerializer, scope: current_user, scope_name: :current_user, user: current_user, can_read_repository: true,
+              with_reminders: ::Repository.reminders_enabled?, with_stock_management: repository.has_stock_management?,
+              can_manage_stock: can_manage_repository_stock?(repository), can_manage_repository_rows: true
+      ).as_json
+    rescue StandardError => e
+      Rails.logger.warn("[obt] in-use: table row of item #{item.id} not built: #{e.class}: #{e.message}")
+      nil
+    end
 
     # In the selected team like the card itself, else in the inventory's own or any other team of the person (the card may have been
     # opened from a task of another team, or another tab may have changed the selected team).

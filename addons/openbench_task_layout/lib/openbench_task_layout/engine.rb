@@ -64,7 +64,7 @@ module OpenbenchTaskLayout
 
     # "Monitor stock" and the low-stock alert, the daily -80 C check, the recall report and the weekly check.
     config.to_prepare do
-      %w(monitoring minus80 reports/recall reports/audit).each { |file| require_relative file }
+      %w(monitoring minus80 in_use reports/recall reports/audit).each { |file| require_relative file }
       OpenbenchTaskLayout::Monitoring.install!
     end
 
@@ -72,7 +72,7 @@ module OpenbenchTaskLayout
     config.after_initialize do
       if ENV['SCINOTE_SCHEDULER_ENABLED'] == 'true'
         require 'rufus-scheduler'
-        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
+        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::InUse, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
       end
     end
 
@@ -166,6 +166,8 @@ module OpenbenchTaskLayout
           get 'items/:id/where_used', to: 'openbench_task_layout/items#where_used', format: false, as: :obt_item_where_used,
                                       constraints: { id: /\d+/ }
           patch 'items/:id/monitoring', to: 'openbench_task_layout/items#monitoring', format: false, constraints: { id: /\d+/ }
+          get 'items/:id/in_use', to: 'openbench_task_layout/items#in_use_card', format: false, constraints: { id: /\d+/ }
+          post 'items/:id/in_use', to: 'openbench_task_layout/items#in_use', format: false, constraints: { id: /\d+/ }
           get 'items/:id/recall', to: 'openbench_task_layout/reports#recall', format: false, as: :obt_item_recall, constraints: { id: /\d+/ }
           get 'audit', to: 'openbench_task_layout/reports#audit', format: false, as: :obt_audit
           # recorded uses of inventory items (item_uses.rb)

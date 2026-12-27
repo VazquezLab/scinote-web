@@ -530,7 +530,9 @@ module OpenbenchTaskLayout
     end
 
     # Cells written under the gate: the stock, and what the -80 C check decides on (minus80.rb), also when they are first filled or emptied.
-    def self.gated_cell?(column) = column.repository_stock_value? || %w(status move_by).include?(column.name.downcase)
+    # Status / Move_By (minus80.rb) and Owner / In use since / In use by (in_use.rb): edits wait for the daily checks.
+    GATED_NAMES = ['status', 'move_by', 'owner', 'in use since', 'in use by'].freeze
+    def self.gated_cell?(column) = column.repository_stock_value? || GATED_NAMES.include?(column.name.to_s.squish.downcase)
 
     def self.install!
       once = ->(target, mod) { target.include(mod) unless target < mod }

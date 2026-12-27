@@ -13,6 +13,11 @@ module OpenbenchTaskLayout
       owners.each { |user| with(title: title, message: message).deliver_later(user) }
     end
 
+    # To the given people only (in_use.rb: the Owner, or the lab manager).
+    def self.to_users(users, title:, message:)
+      users.compact.uniq.each { |user| with(title: title, message: message).deliver_later(user) }
+    end
+
     def title = params[:title]
     def message = params[:message]
     def subject = nil

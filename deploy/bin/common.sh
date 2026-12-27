@@ -128,6 +128,8 @@ write_app_env() {
   env_add SCINOTE_OVE_ENABLED true    # sequence editor (bundled Open Vector Editor); core reads it with ENV.fetch, so unset = HTTP 500
   env_add OBT_EXAMPLE_PROJECT false   # add-on: never create the "SciNote Examples" project (clean install)
   [ -z "${OBT_NOTE_IMAGES_TEAM_BYTES:-}" ] || env_add OBT_NOTE_IMAGES_TEAM_BYTES "$OBT_NOTE_IMAGES_TEAM_BYTES"
+  # add-on in_use.rb: who is copied when an item's "still using?" goes unanswered for two weeks (unset = nobody)
+  [ -z "${OBT_LAB_MANAGER_EMAIL:-}" ] || env_add OBT_LAB_MANAGER_EMAIL "$OBT_LAB_MANAGER_EMAIL"
   # Deface: on only to precompile the overrides into app/compiled_views during the build; at runtime it must be off, or every
   # override is applied a second time on top of the compiled views.
   if [ "$mode" = build ]; then

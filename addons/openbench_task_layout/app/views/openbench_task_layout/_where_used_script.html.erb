@@ -58,10 +58,93 @@
       return box;
     }
 
+    // "In use" (in_use.rb): mark an opened bottle; the Owner is asked weekly whether it is still in use.
+    function post(url, body) {
+      return fetch(url, { method: 'POST', credentials: 'same-origin', body: JSON.stringify(body), headers: {
+        'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.status === 403) throw new Error('You may not change this item.');
+            if (!r.ok) throw new Error(j.obt_message || 'Not saved. Try again.');
+            return j;
+          });
+        });
+    }
+    // The answer of the last action, kept for 15 s: the card reloads right after it and redraws this panel.
+    var inUseNote = null;
+    function inUse(id, s) {
+      var box = el('div', null, 'margin:24px 0 0'); box.id = 'obt-in-use';
+      var info = el('div', null, 'color:#667085;font-size:12px;margin:4px 0 0'); info.setAttribute('role', 'status');
+      var busy = false, asking = false, asked = 0;
+      function note() { return inUseNote && inUseNote.id === id && Date.now() - inUseNote.at < 15000 ? inUseNote.text : ''; }
+      function finishQuestion() {
+        var a = s.stock_amount;
+        if (a == null) return 'Finished: clear the mark? (Its stock is not tracked.)';
+        if (a >= 1) return 'Finished: take 1 off the stock (now ' + s.stock + ') and clear the mark?';
+        if (a > 0) return 'Finished: set the stock to 0 (now ' + s.stock + ') and clear the mark?';
+        return 'Finished: clear the mark? (The stock is already ' + s.stock + '.)';
+      }
+      function paint(state, message) {
+        s = state; asking = false; busy = false;
+        if (message != null) inUseNote = { id: id, text: message, at: Date.now() };
+        box.replaceChildren(el('div', 'In use', 'font-weight:600'));
+        var line = s.on ? 'In use since ' + s.since + (s.by ? ' by ' + s.by : '') + '.' + (s.confirmed_on ? ' Last confirmed ' + join([s.confirmed_on, s.confirmed_by]) + '.' : '')
+                        : 'Not marked in use.';
+        box.appendChild(el('div', line, 'margin:4px 0 8px'));
+        if (s.editable) {
+          var row = el('div', null, 'display:flex;gap:8px;flex-wrap:wrap');
+          if (s.on) {
+            row.appendChild(button('Still using', function () { act({ act: 'still_using' }); }));
+            row.appendChild(button('Finished', function () { ask(finishQuestion(), 'Finished', function () { act({ act: 'finished' }); }); }));
+          } else {
+            row.appendChild(button('Mark in use', function () {
+              var take = null, extra = null;
+              if (s.owner_column && !s.owner_is_you) {
+                take = el('input'); take.type = 'checkbox'; take.id = 'obt-in-use-owner-' + id;
+                extra = el('label', null, 'display:flex;gap:8px;align-items:center;margin:6px 0;font-weight:400'); extra.htmlFor = take.id; extra.appendChild(take);
+                extra.appendChild(el('span', 'Make me the Owner (now: ' + (s.owner || 'no Owner') + ')'));
+              }
+              ask('Mark this item in use from today?', 'Mark in use', function () { act({ act: 'mark', take_owner: !!(take && take.checked) }); }, extra);
+            }));
+          }
+          box.appendChild(row);
+        }
+        box.appendChild(info); info.textContent = note();
+      }
+      function ask(question, yes, run, extra) {
+        asking = true;
+        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid #d0d5dd;border-radius:4px');
+        area.appendChild(el('div', question));
+        if (extra) area.appendChild(extra);
+        var go = button(yes, function () { run(); }), no = button('Cancel', function () { paint(s); });
+        go.className = 'btn btn-primary'; area.appendChild(go); no.style.marginLeft = '8px'; area.appendChild(no);
+        box.replaceChildren(el('div', 'In use', 'font-weight:600'), area, info); go.focus();
+      }
+      function act(body) {
+        if (busy) return;
+        busy = true; box.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        post('/obt/items/' + id + '/in_use', body).then(function (j) {
+          paint(j.card, j.message || 'Saved.');
+          if (j.row && j.row.data) { if (window.repositoryAssignTable) window.repositoryAssignTable.updateRowData(j.row.data); else if (window.repositoryTable) window.repositoryTable.updateRowData(j.row.data); }
+          var card = window.repositoryItemSidebarComponent; if (card && card.reload) card.reload();   // its columns and stock; it then redraws this panel
+        }, function (e) { paint(s, e.message); });
+      }
+      paint(s);
+      box.refresh = function () {   // after an edit on the card; never over an open question or a save
+        if (busy || asking) return;
+        var mine = ++asked;
+        fetch('/obt/items/' + id + '/in_use', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (st) { if (st && mine === asked && box.isConnected && !busy && !asking) paint(st); }, function () {});
+      };
+      return box;
+    }
+
     function draw(panel, data) {
       panel.replaceChildren();
       if (data.vials && window.obtVials) panel.appendChild(window.obtVials.section(data.vials));
       if (data.monitoring) panel.appendChild(monitor(data.item_id, data.monitoring));
+      if (data.in_use) panel.appendChild(inUse(data.item_id, data.in_use));
       panel.appendChild(el('div', 'Where used', 'font-size:18px;font-weight:600;margin:24px 0 12px'));
       var recall = link('/obt/items/' + data.item_id + '/recall', 'Recall report'); recall.target = '_blank'; recall.rel = 'noopener'; panel.appendChild(recall);
       var weekly = link('/obt/audit', 'Weekly inventory check'); weekly.target = '_blank'; weekly.rel = 'noopener'; weekly.style.marginLeft = '16px'; panel.appendChild(weekly);
@@ -102,7 +185,10 @@
       var panel = document.getElementById('obt-item-panel');
       if (!panel || !panel.dataset.itemId) return;
       if (e.detail !== 'changed') load(panel, false);
-      else if (window.obtVials) window.obtVials.refresh(panel.dataset.itemId);   // an edit on the card: only the vials depend on it
+      else {   // an edit on the card: only the vials and the In use state depend on it
+        if (window.obtVials) window.obtVials.refresh(panel.dataset.itemId);
+        var u = document.getElementById('obt-in-use'); if (u && u.refresh) u.refresh();
+      }
     });
 
     // Notes-only window: it has no item card, so item links open the inventory page in a new tab.
