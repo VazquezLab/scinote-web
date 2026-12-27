@@ -202,7 +202,8 @@ var HelperModule = (function(){
                           '<i class="sn-icon sn-icon-close"></i></button>' +
                       '</div>';
     $('#notifications').html(htmlSnippet);
-    helpers.hideFlashMsg();
+    // An error stays until it is closed (its x): a refusal such as "Nothing was saved" must not vanish before it is read.
+    if (type !== 'danger') helpers.hideFlashMsg();
     helpers.dismissAlert();
   }
 
