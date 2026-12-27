@@ -16,6 +16,7 @@ module StorageLocations
 
     def import_items
       @rows = SpreadsheetParser.spreadsheet_enumerator(@sheet).to_a
+      return { status: :error, message: I18n.t('storage_locations.show.import_modal.errors.invalid_structure') } if @rows.empty?
 
       # Check if the file has proper headers
       header = SpreadsheetParser.parse_row(@rows[0], @sheet)
@@ -24,7 +25,8 @@ module StorageLocations
       parse_rows!
 
       # Every id must read as a whole number before anything changes: Rails would read "12x" as item 12.
-      if (bad = @rows.find { |r| r[:repository_row_id].present? && !r[:repository_row_id].is_a?(Integer) })
+      # (and fit a database id: a pasted barcode number would otherwise raise a range error, a server error instead of this message)
+      if (bad = @rows.find { |r| r[:repository_row_id].present? && !(r[:repository_row_id].is_a?(Integer) && r[:repository_row_id].between?(1, (2**63) - 1)) })
         return { status: :error, message: I18n.t('storage_locations.show.import_modal.errors.invalid_item', row_id: bad[:repository_row_id]) }
       end
 
@@ -121,6 +123,8 @@ module StorageLocations
     end
 
     def position_valid?(position)
+      return false unless position.is_a?(Array) && position.size == 2 && position.all? { |p| p.to_i.positive? }   # blank cell: invalid, not a crash
+
       position[0].to_i <= @storage_location.grid_size[0].to_i && position[1].to_i <= @storage_location.grid_size[1].to_i
     end
 

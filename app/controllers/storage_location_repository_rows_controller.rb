@@ -7,6 +7,7 @@ class StorageLocationRepositoryRowsController < ApplicationController
   before_action :load_repository_row, only: %i(create update destroy move)
   before_action :check_read_permissions, except: %i(create actions_toolbar)
   before_action :check_manage_permissions, only: %i(create update destroy move)
+  before_action :check_placement_box, only: %i(update destroy move)
 
   def index
     storage_location_repository_row = Lists::StorageLocationRepositoryRowsService.new(
@@ -93,7 +94,7 @@ class StorageLocationRepositoryRowsController < ApplicationController
                  end
 
       @storage_location_repository_row = StorageLocationRepositoryRow.create!(
-        repository_row: @repository_row,
+        repository_row: @storage_location_repository_row.repository_row,   # the item of the placement being moved, never another
         storage_location: @storage_location,
         metadata: metadata,
         created_by: current_user
@@ -182,6 +183,17 @@ class StorageLocationRepositoryRowsController < ApplicationController
 
   def check_manage_permissions
     render_403 unless can_manage_storage_location_repository_rows?(@storage_location)
+  end
+
+  # The placement is loaded by its own id, the rights checked on the box in the URL: update / delete only inside that box; a move also
+  # needs the rights on the box it leaves (found by the 2026-12 whole-area review).
+  def check_placement_box
+    source = @storage_location_repository_row.storage_location
+    if action_name == 'move'
+      render_403 unless can_manage_storage_location_repository_rows?(source)
+    elsif source.id != @storage_location.id
+      render_404
+    end
   end
 
   def log_activity(type_of, message_items = {})

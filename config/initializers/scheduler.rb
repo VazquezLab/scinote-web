@@ -33,11 +33,13 @@ if ENV['SCINOTE_SCHEDULER_ENABLED'] == 'true'
 
   reminder_job_interval = ENV['REMINDER_JOB_INTERVAL'] || '1h'
   schedule_task(scheduler, reminder_job_interval) do
-    ProjectDueDateReminderJob.perform_now
-    ExperimentDueDateReminderJob.perform_now
-    MyModules::DueDateReminderJob.perform_now
-    RepositoryItemDateReminderJob.perform_now
-    CalendarEventReminderJob.perform_now
+    # each on its own: one failing reminder job must not silently skip the ones after it on every run
+    [ProjectDueDateReminderJob, ExperimentDueDateReminderJob, MyModules::DueDateReminderJob, RepositoryItemDateReminderJob,
+     CalendarEventReminderJob].each do |job|
+      job.perform_now
+    rescue StandardError => e
+      Rails.logger.error("Scheduled #{job.name} failed: #{e.class}: #{e.message}")
+    end
   end
 
   if ENV['WOPI_ENABLED'] == 'true'

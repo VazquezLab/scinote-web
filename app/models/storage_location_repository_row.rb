@@ -33,7 +33,15 @@ class StorageLocationRepositoryRow < ApplicationRecord
   end
 
   def position_must_be_present
-    errors.add(:base, I18n.t('activerecord.errors.models.storage_location.missing_position')) if metadata['position'].blank?
+    position = metadata['position']
+    return errors.add(:base, I18n.t('activerecord.errors.models.storage_location.missing_position')) if position.blank?
+
+    # inside the grid: a slot outside it is invisible in the box view and missing from its export
+    rows, cols = storage_location&.grid_size&.map(&:to_i)
+    return unless rows && cols && position.is_a?(Array) && position.size == 2
+    return if position[0].to_i.between?(1, rows) && position[1].to_i.between?(1, cols)
+
+    errors.add(:base, I18n.t('storage_locations.show.import_modal.errors.invalid_position'))
   end
 
   def ensure_uniq_position

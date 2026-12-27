@@ -81,4 +81,31 @@ describe StorageLocations::ImportService do
     expect(StorageLocationRepositoryRow.unscoped.find(leaves.id)).to be_discarded
     expect(box.storage_location_repository_rows.where(repository_row: second).pluck(:metadata)).to eq([{ 'position' => [3, 2] }])
   end
+
+  # found by the 2026-12 whole-area review: these crashed the import (500) instead of answering an error
+  it 'answers an error for an empty file' do
+    file = Tempfile.new(['box', '.csv']); file.close
+    result = described_class.new(box, file, user).import_items
+    expect(result[:status]).to eq(:error)
+  ensure
+    file&.unlink
+  end
+
+  it 'answers an error for an item without a box position' do
+    result = import([",IT#{first.id}"])
+    expect(result[:status]).to eq(:error)
+    expect(box.storage_location_repository_rows.count).to eq(0)
+  end
+
+  it 'answers an error for an item id beyond the database range (a pasted barcode)' do
+    place(first, [1, 1])
+    result = import(['A1,123456789012345678901234567890'])
+    expect(result[:status]).to eq(:error)
+    expect(box.storage_location_repository_rows.pluck(:repository_row_id)).to eq([first.id])
+  end
+
+  it 'refuses a slot outside the box grid' do
+    placement = StorageLocationRepositoryRow.new(repository_row: first, storage_location: box, created_by: user, metadata: { position: [4, 1] })
+    expect(placement).not_to be_valid
+  end
 end
