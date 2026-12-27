@@ -14,7 +14,7 @@ OpenbenchTaskLayout::InventoryNotification.singleton_class.prepend(Module.new do
   end
 end)
 
-def person_col(inv, name) = RepositoryColumn.create!(repository: inv.repo, name: name, data_type: 'RepositoryListValue', created_by: U)
+def person_col(inv, name) = list_column(inv, name)
 
 def in_use_inventory
   inv = inventory
@@ -22,12 +22,6 @@ def in_use_inventory
    person_col(inv, 'In use by'), person_col(inv, 'Owner')]
 end
 
-def member(name)
-  u = User.create!(full_name: uniq(name), initials: 'QA', email: "qa-#{SecureRandom.hex(4)}@example.org", password: PASSWORD, confirmed_at: Time.current,
-                   current_team_id: TEAM.id)
-  UserAssignment.create!(assignable: TEAM, user: u, user_role: UserRole.find_predefined_normal_user_role, assigned_by: U)
-  u
-end
 
 def act(client, row, body) = client.call(:post, "/obt/items/#{row.id}/in_use", body.to_json.then { |j| JSON.parse(j) })
 def card(row) = json(WEB.call(:get, "/obt/items/#{row.id}/in_use"))

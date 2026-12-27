@@ -31,7 +31,12 @@ module OpenbenchTaskLayout
     def show(report, name)
       @report = report
       @sections = report.sections
-      return render 'openbench_task_layout/report' unless params[:csv] == '1'
+      unless params[:csv] == '1'
+        # an HTML page only: any other format (e.g. a JSON request) gets 406, not a missing-template 500
+        return head :not_acceptable unless request.format.html? || request.format == Mime::ALL
+
+        return render 'openbench_task_layout/report', formats: [:html]
+      end
 
       csv = CSV.generate do |out|
         @sections.each do |part|

@@ -23,7 +23,7 @@ def settled(row, wanted)
   sleep 1.5
   alerts(row)
 end
-def notices(row) = Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryNotification').to_a.count { |n| n.params[:title].to_s.include?(row.name) }
+def notices(row) = Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryNotification').to_a.count { |n| n.params[:title].to_s.match?(/(?<![\w-])#{Regexp.escape(row.name)}(?![\w-])/) }   # whole name: "QA Item x-5" must not match "...x-51"
 def drain = wait_for(20) { Delayed::Job.where(failed_at: nil).none? }
 def result(tsk) = tsk.results.create!(name: uniq('Result'), user: U, last_modified_by: U)
 def result_text(res, text)
@@ -206,7 +206,7 @@ section 'Recall report' do
 end
 
 section 'Weekly check' do
-  Repository.where(name: 'Cell_Lots').find_each { |r| r.update!(name: uniq('old')) }
+  Repository.where('LOWER(TRIM(name)) = ?', 'cell_lots').find_each { |r| r.update_columns(name: uniq('old')) }   # names are unique in any case (another check may have made "cell_lots")
   inv, _date, status, opt = lots; inv.repo.update!(name: 'Cell_Lots'); exp = RepositoryColumn.create!(repository: inv.repo, name: 'Expires', data_type: 'RepositoryDateValue', created_by: U); bx = shelf(uniq('Audit box'))
   off = item(inv, 3, name: 'QA lot off'); put(off, bx, 1); same = item(inv, 1, name: 'QA lot fine'); put(same, bx, 2); quiet = item(inv, 3, name: 'QA lot unmonitored'); switch(quiet, false); item(inv, 0, name: 'qa LOT fine')
   old = item(inv, 0, name: 'QA lot expired'); move_by!(old, exp, M80.today - 1); status!(old, status, opt['Available'])

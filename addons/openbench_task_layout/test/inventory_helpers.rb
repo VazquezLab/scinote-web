@@ -63,22 +63,27 @@ end
 
 def json(res) = (JSON.parse(res.body) rescue {})
 def refused?(res, code) = res.code == code.to_s && json(res)['obt_stock_conflict'] == true && json(res)['obt_message'].present?
+# Uncached: rails runner keeps a query cache, so a repeated query would return its first answer for ever (a job's result never seen).
 def wait_for(seconds = 40)
-  Timeout.timeout(seconds) { sleep 0.3 until yield }
+  Timeout.timeout(seconds) { sleep 0.3 until ActiveRecord::Base.uncached { yield } }
   true
 rescue Timeout::Error
   false
 end
 
 U = User.find_by!(email: 'admin@example.org')
-PASSWORD = SecureRandom.alphanumeric(20) + 'aA1!'
+# guards.sh writes the copy's admin password to OBT_PASSWORD_FILE: reuse it, so later scripts in the same copy can still sign in
+PASSWORD = (ENV['OBT_PASSWORD_FILE'] && File.exist?(ENV['OBT_PASSWORD_FILE']) ? File.read(ENV['OBT_PASSWORD_FILE']).strip : nil) ||
+           (SecureRandom.alphanumeric(20) + 'aA1!')
 U.update!(password: PASSWORD)
 TEAM = U.teams.first
 U.update!(current_team_id: TEAM.id)
 WEB = Client.new.sign_in(U.email, PASSWORD)
 API = Client.new(U.regenerate_api_key!)
 SEQ = Object.new.tap { |o| n = Concurrent::AtomicFixnum.new; o.define_singleton_method(:next) { n.increment } }
-def uniq(text) = "QA #{text} #{SEQ.next}"
+# A tag per script run: several checks share one guards copy, and SEQ restarts in each (it also places tasks, so it stays small)
+RUN = SecureRandom.alphanumeric(4)
+def uniq(text) = "QA #{text} #{RUN}-#{SEQ.next}"
 
 Inv = Struct.new(:repo, :col, :vial, :ml)
 def inventory(team: TEAM)
@@ -98,6 +103,20 @@ def item(inv, amount = 10, name: uniq('Item'), unit: inv.vial)
   end
   RepositoryRow.find(row.id)
 end
+
+# A team member (normal user unless role:), signed in by Client.new.sign_in(user.email, PASSWORD). Name made unique unless exact:.
+def member(name, role: UserRole.find_predefined_normal_user_role, team: TEAM, exact: false)
+  user = User.create!(full_name: exact ? name : uniq(name), initials: 'QA', email: "qa-#{SecureRandom.hex(5)}@example.org", password: PASSWORD,
+                      confirmed_at: Time.current, current_team_id: team.id)
+  UserAssignment.create!(assignable: team, user: user, user_role: role, assigned: :manually, assigned_by: U)
+  user
+end
+# Runs the blocks at the same instant on their own connections; each block's value, or the exception it raised.
+def pair(*blocks)
+  barrier = Concurrent::CyclicBarrier.new(blocks.size)
+  blocks.map { |b| Thread.new { ActiveRecord::Base.connection_pool.with_connection { barrier.wait; b.call } rescue $! } }.map(&:value)
+end
+def list_column(inv, name, type = 'RepositoryListValue') = RepositoryColumn.create!(repository: inv.repo, name: name, data_type: type, created_by: U)
 
 def project(team = TEAM) = Project.create!(name: uniq('Project'), team: team, created_by: U)
 def experiment(proj) = Experiment.create!(name: uniq('Experiment'), project: proj, created_by: U, last_modified_by: U)

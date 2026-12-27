@@ -54,8 +54,16 @@ async (page) => {
     check('toolbar role', (await bar.getAttribute('role')) === 'toolbar' && (await bar.getAttribute('aria-label')) === 'Formatting');
     const names = await bar.locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
     info.toolbar = names;
-    for (const n of ['Insert', 'Bold', 'Italic', 'Underline', 'Strikethrough', 'Link', 'Inline code', 'Text colour and highlight', 'Subscript', 'Superscript', 'Bulleted list', 'Numbered list', 'Checklist', 'More blocks', 'Undo', 'Redo'])
-      check(`toolbar has ${n}`, names.includes(n));
+    // exact accessible names, each exactly once, tooltip starting with the name (merged from notes_toolbar_names_check.js)
+    const buttons = await bar.locator('button').evaluateAll((bs) => bs.map((b) => ({
+      ariaLabel: b.getAttribute('aria-label'), title: b.getAttribute('title'), disabled: b.getAttribute('aria-disabled') === 'true' })));
+    for (const n of ['Insert', 'Bold', 'Italic', 'Underline', 'Strikethrough', 'Link', 'Inline code', 'Text colour and highlight', 'Subscript', 'Superscript', 'Bulleted list', 'Numbered list', 'Checklist', 'More blocks', 'Undo', 'Redo', 'Keyboard shortcuts']) {
+      check(`toolbar has exactly one "${n}"`, (await bar.getByRole('button', { name: n, exact: true }).count()) === 1);
+      const b = buttons.find((x) => x.ariaLabel === n);
+      // (an unavailable button's tooltip says why it is unavailable, e.g. Link: "Select unlinked text or a single link")
+      if (b && !b.disabled) check(`"${n}" tooltip starts with its name`, (b.title || '').startsWith(n), b.title);
+    }
+    check('a "Text style: ..." button', buttons.some((b) => /^Text style: /.test(b.ariaLabel || '')));
     check('one Tab stop', (await bar.locator('button[tabindex="0"]').count()) === 1);
     await setDoc(A, '<p>hello world</p>');
     await ed.click(); await A.keyboard.press('Alt+F10');

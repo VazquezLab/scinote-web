@@ -10,7 +10,7 @@ ActiveRecord.query_transformers.delete(ActiveRecord::QueryLogs) if defined?(Acti
 Rails.logger.level = Logger::WARN
 ActiveRecord::Base.logger = nil
 DB = ActiveRecord::Base.connection.current_database
-abort "refusing to run against #{DB}: use .trial/bin/contract.sh (isolated database)" unless DB == 'scinote_obt_contract'
+abort "refusing to run against #{DB}: use .trial/bin/contract.sh or guards.sh (isolated database)" unless %w(scinote_obt_contract scinote_obt_guards).include?(DB)
 
 RESULTS = []
 def check(label, ok, detail = nil)
@@ -45,7 +45,7 @@ ydoc_b64 = Base64.strict_encode64("\x00\x00".b)   # opaque to Rails
 rid = 'a' * 64; rid2 = 'b' * 64   # room identities (opaque hex to Rails)
 def shape_search?(j) = j.is_a?(Hash) && j['people'].is_a?(Array) && j['inventory'].is_a?(Array)
 
-team = Team.first; admin = User.first; task = MyModule.find(3)
+team = Team.first; admin = User.first; task = MyModule.find_by(id: 3) or abort('needs the example task 3: a clone of the dev database (contract.sh / guards.sh)')
 h = Object.new.extend(Canaid::Helpers::PermissionsHelper)
 
 begin

@@ -26,15 +26,7 @@ def refuses(label, row, code = 422)
   after = everything(row)
   check label, refused?(res, code) && after == before, [res.code, json(res)['obt_message'] || res.body[0, 150], after == before]
 end
-def pair(*blocks)
-  barrier = Concurrent::CyclicBarrier.new(blocks.size)
-  blocks.map { |b| Thread.new { ActiveRecord::Base.connection_pool.with_connection { barrier.wait; b.call } rescue $! } }.map(&:value)
-end
-def person(name, role = UserRole.find_predefined_normal_user_role, team = TEAM)
-  user = User.create!(full_name: uniq(name), initials: 'QA', email: "qa-#{SecureRandom.hex(4)}@example.org", password: PASSWORD, confirmed_at: Time.current, current_team_id: team.id)
-  UserAssignment.create!(assignable: team, user: user, user_role: role, assigned: :manually, assigned_by: U)
-  user
-end
+def person(name, role = UserRole.find_predefined_normal_user_role, team = TEAM) = member(name, role: role, team: team)   # pair: inventory_helpers.rb
 def used_panel(row) = json(WEB.call(:get, "/obt/items/#{row.id}/where_used"))
 def status_column(inv, type)
   col = RepositoryColumn.create!(repository: inv.repo, name: 'Status', data_type: type, created_by: U)

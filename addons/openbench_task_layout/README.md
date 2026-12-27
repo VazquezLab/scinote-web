@@ -49,8 +49,8 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   exporting merged table cells / shortening legacy code languages. Not in this phase: drag handle / block moves (Yjs has no move: a
   collaborator's concurrent edit in a moved block could be lost), font size / family.
   Checks: `test/notes_toolbar_v23_check.js` (Playwright, two editors + viewer), `test/notes_markdown_v23_unit.mjs`,
-  `test/schema_v3_additions_check.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
-  `test/notes_toolbar_v23_reseed.mjs`, rollout / restore `test/notes_toolbar_v23_rollout_check.js` (fixture `test/notes_toolbar_v23_fixtures.rb`).
+  `test/schema_compat_unit.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
+  `test/notes_toolbar_v23_reseed.mjs`, (the v2->v3 rollout check is archived in `test/archive/`; Versions restore is covered by `test/notes_popout_check.js`) (fixture `test/notes_toolbar_v23_fixtures.rb`).
 - **Keyboard shortcut quick reference**: Alt+Shift+K (macOS Option+Shift+K) anywhere in the Notes pane, or the "?" button at the end of
   the toolbar (viewers, who have no toolbar: a "Keyboard shortcuts" button in the Notes header), opens a modal dialog listing the editor's
   shortcuts by group (Formatting, Text and blocks incl. Quote / alignment / Heading 4-6 that have no toolbar button, Insert, Editing,
@@ -81,7 +81,7 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   "1 h 30 min" is one duration, timers in the selection included) and inserts the total as plain text. Edit dialogs refuse a save if
   someone changed the block meanwhile ("Updated by a collaborator" marks the block). Checks: `test/notes_science_blocks_check.js`
   (Playwright, two editors + viewer, synthetic mmCIF via route), `test/notes_science_blocks_unit.mjs`,
-  `test/schema_v4_additions_check.mjs`, `sync/test/convert_fixtures.mjs` (sections 14-15), `sync/test/size_limit_check.mjs` (case k),
+  `test/schema_compat_unit.mjs`, `sync/test/convert_fixtures.mjs` (sections 14-15), `sync/test/size_limit_check.mjs` (case k),
   real path `test/notes_science_blocks_realpath.rb` + `test/notes_science_blocks_reseed.mjs`.
 - **Known limitations of science blocks.** A block's data is replaced as a whole: two people editing the same block's data at the same
   moment -> the later save wins (the other sees "Updated by a collaborator"; a stale dialog refuses to save). A copied or imported timer
@@ -331,6 +331,22 @@ through the Playwright MCP `browser_run_code_unsafe` with the file as `filename`
 constants at the top of the file (`BASE`, the app under test, default `http://127.0.0.1:3000`; `narrow_viewports_check.js` targets a
 separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run with `bin/rails runner`; the live-HTTP parts of
 `notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set.
+
+## Running the checks
+
+- **Runner checks** (rails runner, synthetic data, never the dev database): `.trial/bin/guards.sh --all` runs every check listed in
+  `.trial/run/guards-suite.txt` in ONE disposable copy (clone, Puma on :3110, a job worker), waits for the job queue between scripts and
+  prints a pass/fail summary; `guards.sh <check.rb ...>` runs only those. Names carry a per-run tag (`inventory_helpers.rb` `uniq`), and
+  the copy's admin password is shared through `OBT_PASSWORD_FILE`, so checks can share a copy; each still runs in its own process. Shared
+  helpers: `test/inventory_helpers.rb` (`member`, `pair`, `list_column`, inventories, items, tasks, clients).
+- **Unit checks** (Node, no database): `.trial/bin/run-units.sh` runs every `test/*_unit.mjs` (schema compatibility, converters, shortcuts,
+  date parser, protocols.io modal).
+- **Browser checks** (`test/*_check.js`, Playwright MCP `browser_run_code_unsafe`): each file's header says its fixture and constants.
+  Not listed elsewhere: `navigator_opener_state_check.js` (Open navigator's aria-expanded on every path), `notes_mention_people_check.js`
+  (same-name people in the @ picker), `notes_offline_draft_loss_check.js` (local draft store removed while offline), `notes_image_formats_check.js`
+  (SVG/TIFF/PNG/undecodable images in Notes).
+- **Core specs** guarding patched core code: `.trial/bin/guard-specs.sh <log>` (list in `.trial/run/guard-specs.txt`).
+- Retired checks are kept in `test/archive/` (not run).
 
 ## Enabled SciNote features
 

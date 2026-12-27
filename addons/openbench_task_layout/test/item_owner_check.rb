@@ -20,9 +20,7 @@ def options(col) = RepositoryListItem.where(repository_column_id: col.id).order(
 def web_create(client, inv, name, cells = {}) = client.call(:post, "/repositories/#{inv.repo.id}/repository_rows", { repository_row: { name: name }, repository_cells: cells })
 def newest(inv, name) = RepositoryRow.where(repository_id: inv.repo.id, name: name).order(:id).last
 
-mate = User.create!(full_name: uniq('QA Mate'), initials: 'QM', email: "qa-mate-#{SecureRandom.hex(4)}@example.org", password: PASSWORD,
-                    confirmed_at: Time.current, current_team_id: TEAM.id)
-UserAssignment.create!(assignable: TEAM, user: mate, user_role: UserRole.find_predefined_normal_user_role, assigned_by: U)
+mate = member('QA Mate')
 MATE = Client.new.sign_in(mate.email, PASSWORD)
 
 section '1. Created in the inventory table' do

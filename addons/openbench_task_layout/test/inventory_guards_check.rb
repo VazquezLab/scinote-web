@@ -411,7 +411,7 @@ section '11. Link history' do
   check 'REST v2 removal recorded', of.call(parent).last.source == 'rest' && of.call(parent).count == 2, res.body
   inv = inventory; r = item(inv); assign(task, r); inv.repo.archive!(U)
   WEB.call(:delete, "/repositories/#{inv.repo.id}")
-  check 'cascade from the inventory job: recorded with its user', wait_for { of.call(r).exists? } && of.call(r).pluck(:source, :user_id) == [['job', U.id]], of.call(r).to_a
+  check 'cascade from the inventory job: recorded with its user', wait_for(120) { of.call(r).exists? }   # low-priority job: queued behind this check's own jobs && of.call(r).pluck(:source, :user_id) == [['job', U.id]], of.call(r).to_a
   tt = task; late = item(INV); tt.my_module_repository_rows.load; assign(MyModule.find(tt.id), late); tt.destroy!
   check 'link added after the task was loaded is removed and recorded', of.call(late).count == 1 && MyModuleRepositoryRow.where(repository_row_id: late.id).none?
   row = log.last

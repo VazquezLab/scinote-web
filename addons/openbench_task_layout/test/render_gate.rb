@@ -7,7 +7,7 @@ ActiveRecord.query_transformers.delete(ActiveRecord::QueryLogs) if defined?(Acti
 ActiveRecord::Base.logger = nil
 dir = File.expand_path('../sync/test/out', __dir__)
 input = JSON.parse(File.read(File.join(dir, 'gate_in.json')))
-task = MyModule.find(3)
+task = MyModule.find_by(id: 3) or abort('needs the example task 3: run on the dev database or a clone of it')
 admin = User.find_by!(email: 'admin@example.org')
 ctrl = ApplicationController.new
 ctrl.request = ActionDispatch::TestRequest.create
