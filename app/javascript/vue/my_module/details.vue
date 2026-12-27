@@ -12,7 +12,7 @@
         </h2>
         <GeneralDropdown ref="myModuleDetailsDropdown">
           <template v-slot:field>
-            <button class="btn btn-light btn-black icon-btn" data-e2e="e2e-DD-task-details-taskDetails">
+            <button class="btn btn-light btn-black icon-btn" data-e2e="e2e-DD-task-details-taskDetails" aria-label="Task details">
               <i class="sn-icon sn-icon-info"></i>
             </button>
           </template>
@@ -158,7 +158,7 @@
           </SelectDropdown>
           <div v-else-if="selectedUsers.length > 0" class="flex items-center flex-wrap gap-2 mt-2.5">
             <div class="sci-tag bg-sn-super-light-grey" v-for="user in selectedUsers" :key="user.id">
-              <img :src="user.attributes.avatar_url" class="rounded-full w-5 h-5" />
+              <img alt="" :src="user.attributes.avatar_url" class="rounded-full w-5 h-5" />
               <span :title="user.attributes.name" class="truncate">{{ user.attributes.name }}</span>
             </div>
           </div>

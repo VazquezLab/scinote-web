@@ -4,7 +4,7 @@
       <template v-slot:field>
         <div class="flex items-center gap-1 cursor-pointer h-9 px-1" :class="{ 'bg-sn-super-light-blue': opened }">
           <div v-if="params.data.supervised_by.id" class="flex items-center gap-2" :title="params.data.supervised_by.name">
-            <img :src="params.data.supervised_by.avatar" class="w-7 h-7 rounded-full" />
+            <img alt="" :src="params.data.supervised_by.avatar" class="w-7 h-7 rounded-full" />
             <span>{{ params.data.supervised_by.name }}</span>
           </div>
           <div v-else class="flex items-center shrink-0 justify-center w-7 h-7 rounded-full border-dashed bg-sn-white text-sn-sleepy-grey border-sn-sleepy-grey">
@@ -34,7 +34,7 @@
               class="whitespace-nowrap rounded py-2.5 px-2 flex cursor-pointer items-center gap-2
                       hover:no-underline hover:bg-sn-super-light-grey leading-5"
             >
-              <img :src="user[2].avatar_url" class="w-7 h-7 rounded-full" />
+              <img alt="" :src="user[2].avatar_url" class="w-7 h-7 rounded-full" />
               <span class="truncate">{{ user[1] }}</span>
           </div>
         </div>
@@ -42,7 +42,7 @@
     </GeneralDropdown>
     <div v-else>
       <div v-if="params.data.supervised_by.id" class="flex items-center gap-2" :title="params.data.supervised_by.name">
-        <img :src="params.data.supervised_by.avatar" class="w-7 h-7 rounded-full" />
+        <img alt="" :src="params.data.supervised_by.avatar" class="w-7 h-7 rounded-full" />
         <span>{{ params.data.supervised_by.name }}</span>
       </div>
     </div>

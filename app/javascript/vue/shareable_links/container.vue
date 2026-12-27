@@ -4,6 +4,7 @@
       <button class="btn icon-btn"
               id="share-button"
               type="button"
+              :aria-label="shareValue"
               data-e2e="e2e-BT-tasks-shareTask"
               :class="[shareClass, {'disabled': !enabled}]"
               @click="openModal">

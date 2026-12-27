@@ -50,10 +50,10 @@
             <i :class="customIcon + ' -ml-1'" :title="customIconTitle" @click.stop="toggleMenu"></i>
         </template>
         <template v-else-if="mode == 'time'" #input-icon>
-            <img class="input-slot-image" src="/images/calendar/clock.svg"/>
+            <img class="input-slot-image" alt="" src="/images/calendar/clock.svg"/>
         </template>
         <template v-else #input-icon>
-            <img class="input-slot-image" src="/images/calendar/calendar.svg"/>
+            <img class="input-slot-image" alt="" src="/images/calendar/calendar.svg"/>
         </template>
         <template #clock-icon>
             <img class="slot-icon" src="/images/calendar/clock.svg"/>

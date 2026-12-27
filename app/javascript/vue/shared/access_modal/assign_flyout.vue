@@ -55,7 +55,7 @@
                        :key="user.attributes.id"
                        :title="user.attributes.name"
                        class="rounded px-3 py-2.5 flex items-center hover:no-underline leading-5 gap-2">
-                    <img
+                    <img alt=""
                       :src="user.attributes.avatar_url"
                       class="w-6 h-6 rounded-full"
                     >
@@ -75,7 +75,7 @@
           </div>
           <div v-for="user in filteredUsers" :key="user.id" class="py-2 flex items-center w-full">
             <div>
-              <img :src="user.attributes.avatar_url" class="rounded-full w-8 h-8" :data-e2e="`e2e-IC-${dataE2e}-${user.attributes.name.replace(/\W/g, '')}-grantAccess`">
+              <img alt="" :src="user.attributes.avatar_url" class="rounded-full w-8 h-8" :data-e2e="`e2e-IC-${dataE2e}-${user.attributes.name.replace(/\W/g, '')}-grantAccess`">
             </div>
             <div
               class="truncate ml-2"

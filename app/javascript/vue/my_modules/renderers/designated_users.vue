@@ -4,7 +4,7 @@
       <template v-slot:field>
         <div v-if="!params.data.folder" class="flex items-center gap-1 cursor-pointer h-9" @click="openAccessModal">
           <div v-for="(user, i) in visibleUsers" :key="i" :title="user.full_name">
-            <img :src="user.avatar" class="w-7 h-7 rounded-full" />
+            <img :src="user.avatar" :alt="user.full_name" class="w-7 h-7 rounded-full" />
           </div>
           <div v-if="hiddenUsers.length > 0" :title="hiddenUsersTitle"
               class="flex shrink-0 items-center justify-center w-7 h-7 text-xs rounded-full bg-sn-dark-grey text-sn-white">
@@ -39,7 +39,7 @@
                 <input type="checkbox" class="sci-checkbox" :checked="selectedUsers.some(({ value }) => value === user.value)" />
                 <label class="sci-checkbox-label"></label>
               </div>
-              <img :src="user.params.avatar_url" class="w-6 h-6 rounded-full" />
+              <img alt="" :src="user.params.avatar_url" class="w-6 h-6 rounded-full" />
               <span class="truncate">{{ user.label }}</span>
           </div>
         </perfect-scrollbar>

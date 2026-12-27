@@ -59,7 +59,7 @@
     </GeneralDropdown>
     <div v-if="user" class="dropdown" :title="i18n.t('nav.user_profile')">
       <div class="sci--navigation--top-menu-user btn btn-light icon-btn btn-black" data-toggle="dropdown" data-e2e="e2e-DD-topMenu-avatar">
-        <img class="avatar w-6 h-6" :src="user.avatar_url">
+        <img class="avatar w-6 h-6" :src="user.avatar_url" :alt="i18n.t('nav.user_profile')">
       </div>
       <div class="dropdown-menu dropdown-menu-right rounded !p-2.5 sn-shadow-menu-sm">
         <li v-for="(item, i) in userMenu" :key="i">

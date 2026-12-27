@@ -115,7 +115,7 @@ export default {
     },
     usersRenderer(user) {
       return `<div class="flex items-center gap-2 truncate">
-                <img class="w-6 h-6 rounded-full" src="${user[2].avatar}">
+                <img alt="" class="w-6 h-6 rounded-full" src="${user[2].avatar}">
                 <span title="${escapeHtml(user[1])}" class="truncate">${escapeHtml(user[1])}</span>
               </div>`;
     }

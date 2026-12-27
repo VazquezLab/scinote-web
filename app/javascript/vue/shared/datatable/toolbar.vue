@@ -93,6 +93,7 @@
         :disabled="disabled"
         :data-e2e="'e2e-BT-topToolbar-manageColumns'"
         :data-sn-tooltip="i18n.t('experiments.table.column_display_modal.title')"
+        :aria-label="i18n.t('experiments.table.column_display_modal.title')"
         class="btn btn-light icon-btn btn-black"
       >
         <i class="sn-icon sn-icon-manage-columns"></i>

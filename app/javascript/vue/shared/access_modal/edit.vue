@@ -18,7 +18,7 @@
                   :key="user.id"
                   :title="user.attributes.name"
                   class="rounded px-3 py-2.5 flex items-center hover:no-underline leading-5 gap-2">
-                <img
+                <img alt=""
                   :src="user.attributes.avatar_url"
                   class="w-6 h-6 rounded-full"
                   :data-e2e="`e2e-IC-${dataE2e}-everyoneElse-${user.attributes.name.replace(/\W/g, '')}`"
@@ -74,7 +74,7 @@
                        :key="user.attributes.id"
                        :title="user.attributes.name"
                        class="rounded px-3 py-2.5 flex items-center hover:no-underline leading-5 gap-2">
-                    <img
+                    <img alt=""
                       :src="user.attributes.avatar_url"
                       class="w-6 h-6 rounded-full"
                     >
@@ -107,7 +107,7 @@
             :key="userAssignment.id"
             class="p-2 flex items-center gap-2">
         <div>
-          <img
+          <img alt=""
             class="rounded-full w-8 h-8"
             :src="userAssignment.attributes.user.avatar_url"
             :data-e2e="`e2e-IC-${dataE2e}-${userAssignment.attributes.user.name.replace(/\W/g, '')}`"
