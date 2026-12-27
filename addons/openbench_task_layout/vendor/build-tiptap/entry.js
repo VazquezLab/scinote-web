@@ -438,7 +438,8 @@ async function main(root, statusEl, DEBUG, token) {
   async function restoreVersion(j, dlg) {
     if (restoring || !canEdit || stopped || concealed || !synced || !roomId || !editor) return;
     const when = new Date(j.created_at).toLocaleString();
-    if (!window.confirm(`Restore the version of ${when}?\n\nThe note becomes exactly that version for everyone (open pages reload). The current note is kept under Versions as "Before restoring a version".`)) return;
+    // (only the sync server knows who else has the note open, so say up front that restoring needs everyone else out of it)
+    if (!window.confirm(`Restore the version of ${when}?\n\nThe note becomes exactly that version for everyone (open pages reload). The current note is kept under Versions as "Before restoring a version".\n\nThis works only when nobody else has this note open (no other window or tab, yours or a colleague's).`)) return;
     const s0 = stamp();
     // THIS attempt (id echoed by the server): an attempt interrupted by a reconnect can never act on a later one
     const attempt = restoring = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => x.toString(16).padStart(2, '0')).join(''),

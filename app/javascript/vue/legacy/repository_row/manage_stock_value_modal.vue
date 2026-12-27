@@ -179,6 +179,7 @@ export default {
   data() {
     return {
       operation: null,
+      stockValueUrl: null,
       operations: [],
       stockValue: null,
       amount: null,
@@ -272,6 +273,7 @@ export default {
     },
     showModal(stockValueUrl, closeCallback) {
       $(this.$refs.modal).modal('show');
+      this.stockValueUrl = stockValueUrl;
       this.comment = null;
       this.fetchStockValueData(stockValueUrl);
       this.closeCallback = closeCallback;
@@ -312,8 +314,14 @@ export default {
         if (window.assignedItemsTable) {
           window.assignedItemsTable.$refs.assignedItems.loadAssingedRepositories();
         }
-      }).catch(() => {
+      }).catch((error) => {
         $this.isSaving = false;
+        // the stock changed since this form was loaded (refused as outdated): show the current stock and a fresh revision at once, so
+        // the next save is not refused again; the refusal message itself is shown by the add-on's stock-conflict script
+        if (error?.response?.status === 409 && error.response.data?.obt_stock_conflict) {
+          $this.fetchStockValueData($this.stockValueUrl);
+          return;
+        }
         HelperModule.flashAlertMsg(I18n.t('errors.general'), 'danger');
       });
     }

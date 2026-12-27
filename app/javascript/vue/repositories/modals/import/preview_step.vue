@@ -68,6 +68,10 @@
           </div>
         </div>
         <div class="modal-footer">
+          <!-- a preview can be left without importing anything (found in the agent trial: only the small close icon did that) -->
+          <button type="button" class="btn btn-secondary mr-auto" @click="close">
+            {{ i18n.t('general.cancel') }}
+          </button>
           <button type="button" class="btn btn-secondary" @click="$emit('changeStep', 'MappingStep')">
             {{ i18n.t('general.back') }}
           </button>
