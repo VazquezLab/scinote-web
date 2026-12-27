@@ -344,7 +344,9 @@ separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run 
 - **Browser checks** (`test/*_check.js`, Playwright MCP `browser_run_code_unsafe`): each file's header says its fixture and constants.
   Not listed elsewhere: `navigator_opener_state_check.js` (Open navigator's aria-expanded on every path), `notes_mention_people_check.js`
   (same-name people in the @ picker), `notes_offline_draft_loss_check.js` (local draft store removed while offline), `notes_image_formats_check.js`
-  (SVG/TIFF/PNG/undecodable images in Notes).
+  (SVG/TIFF/PNG/undecodable images in Notes), `trial_fixes_browser_check.js` (fixture `trial_fixes_browser_fixtures.rb`: the agent trial's
+  fixes - typed dates, grant-access role, @ picker while searching, relationship search out of order, Owner on a new row, in use, upload
+  to a Result, Navigator keyboard close).
 - **Core specs** guarding patched core code: `.trial/bin/guard-specs.sh <log>` (list in `.trial/run/guard-specs.txt`).
 - Retired checks are kept in `test/archive/` (not run).
 
