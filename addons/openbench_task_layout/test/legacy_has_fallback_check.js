@@ -94,7 +94,7 @@ async (page) => {
         protoLeft: proto && Math.round(proto.getBoundingClientRect().left), protoTop: proto && Math.round(proto.getBoundingClientRect().top),
         navPosition: nav && getComputedStyle(nav).position, navCol: L && getComputedStyle(L).gridTemplateColumns.split(' ')[1],
         collapsed: L && L.getAttribute('data-navigator-collapsed'), bodyMinWidth: getComputedStyle(document.body).minWidth,
-        closeBtn: document.querySelectorAll('.sci--layout-navigation-navigator .obt-nav-close').length,
+        closeBtn: document.querySelectorAll('.sci--layout-navigation-navigator .sci-navigator-close').length,   // core's named Close button
         expected: !!notes && (window.__obtOldNotes ? notes !== window.__obtOldNotes : true),
       };
     });
@@ -140,10 +140,10 @@ async (page) => {
     const keyboard = async (tag) => {
       await p.locator('button.sci--layout--navigator-open').focus();
       await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-      const a = await p.evaluate(() => ({ active: document.activeElement && document.activeElement.className,
+      const a = await p.evaluate(() => ({ active: document.activeElement && (document.activeElement.classList.contains('sci-navigator-close') ? 'sci-navigator-close' : document.activeElement.className),
         collapsed: document.querySelector('.sci--layout').getAttribute('data-navigator-collapsed'),
         expanded: document.querySelector('button.sci--layout--navigator-open').getAttribute('aria-expanded') }));
-      eq(`${tag}: Enter opens`, a.collapsed, 'false'); eq(`${tag}: Enter focuses Close navigator`, a.active, 'obt-nav-close');
+      eq(`${tag}: Enter opens`, a.collapsed, 'false'); eq(`${tag}: Enter focuses Close`, a.active, 'sci-navigator-close');
       eq(`${tag}: aria-expanded true`, a.expanded, 'true');
       await p.keyboard.press('Escape'); await p.waitForTimeout(400);
       const b = await p.evaluate(() => ({ opener: document.activeElement && document.activeElement.matches('button.sci--layout--navigator-open'),

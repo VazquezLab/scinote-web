@@ -19,7 +19,10 @@
         <div class="font-bold text-base pl-3">
           {{ i18n.t('navigator.title') }}
         </div>
-        <i @click="$emit('navigator:colapse')" class="sn-icon sn-icon-close ml-auto cursor-pointer absolute right-2.5 top-2.5"></i>
+        <button type="button" @click="$emit('navigator:colapse')" :aria-label="i18n.t('general.close')" :title="i18n.t('general.close')"
+                class="sci-navigator-close ml-auto absolute right-2.5 top-2.5 p-0 border-0 bg-transparent cursor-pointer leading-none">
+          <i class="sn-icon sn-icon-close"></i>
+        </button>
       </div>
       <perfect-scrollbar @ps-scroll-y="onScrollY" @ps-scroll-x="onScrollX" ref="scrollContainer" class="grow py-2 relative px-2 scroll-container w-[calc(100%_-_.25rem)]">
         <NavigatorItem v-for="item in sortedMenuItems"

@@ -40,7 +40,7 @@ async (page) => {
       const a = document.activeElement;
       return { collapsed: L && L.getAttribute('data-navigator-collapsed'), expanded: b && b.getAttribute('aria-expanded'),
         controls: b && b.getAttribute('aria-controls'), shown: !!(b && b.offsetParent),
-        active: a === b ? 'opener' : (a && a.classList.contains('obt-nav-close') ? 'close' : (a && a.tagName)),
+        active: a === b ? 'opener' : (a && a.classList.contains('sci-navigator-close') ? 'close' : (a && a.tagName)),
         atFocus: window.__chkAtFocus || null, scripts: document.querySelectorAll('script[src*="float-nav.js"]').length,
         installed: !!window.__obtFloatNav };
     });

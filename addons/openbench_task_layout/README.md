@@ -6,8 +6,8 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   view while the protocol scrolls). Narrower screens stack Details, Notes, Protocol.
 - **Floating Navigator** on the task page: it opens as an overlay over the content instead of taking a column, so the
   content width never changes. SciNote's own open / close / resize controls and the saved navigator state (shared with
-  other pages) are unchanged. Keyboard: the header opener is a native button; opening it from the keyboard focuses a
-  "Close navigator" button at the top of the panel; Escape closes the panel when focus is in it (an open modal or
+  other pages) are unchanged. Keyboard: the header opener is a native button; opening it from the keyboard focuses the
+  panel's Close button (a real, named button in this fork's core); Escape closes the panel when focus is in it (an open modal or
   dropdown handles Escape first). Other pages keep the in-flow navigator.
 - **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
   (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See

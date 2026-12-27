@@ -46,10 +46,6 @@
   .sci--layout[data-navigator-collapsed] .sci--layout-navigation-navigator > * { max-width: 100%; }   /* the Vue panel (inline width) too */
   /* closed: hidden at once (its links leave the Tab order) */
   .sci--layout[data-navigator-collapsed="true"] .sci--layout-navigation-navigator { visibility: hidden; box-shadow: none; }
-  /* keyboard close control (float-nav.js): visually hidden until it has focus */
-  .obt-nav-close { position: absolute; top: .5rem; right: 2.25rem; z-index: 2; padding: .2rem .4rem; background: #fff;
-                   border: 1px solid #1d4ed8; border-radius: 4px; color: #1d4ed8; font-size: .8125rem; }
-  .obt-nav-close:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* the content width no longer depends on the navigator: one minimum width in both states */
   body, body.navigator-collapsed { min-width: 900px; }   /* same specificity as core's two rules, later in the document */
   @media (min-width: 1280px) {
