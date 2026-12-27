@@ -133,11 +133,19 @@ export default {
       return this.range ? [midnight, midnight] : midnight;
     },
     // A date typed into the field (and Enter, Tab or leaving the field) is taken, not silently dropped; a datetime field also
-    // takes a date alone. Ranges and time-only fields keep the picker only.
+    // takes a date alone (time 00:00). Only a complete date in exactly the displayed format counts (four-digit year, real
+    // calendar date): the library would otherwise accept unfinished input such as "12/27/20" while it is being typed, and
+    // date fields apply at once. Ranges and time-only fields keep the picker only.
     textInputConfig() {
       if (this.range || this.mode === 'time') return false;
       const date = document.body.dataset.datetimePickerFormatVue;
-      return { enterSubmit: true, tabSubmit: true, applyOnBlur: true, format: this.mode === 'date' ? date : [`${date} HH:mm`, date] };
+      const patterns = this.mode === 'date' ? [date] : [`${date} HH:mm`, date];
+      return {
+        enterSubmit: true,
+        tabSubmit: true,
+        applyOnBlur: true,
+        format: (text) => patterns.map((p) => this.parseTyped(text, p)).find((d) => d) || null
+      };
     },
     format() {
       if (this.mode === 'time') return 'HH:mm';
@@ -193,6 +201,32 @@ export default {
     window.removeEventListener('resize', this.close);
   },
   methods: {
+    // Strict parse of the date formats SciNote offers (tokens yyyy MMMM MMM MM M dd d HH mm); null unless complete and valid.
+    parseTyped(text, pattern) {
+      const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
+        'november', 'december'];
+      const tokens = { yyyy: '(\\d{4})', MMMM: '([A-Za-z]+)', MMM: '([A-Za-z]{3})', MM: '(\\d{2})', M: '(\\d{1,2})',
+        dd: '(\\d{2})', d: '(\\d{1,2})', HH: '(\\d{2})', mm: '(\\d{2})' };
+      const order = [];
+      const source = pattern.replace(/yyyy|MMMM|MMM|MM|M|dd|d|HH|mm|[.*+?^${}()|[\]\\/-]/g, (t) => {
+        if (tokens[t]) { order.push(t); return tokens[t]; }
+        return `\\${t}`;
+      });
+      const match = new RegExp(`^${source}$`).exec(String(text || '').trim());
+      if (!match) return null;
+      const part = {};
+      order.forEach((t, i) => { part[t] = match[i + 1]; });
+      let month = Number(part.MM || part.M);
+      if (part.MMMM) month = months.indexOf(part.MMMM.toLowerCase()) + 1;
+      if (part.MMM) month = months.findIndex((m) => m.slice(0, 3) === part.MMM.toLowerCase()) + 1;
+      const year = Number(part.yyyy);
+      const day = Number(part.dd || part.d);
+      const hours = Number(part.HH || 0);
+      const minutes = Number(part.mm || 0);
+      if (!year || month < 1 || month > 12 || hours > 23 || minutes > 59) return null;
+      const result = new Date(year, month - 1, day, hours, minutes);
+      return result.getFullYear() === year && result.getMonth() === month - 1 && result.getDate() === day ? result : null;
+    },
     extractTimeString(date) {
       return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
     },

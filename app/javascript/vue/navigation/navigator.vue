@@ -19,7 +19,7 @@
         <div class="font-bold text-base pl-3">
           {{ i18n.t('navigator.title') }}
         </div>
-        <button type="button" @click="$emit('navigator:colapse')" :aria-label="i18n.t('general.close')" :title="i18n.t('general.close')"
+        <button type="button" @click="closeNavigator" :aria-label="i18n.t('general.close')" :title="i18n.t('general.close')"
                 class="sci-navigator-close ml-auto absolute right-2.5 top-2.5 p-0 border-0 bg-transparent cursor-pointer leading-none">
           <i class="sn-icon sn-icon-close"></i>
         </button>
@@ -111,6 +111,11 @@ export default {
     }
   },
   methods: {
+    closeNavigator(event) {
+      this.$emit('navigator:colapse');
+      // closed from the keyboard: give focus back to the opener that core shows again, not to the hidden panel
+      if (event && event.detail === 0) setTimeout(() => document.querySelector('button.sci--layout--navigator-open')?.focus(), 0);
+    },
     changePage() {
       this.navigatorUrl = $('#active_navigator_url').val();
       this.currentItemId = $('#active_navigator_item').val();

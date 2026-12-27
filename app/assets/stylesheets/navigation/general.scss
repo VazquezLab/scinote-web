@@ -38,6 +38,11 @@ body.navigator-collapsed {
   &[data-navigator-collapsed="true"] {
     --navigator-navigation-width: 0px;
 
+    // the collapsed Navigator is only narrowed to 0: keep its Close button out of the tab order too
+    .sci-navigator-close {
+      visibility: hidden;
+    }
+
     .sci--layout--navigator-open {
       display: inline-block;
 
