@@ -35,6 +35,7 @@
         partial: true,
       }"
       :auto-apply="!range && mode !== 'datetime'"
+      :text-input="textInputConfig"
       :markers="markers"
       :range="range"
       week-start="0"
@@ -75,6 +76,9 @@ import { VueDatePicker } from '@vuepic/vue-datepicker';
 
 export default {
   name: 'DateTimePicker',
+  // declared, so a parent's @change gets only this component's value, never the inner input's native change event (which
+  // bubbles once the field accepts typed dates)
+  emits: ['change', 'closed', 'cleared'],
   props: {
     mode: { type: String, default: 'datetime' },
     clearable: { type: Boolean, default: false },
@@ -127,6 +131,13 @@ export default {
 
       const midnight = { hours: 0, minutes: 0, seconds: 0 };
       return this.range ? [midnight, midnight] : midnight;
+    },
+    // A date typed into the field (and Enter, Tab or leaving the field) is taken, not silently dropped; a datetime field also
+    // takes a date alone. Ranges and time-only fields keep the picker only.
+    textInputConfig() {
+      if (this.range || this.mode === 'time') return false;
+      const date = document.body.dataset.datetimePickerFormatVue;
+      return { enterSubmit: true, tabSubmit: true, applyOnBlur: true, format: this.mode === 'date' ? date : [`${date} HH:mm`, date] };
     },
     format() {
       if (this.mode === 'time') return 'HH:mm';
