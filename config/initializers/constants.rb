@@ -390,6 +390,9 @@ class Constants
   REPOSITORY_STOCK_UNIT_ITEMS_PER_COLUMN = ENV.fetch('REPOSITORY_STOCK_UNIT_ITEMS_PER_COLUMN', 50).to_i
   REPOSITORY_NUMBER_TYPE_DEFAULT_DECIMALS = 2
   REPOSITORY_NUMBER_TYPE_MAX_DECIMALS = 10
+  # Stock amounts (stock, threshold, consumption, uses, import) are entered and kept with up to this many decimals in every
+  # inventory; the stock column's own decimals setting is how many are always shown.
+  REPOSITORY_STOCK_MAX_DECIMALS = 8
 
   REPOSITORY_DATETIME_REMINDER_PRESET = 10
 

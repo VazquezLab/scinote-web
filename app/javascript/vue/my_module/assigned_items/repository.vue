@@ -464,7 +464,7 @@ export default {
             window.obtUses.returned(question).then((saved) => { if (saved) this.reloadingTable = true; });
             return;
           }
-          HelperModule.flashAlertMsg(this.i18n.t('errors.general'), 'danger');
+          HelperModule.flashAlertMsg(error.response?.data?.message || this.i18n.t('errors.general'), 'danger');
         });
       }
     },

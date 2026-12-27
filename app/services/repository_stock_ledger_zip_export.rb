@@ -66,13 +66,13 @@ module RepositoryStockLedgerZipExport
         consumption_type,
         record.repository_row.name,
         record.repository_row.code,
-        number_with_precision(consumed_amount, strip_insignificant_zeros: true),
+        RepositoryStockValue.format_amount(consumed_amount),
         consumed_amount_unit,
-        number_with_precision(added_amount, strip_insignificant_zeros: true),
+        RepositoryStockValue.format_amount(added_amount),
         added_amount_unit,
         record.user.full_name,
         I18n.l(record.created_at, format: :full),
-        number_with_precision(record.balance, strip_insignificant_zeros: true),
+        RepositoryStockValue.format_amount(record.balance),
         record.unit
       ]
       breadcrumbs_data =

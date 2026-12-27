@@ -37,11 +37,7 @@ class MyModuleRepositoryRow < ApplicationRecord
 
   def formated_stock_consumption
     if stock_consumption
-      number_with_precision(
-        stock_consumption,
-        precision: (repository_row.repository.repository_stock_column.metadata['decimals'].to_i || 0),
-        strip_insignificant_zeros: true
-      )
+      RepositoryStockValue.format_amount(stock_consumption)
     end
   end
 

@@ -48,7 +48,7 @@
                   id="stock-amount"
                   type="number"
                   :value="amount"
-                  :decimals="stockValue.decimals"
+                  :decimals="stockValue.input_decimals ?? stockValue.decimals"
                   :placeholder="i18n.t('repository_stock_values.manage_modal.amount_placeholder_new')"
                   :label="i18n.t('repository_stock_values.manage_modal.amount')"
                   :required="true"
@@ -126,7 +126,7 @@
                   id="treshold-amount"
                   type="number"
                   :value="lowStockTreshold"
-                  :decimals="stockValue.decimals"
+                  :decimals="stockValue.input_decimals ?? stockValue.decimals"
                   :placeholder="i18n.t('repository_stock_values.manage_modal.amount_placeholder_new')"
                   :required="true"
                   :label="i18n.t('repository_stock_values.manage_modal.reminder_at')"
@@ -218,7 +218,7 @@ export default {
           value = amount;
           break;
       }
-      return Number(value);
+      return value.toFixed(); // exact text (see stock_value_modal.vue)
     }
   },
   created() {
@@ -251,7 +251,7 @@ export default {
         const result = response.data;
         this.repositoryRowName = result.repository_row_name;
         this.stockValue = result.stock_value;
-        this.amount = this.stockValue?.amount && Number(new Decimal(this.stockValue.amount));
+        this.amount = this.stockValue?.amount && new Decimal(this.stockValue.amount).toFixed();
         this.units = result.stock_value.units;
         this.unit = result.stock_value.unit;
         this.reminderEnabled = result.stock_value.reminder_enabled;
@@ -303,7 +303,7 @@ export default {
           low_stock_threshold: this.reminderEnabled ? this.lowStockTreshold : null
         },
         operator: this.operations.find((operation) => operation[0] == this.operation)?.[0],
-        change_amount: Math.abs(this.amount)
+        change_amount: new Decimal(this.amount || 0).abs().toFixed()
 
       }).then((response) => {
         const result = response.data;

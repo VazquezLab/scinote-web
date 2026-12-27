@@ -33,27 +33,48 @@ class RepositoryStockValue < ApplicationRecord
 
   SORTABLE_COLUMN_NAME = 'repository_stock_values.amount'
 
+  # A stock amount as text: at least min_decimals decimals (the column's setting), plus any further significant digit up to
+  # Constants::REPOSITORY_STOCK_MAX_DECIMALS (with 2: 10.5 -> "10.50", 0.0012 -> "0.0012"). Exact (BigDecimal), never in
+  # scientific notation, no thousands separator.
+  def self.format_amount(value, min_decimals = 0)
+    return nil if value.nil?
+
+    amount = value.to_d.round(Constants::REPOSITORY_STOCK_MAX_DECIMALS)
+    amount = BigDecimal('0') if amount.zero? # no "-0"
+    whole, fraction = amount.to_s('F').split('.')
+    fraction = fraction.to_s.sub(/0+\z/, '').ljust(min_decimals.to_i.clamp(0, Constants::REPOSITORY_NUMBER_TYPE_MAX_DECIMALS), '0')
+    fraction.empty? ? whole : "#{whole}.#{fraction}"
+  end
+
+  # true when a typed amount has no more than Constants::REPOSITORY_STOCK_MAX_DECIMALS decimals (blank counts as fine; other
+  # checks decide whether it is required). Only amounts a person enters are checked, never a computed balance, so an older
+  # value with more decimals can still be added to or taken from.
+  def self.decimals_allowed?(value)
+    return true if value.blank?
+
+    amount = value.is_a?(BigDecimal) ? value : BigDecimal(value.to_s)
+    amount.round(Constants::REPOSITORY_STOCK_MAX_DECIMALS) == amount
+  rescue ArgumentError, TypeError
+    true
+  end
+
+  def self.decimals_message
+    "Stock amounts can have at most #{Constants::REPOSITORY_STOCK_MAX_DECIMALS} decimals. Nothing was saved."
+  end
+
   def formatted
     "#{formatted_value} #{repository_stock_unit_item&.data}"
   end
 
   def formatted_value
     if repository_cell
-      number_with_precision(
-        amount,
-        precision: (repository_cell.repository_column.metadata['decimals'].to_i || 0),
-        strip_insignificant_zeros: false
-      )
+      self.class.format_amount(amount, repository_cell.repository_column.metadata['decimals'].to_i)
     end
   end
 
   def formatted_treshold
     if repository_cell && low_stock_threshold
-      number_with_precision(
-        low_stock_threshold,
-        precision: (repository_cell.repository_column.metadata['decimals'].to_i || 0),
-        strip_insignificant_zeros: false
-      )
+      self.class.format_amount(low_stock_threshold, repository_cell.repository_column.metadata['decimals'].to_i)
     end
   end
 

@@ -281,4 +281,30 @@ describe RepositoryStockValue, type: :model do
       end
     end
   end
+
+  # Stock precision (fork, 2026-12-27): up to 8 decimals in every inventory; the column's decimals are the minimum shown.
+  describe '.format_amount' do
+    it 'shows at least the column decimals and every significant digit up to 8' do
+      expect(described_class.format_amount(BigDecimal('10.5'), 2)).to eq('10.50')
+      expect(described_class.format_amount(BigDecimal('0.0012'), 2)).to eq('0.0012')
+      expect(described_class.format_amount(BigDecimal('5'), 0)).to eq('5')
+      expect(described_class.format_amount(BigDecimal('0.00000001'))).to eq('0.00000001')
+    end
+
+    it 'rounds an older 9-decimal value to 8 for display, never shows -0, nil stays nil' do
+      expect(described_class.format_amount(BigDecimal('0.123456789'), 2)).to eq('0.12345679')
+      expect(described_class.format_amount(BigDecimal('-0.000'), 2)).to eq('0.00')
+      expect(described_class.format_amount(nil)).to be_nil
+    end
+  end
+
+  describe '.decimals_allowed?' do
+    it 'accepts up to 8 decimals and blanks, refuses 9' do
+      expect(described_class.decimals_allowed?('0.12345678')).to be(true)
+      expect(described_class.decimals_allowed?(BigDecimal('1e-8'))).to be(true)
+      expect(described_class.decimals_allowed?('')).to be(true)
+      expect(described_class.decimals_allowed?('0.123456789')).to be(false)
+      expect(described_class.decimals_allowed?('1.5e-8')).to be(false)
+    end
+  end
 end

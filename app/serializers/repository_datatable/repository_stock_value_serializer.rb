@@ -10,6 +10,9 @@ module RepositoryDatatable
         stock_formatted: value_object.formatted,
         stock_amount: value_object.data,
         low_stock_threshold: value_object.low_stock_threshold,
+        # compared here, exactly: in the browser a Number loses digits of large amounts with many decimals
+        stock_low: value_object.data.present? && value_object.low_stock_threshold.present? &&
+          value_object.data.positive? && value_object.data <= value_object.low_stock_threshold,
         stock_url: edit_repository_stock_repository_repository_row_url(scope[:repository],
                                                                        value_object.repository_row)
       }

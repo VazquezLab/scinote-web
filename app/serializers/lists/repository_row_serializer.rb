@@ -101,9 +101,7 @@ module Lists
       consumed_stock_formatted = if instance_options[:is_snapshot]
                                    object.repository_stock_consumption_cell&.value&.formatted
                                  else
-                                   value = number_with_precision(object.consumed_stock,
-                                                                 precision: repository.repository_stock_column.metadata['decimals'].to_i,
-                                                                 strip_insignificant_zeros: true)
+                                   value = RepositoryStockValue.format_amount(object.consumed_stock)
                                    "#{value || 0} #{object.repository_stock_value&.repository_stock_unit_item&.data}"
                                  end
       consumed_stock = instance_options[:is_snapshot] ? object.repository_stock_consumption_cell&.value&.data : object.consumed_stock

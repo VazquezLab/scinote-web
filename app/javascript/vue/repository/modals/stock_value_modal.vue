@@ -220,7 +220,7 @@ export default {
           value = amount;
           break;
       }
-      return Number(value);
+      return value.toFixed(); // exact text: a Number would drop digits of large amounts with 8 decimals
     }
   },
   created() {
@@ -230,7 +230,8 @@ export default {
     validateDecimals(rawValue) {
       if (rawValue === null || rawValue === '' || rawValue === undefined) return rawValue;
 
-      const decimals = this.stockObject?.decimals || 0;
+      // typed amounts may have up to input_decimals (8) decimals in every inventory; `decimals` is only how many are shown
+      const decimals = this.stockObject?.input_decimals ?? this.stockObject?.decimals ?? 0;
       const regexp = decimals === 0 ? /[^-0-9]/g : /[^-0-9.]/g;
       const decimalsRegex = new RegExp(`^-?\\d*(\\.\\d{0,${decimals}})?`);
 
@@ -291,7 +292,7 @@ export default {
           low_stock_threshold: this.stockObject.reminder_enabled ? this.stockObject.low_stock_treshold : null
         },
         operator: this.operation,
-        change_amount: Math.abs(new Decimal(this.stockObject.amount))
+        change_amount: new Decimal(this.stockObject.amount || 0).abs().toFixed()
       })
         .then((result) => {
           this.isSaving = false;
@@ -306,7 +307,7 @@ export default {
             this.fetchStockObject();
             return;
           }
-          HelperModule.flashAlertMsg(I18n.t('general.error'), 'danger');
+          HelperModule.flashAlertMsg(error?.response?.data?.message || I18n.t('general.error'), 'danger');
         });
     }
   }
