@@ -253,13 +253,14 @@ function popupRenderer(liveRegion, onOpen, canUse) {
   };
   return {
     onBeforeStart: (p) => { open(p); loading = true; items = []; draw(); position(); },
-    onStart: (p) => { open(p); loading = false; items = p.items || []; active = -1; draw(); position(); },
+    // p.loading: Tiptap reports a search still running (each keystroke restarts it); show "Searching…", never "No matches", then
+    onStart: (p) => { open(p); loading = !!p.loading; items = p.items || []; active = -1; draw(); position(); },
     // a changed query clears old options at once: nothing from the previous query can be selected while the new one loads
     onBeforeUpdate: (p) => {
       const changed = p.query !== props?.query; props = p; loading = true;
       if (changed) { items = []; active = -1; draw(); position(); }
     },
-    onUpdate: (p) => { props = p; loading = false; items = p.items || []; draw(); position(); },
+    onUpdate: (p) => { props = p; loading = !!p.loading; items = p.items || []; draw(); position(); },
     onKeyDown: ({ event }) => {
       if (event.isComposing || event.keyCode === 229) return false;    // IME confirmation is not a picker command
       if (event.key === 'ArrowDown') return move(1);
