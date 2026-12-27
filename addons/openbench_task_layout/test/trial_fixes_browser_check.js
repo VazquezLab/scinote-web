@@ -5,7 +5,7 @@
 // served by route.fulfill from the local secret file and never printed. Returns { failures, info }: `failures` must be empty.
 // Cases: typed dates (date-time saved, unfinished date not applied); grant-access default role; Notes @ picker "Searching…" while the
 // answer is delayed; relationship search answered out of order; Owner shown on a new row at once; in-use mark / still using / finished;
-// upload to a Result; Navigator closed from the keyboard returns focus to its opener.
+// upload to a Result; stock with 8 decimals in a 0-decimal column; Navigator closed from the keyboard returns focus to its opener.
 async (page) => {
   const BASE = 'http://100.73.224.36:3000'   /* the app under test (this MCP script cannot read env vars) */;
   const DATA = '/home/mvazquez/projects/scinote/tmp/obt-trial-fixes.json'   /* written by the fixture */;
@@ -126,6 +126,21 @@ async (page) => {
       await p.waitForTimeout(6000);
       const body = await p.locator('body').innerText();
       check('the file attaches (no "Failed to upload")', body.includes('qa-trial-upload.csv') && !/Failed to upload/.test(body));
+    });
+
+    await step('stock with 8 decimals (column shows 0)', async () => {
+      await p.goto(`${BASE}/repositories/${d.inventory}`, { waitUntil: 'load' }); await p.waitForTimeout(4000);
+      const idx = await p.evaluate(() => [...document.querySelectorAll('.ag-row[row-index]')].find((r) => r.innerText.includes('QA trial reagent'))?.getAttribute('row-index'));
+      await p.locator(`.ag-row[row-index="${idx}"] .ag-cell[col-id="stock"] span.cursor-pointer`).click(); await p.waitForTimeout(2000);
+      const m = p.locator('.modal.in, .modal[style*="display: block"]').last();
+      const amt = m.locator('[data-e2e="e2e-IF-invItems-manageStockModal-amount"]');
+      await amt.fill(''); await amt.pressSequentially('4.998812345', { delay: 30 }); await p.waitForTimeout(400);
+      check('the dialog keeps 8 decimals and takes no 9th', (await amt.inputValue()) === '4.99881234', await amt.inputValue());
+      await m.getByRole('button', { name: 'Save stock' }).click(); await p.waitForTimeout(3000);
+      const cell = await p.locator(`.ag-row[row-index="${idx}"] .ag-cell[col-id="stock"]`).innerText();
+      check('the table shows the exact amount, not rounded to the column', cell.trim() === '4.99881234 mg', cell);
+      await p.goto(`${BASE}/repositories/${d.inventory}?landing_page=true&row_id=${d.reagent}`, { waitUntil: 'load' }); await p.waitForTimeout(4500);
+      check('the item card shows it too', (await p.locator('body').innerText()).includes('4.99881234'));
     });
 
     await step('Navigator close from the keyboard', async () => {

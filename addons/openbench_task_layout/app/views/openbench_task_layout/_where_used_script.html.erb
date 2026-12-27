@@ -78,10 +78,10 @@
       var busy = false, asking = false, asked = 0;
       function note() { return inUseNote && inUseNote.id === id && Date.now() - inUseNote.at < 15000 ? inUseNote.text : ''; }
       function finishQuestion() {
-        var a = s.stock_amount;
+        var a = s.finish_takes;   // decided by the server on the exact amount
         if (a == null) return 'Finished: clear the mark? (Its stock is not tracked.)';
-        if (a >= 1) return 'Finished: take 1 off the stock (now ' + s.stock + ') and clear the mark?';
-        if (a > 0) return 'Finished: set the stock to 0 (now ' + s.stock + ') and clear the mark?';
+        if (a === 'one') return 'Finished: take 1 off the stock (now ' + s.stock + ') and clear the mark?';
+        if (a === 'rest') return 'Finished: set the stock to 0 (now ' + s.stock + ') and clear the mark?';
         return 'Finished: clear the mark? (The stock is already ' + s.stock + '.)';
       }
       function paint(state, message) {

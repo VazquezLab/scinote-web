@@ -35,7 +35,6 @@ module OpenbenchTaskLayout
 
     def stock(item) = StockGuards.snapshot(StockGuards.stock_value_id(item.id))
 
-    def decimals(item) = item.repository.repository_stock_column&.metadata&.dig('decimals').to_i
 
     # The item's places in boxes with a grid (every other place says nothing about single containers).
     def placements(item)
@@ -315,9 +314,8 @@ module OpenbenchTaskLayout
       end
       raise Refused, "#{item.name} has no stock: leave the amount empty. Nothing was saved." unless balance
       raise Refused, 'The amount must be more than 0. Nothing was saved.' unless amount.positive?
-      if amount.round(decimals(item)) != amount
-        raise Refused, "The stock of this inventory has #{decimals(item)} decimals. Nothing was saved."
-      end
+      # up to 8 decimals in every inventory (core's stock precision; the column's decimals only say how many are shown)
+      raise Refused, ::RepositoryStockValue.decimals_message unless ::RepositoryStockValue.decimals_allowed?(amount)
       if amount > balance.amount
         raise Refused, "There is only #{StockGuards.quantity(balance.amount, balance.unit)} of #{item.name}. Nothing was saved."
       end

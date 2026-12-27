@@ -75,7 +75,9 @@ module OpenbenchTaskLayout
         { on: !day.nil?, history: history.last(HISTORY_SHOWN), stock_revision: stock&.revision || NO_STOCK, since: day&.iso8601, by: person(item, by_column(item.repository)),
           confirmed_on: clock&.in_use_confirmed_on&.iso8601, confirmed_by: clock&.in_use_confirmed_by,
           owner: owner, owner_column: !owner_column.nil?, owner_is_you: !owner.nil? && owner.casecmp?(ItemOwner.label(user).to_s),
-          stock: stock && StockGuards.quantity(stock.amount, stock.unit), stock_amount: stock&.amount&.to_f,
+          stock: stock && StockGuards.quantity(stock.amount, stock.unit),
+          # what Finished will do, decided here on the exact amount (as take_one! does), not on a float in the browser
+          finish_takes: if stock.nil? then nil elsif stock.amount >= 1 then 'one' elsif stock.amount.positive? then 'rest' else 'none' end,
           editable: editable?(user, item) }
       end
 

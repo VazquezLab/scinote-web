@@ -43,6 +43,7 @@ repo = Repository.create!(name: "#{PREFIX}#{stamp}", team: team, created_by: adm
 repo.team_assignments.find_or_create_by!(team: team) { |a| a.user_role = UserRole.find_predefined_normal_user_role; a.assigned_by = admin; a.assigned = :manually }
 stock = RepositoryColumn.create!(repository: repo, name: 'Stock', data_type: 'RepositoryStockValue', created_by: admin, metadata: { decimals: '0' })
 bottle = RepositoryStockUnitItem.create!(repository_column: stock, data: 'bottle', created_by: admin, last_modified_by: admin)
+mg = RepositoryStockUnitItem.create!(repository_column: stock, data: 'mg', created_by: admin, last_modified_by: admin)
 %w(Owner).each { |n| RepositoryColumn.create!(repository: repo, name: n, data_type: 'RepositoryListValue', created_by: admin) }
 RepositoryColumn.create!(repository: repo, name: 'In use since', data_type: 'RepositoryDateValue', created_by: admin)
 RepositoryColumn.create!(repository: repo, name: 'In use by', data_type: 'RepositoryListValue', created_by: admin)
@@ -53,10 +54,12 @@ mk = lambda do |name, amount|
   row
 end
 bottle_row = mk.call('QA trial bottle', 3)
+reagent = mk.call('QA trial reagent', 5)
+RepositoryRow.find(reagent.id).repository_stock_value.update!(repository_stock_unit_item: mg)
 needle = mk.call("QA needle #{stamp} lot EX-QA-9#{stamp % 1000}", 1)
 
 File.open(DATA, 'w', 0o600) do |f|
-  f.write({ project: project.id, task: task.id, inventory: repo.id, inventory_name: repo.name, bottle: bottle_row.id, needle: needle.id,
+  f.write({ project: project.id, task: task.id, inventory: repo.id, inventory_name: repo.name, bottle: bottle_row.id, reagent: reagent.id, needle: needle.id,
             needle_name: needle.name, admin_name: admin.full_name }.to_json)
 end
 puts "PROJECT=#{project.id} TASK=#{task.id} INVENTORY=#{repo.id} DATA=#{DATA}"

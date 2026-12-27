@@ -78,7 +78,7 @@ section 'Measured stock' do
   check 'the tube stays in its slot', res.code == '200' && slots(row).size == 1 && amount(row) == 94.5 && json(res)['text'] == 'used 5.5 mL', json(res)
   refuses('a slot without "empty"', row) { record(t, row, amount: '5', outside: 0, slots: [place.id]) }
   refuses('places for measured stock', row) { record(t, row, amount: '1', outside: 1) }
-  refuses('more decimals than the column', row) { record(t, row, amount: '1.555', outside: 0) }
+  refuses('more than 8 decimals (the stock precision of every inventory)', row) { record(t, row, amount: '1.123456789', outside: 0) }
   a = id_of(record(t, row, amount: '4.5', outside: 0))
   res = undo(a)
   check 'undo leaves the tube alone', res.code == '200' && slots(row).size == 1 && amount(row) == 94.5, res.body[0, 200]

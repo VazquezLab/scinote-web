@@ -187,8 +187,9 @@ module OpenbenchTaskLayout
         end
       end
 
+      # finite, not absurdly large, and at most 8 decimals (core's stock precision), checked after the exponent is applied
       def checked(amount)
-        amount if amount.finite? && (amount.zero? || amount.exponent <= 100)
+        amount if amount.finite? && (amount.zero? || amount.exponent <= 100) && ::RepositoryStockValue.decimals_allowed?(amount)
       end
 
       def new_unit_ok?(unit)
@@ -310,8 +311,10 @@ module OpenbenchTaskLayout
         return false unless parsed
 
         amount, core_unit, unit = parsed
-        # An exported sheet shows the amount rounded to the column's decimals.
-        same_amount = amount == stock.amount || amount == BigDecimal(stock.formatted_value.to_s)
+        # A sheet exported now shows the exact amount (up to 8 decimals); one exported before 2026-12-27 showed it rounded to the
+        # column's decimals, and re-importing that unchanged sheet must not change the stock either.
+        old_export = stock.amount.round(column.metadata['decimals'].to_i)
+        same_amount = amount == stock.amount || amount == BigDecimal(stock.formatted_value.to_s) || amount == old_export
         same_amount && (unit.empty? || [core_unit, unit].include?(stock.repository_stock_unit_item&.data))
       end
     end

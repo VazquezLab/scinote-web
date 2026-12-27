@@ -239,6 +239,10 @@ module OpenbenchTaskLayout
 
           StockGuards.check_revision!(repository_row.name, snap, revision)
           lock! # the total as it is now, not as it was loaded
+          # the change must fit the stock precision (8 decimals); the total is not checked, so an older total with more decimals
+          # can still change by an allowed amount (Record use / Undo pass computed totals here)
+          raise Refused, ::RepositoryStockValue.decimals_message unless ::RepositoryStockValue.decimals_allowed?(number - stock_consumption.to_d)
+
           comment = ItemUses.check_native!(self, number, comment, user: user, places: places)
           begin
             @obt_consuming = true

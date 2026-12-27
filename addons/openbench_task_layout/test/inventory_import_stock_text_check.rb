@@ -152,8 +152,9 @@ begin
     '5 e6' => ['5', 'e6'], '5 .foo' => ['5', '.foo'], "5 mL\n" => ['5', 'mL'], "5\u00a0mL" => ['5', 'mL'],
     "5 mL \u00a0" => ['5', 'mL'], "5\u2009mL" => ['5', 'mL'], "5 mL\u2009" => ['5', 'mL'], '5 e٣' => ['5', 'e٣'],
     '5 ٣x' => ['5', '٣x'], "5 µL\u00a0per well" => ['5', "µL\u00a0per well"], '9.99e99' => ['9.99e99', nil],
-    '1e-99' => ['1e-99', nil], '10e-100' => ['1e-99', nil], '1e-100' => ['1e-100', nil], '1e-999' => ['1e-999', nil],
-    tiny => ['1e-100', 'mL'],
+    # stock precision is 8 decimals (2026-12-27): 1e-8 is the smallest amount; anything finer is refused, never rounded
+    '1e-8' => ['1e-8', nil], '0.00000001 mL' => ['1e-8', 'mL'], '1.5e-8' => nil,
+    '1e-99' => nil, '10e-100' => nil, '1e-100' => nil, '1e-999' => nil, tiny => nil,
     '1.2.3 mL' => nil, '1,234 mL' => nil, '12,500' => nil, '1,234e3' => nil, '1.234,5 mL' => nil, '0,123,456' => nil,
     '01,234' => nil, '5 2 mL' => nil, '3 mL 4' => nil, '5 cm3' => nil, '5 ٣y' => nil, '1_000' => nil, '1 234' => nil,
     '1.2.mL' => nil, '1.2. mL' => nil, '1e999' => nil, '1e100' => nil, '1e' => nil, '1e mL' => nil, '1e+' => nil,
@@ -217,7 +218,7 @@ begin
            { 'QA Good' => ['0.75 mL', ['0.75', 'mL']], 'QA Bad' => [:invalid], 'QA Digit Unit' => ['5.00 cm2', ['5', 'cm2']],
              'QA Unknown Digit Unit' => [:invalid], 'QA Decimal Comma' => ['1.50 mL', ['1.5', 'mL']],
              'QA Thousands' => ['1234.50 mL', ['1234.5', 'mL']], 'QA Ambiguous' => [:invalid],
-             'QA Exponent' => ['1000.00 mL', ['1000', 'mL']], 'QA Tiny' => ['0.00 mL', ['1e-100', 'mL']],
+             'QA Exponent' => ['1000.00 mL', ['1000', 'mL']], 'QA Tiny' => [:invalid],
              'QA New Unit' => ['2.00 QA vials', ['2', 'QA vials']] }, ['QA vials'])
 
   # (c) XLSX: sparse layout (unmapped column B, stock C, text column D), string cells, number cells in many formats.
@@ -228,13 +229,13 @@ begin
   styles = pkg.workbook.styles
   numeric = {
     'QA General Float' => ['General', 1.5, ['1.50 ', ['1.5', nil]]], 'QA General Lower' => ['general', 5, ['5.00 ', ['5', nil]]],
-    'QA General Tiny' => ['General', 1e-100, ['0.00 ', ['1e-100', nil]]],
-    'QA Fixed 2dp' => ['0.00', 1.555, ['1.56 ', ['1.555', nil]]], 'QA Fixed Tiny' => ['0.00', 1e-100, ['0.00 ', ['1e-100', nil]]],
+    'QA General Tiny' => ['General', 1e-100, [:invalid]],
+    'QA Fixed 2dp' => ['0.00', 1.555, ['1.555 ', ['1.555', nil]]], 'QA Fixed Tiny' => ['0.00', 1e-100, [:invalid]],
     'QA Zeros' => ['00', 5, ['5.00 ', ['5', nil]]], 'QA Grouped Int' => ['#,##0', 1234, ['1234.00 ', ['1234', nil]]],
-    'QA Grouped' => ['#,##0.00', 1234.567, ['1234.57 ', ['1234.567', nil]]],
+    'QA Grouped' => ['#,##0.00', 1234.567, ['1234.567 ', ['1234.567', nil]]],
     'QA Scientific' => ['0.00E+00', 1234.5, ['1234.50 ', ['1234.5', nil]]],
     'QA Parens Neg' => ['#,##0.00;(#,##0.00)', -1234.5, ['-1234.50 ', ['-1234.5', nil]]],
-    'QA Parens Pos' => ['#,##0.00;(#,##0.00)', 1234.567, ['1234.57 ', ['1234.567', nil]]],
+    'QA Parens Pos' => ['#,##0.00;(#,##0.00)', 1234.567, ['1234.567 ', ['1234.567', nil]]],
     'QA Red Int' => ['#,##0 ;[Red](#,##0)', -7, ['-7.00 ', ['-7', nil]]],
     'QA Percent' => ['0%', 0.5, [:invalid]], 'QA Percent 1dp' => ['0.0%', 0.5, [:invalid]],
     'QA Leading Literal' => ['"mL"0.00', 1.5, [:invalid]], 'QA Trailing Literal' => ['0.0 "mL"', 1.5, [:invalid]],
@@ -274,7 +275,7 @@ begin
   expected = { 'QA Good' => ['0.75 mL', ['0.75', 'mL']], 'QA Bad' => [:invalid], 'QA Digit Unit' => ['5.00 cm2', ['5', 'cm2']],
                'QA Unknown Digit Unit' => [:invalid], 'QA Decimal Comma' => ['1.50 mL', ['1.5', 'mL']],
                'QA Thousands' => ['1234.50 mL', ['1234.5', 'mL']], 'QA Ambiguous' => [:invalid],
-               'QA Exponent' => ['1000.00 mL', ['1000', 'mL']], 'QA Tiny' => ['0.00 mL', ['1e-100', 'mL']],
+               'QA Exponent' => ['1000.00 mL', ['1000', 'mL']], 'QA Tiny' => [:invalid],
                'QA New Unit' => ['2.00 QA vials', ['2', 'QA vials']] }
   numeric.each { |name, (_, _, want)| expected[name] = want }
   expected.merge!('QA Text Grouped' => [nil, nil], 'QA Error' => [:invalid], 'QA Formula Cached' => ['2.00 ', ['2', nil]],
@@ -290,7 +291,7 @@ begin
     v.repository_ledger_records.size == 1 && v.repository_ledger_records.first.amount == v.amount &&
       v.repository_ledger_records.first.balance == v.amount
   end
-  check "XLSX ledger records carry the exact amounts (#{ledger.size} values, incl. 1e-100 and 1234.567)", ledger_ok,
+  check "XLSX ledger records carry the exact amounts (#{ledger.size} values, incl. 1.555 and 1234.567)", ledger_ok,
         ledger.map { |v| [v.amount, v.repository_ledger_records.map { |l| [l.amount, l.balance] }] }.inspect
 
   # (d) Unit cap walk in one import: 49 units -> new (50) -> new rejected -> same label again rejected -> existing accepted.
