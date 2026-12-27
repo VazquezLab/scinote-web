@@ -351,7 +351,8 @@ separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run 
 - **On a deployed instance** (a rehearsal root; production env, precompiled views): `test/staging_smoke_check.rb` (pages through the real stack
   with the public HTTPS host, same-origin direct upload, Result upload, image analysis + libvips, PDF report, daily jobs; cleans up) and
   `test/restore_drill_seed.rb` (synthetic Notes document / version / image, Result file, stock in a slot, in-use state, then a fingerprint
-  that must be identical after `restore.sh` into another root). Run with `scinote-run.sh exec bin/rails runner "$(cat <file>)"`.
+  that must be identical after `restore.sh` into another root), `test/migration_rehearsal_check.rb` (400 synthetic lines and lots through
+  the importer, crosswalk relationships, box imports, counts verified; cleans up). Run with `scinote-run.sh exec bin/rails runner "$(cat <file>)"`.
 - Retired checks are kept in `test/archive/` (not run).
 
 ## Enabled SciNote features
