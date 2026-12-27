@@ -114,7 +114,14 @@ export default {
     closeNavigator(event) {
       this.$emit('navigator:colapse');
       // closed from the keyboard: give focus back to the opener that core shows again, not to the hidden panel
-      if (event && event.detail === 0) setTimeout(() => document.querySelector('button.sci--layout--navigator-open')?.focus(), 0);
+      if (event && event.detail === 0) {
+        setTimeout(() => {
+          const opener = document.querySelector('.sci--layout--navigator-open');
+          if (!opener) return;
+          if (!opener.matches('button, a[href], [tabindex]')) opener.setAttribute('tabindex', '-1'); // core pages: an <i>, focusable by script only
+          opener.focus();
+        }, 0);
+      }
     },
     changePage() {
       this.navigatorUrl = $('#active_navigator_url').val();

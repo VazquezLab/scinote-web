@@ -208,6 +208,11 @@ var HelperModule = (function(){
     helpers.dismissAlert();
   }
 
+  // A later save that succeeds silently (e.g. an inventory cell retried) takes back the error of the failed one.
+  helpers.clearErrorFlash = function() {
+    $('#notifications .alert-danger').remove();
+  };
+
   helpers.showErrorModal = function(title, content) {
     var $modal =  $('#general-error-modal');
 

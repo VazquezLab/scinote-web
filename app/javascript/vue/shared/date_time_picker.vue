@@ -225,7 +225,9 @@ export default {
       const minutes = Number(part.mm || 0);
       if (!year || month < 1 || month > 12 || hours > 23 || minutes > 59) return null;
       const result = new Date(year, month - 1, day, hours, minutes);
-      return result.getFullYear() === year && result.getMonth() === month - 1 && result.getDate() === day ? result : null;
+      // also refuses a clock time that does not exist locally (the spring DST gap: 02:30 would silently become 03:30)
+      return result.getFullYear() === year && result.getMonth() === month - 1 && result.getDate() === day &&
+        result.getHours() === hours && result.getMinutes() === minutes ? result : null;
     },
     extractTimeString(date) {
       return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;

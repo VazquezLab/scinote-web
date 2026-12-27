@@ -423,6 +423,7 @@ export default {
         repository_column_id: columnDef.field.split('_')[1] }), {
         value: value
       }).then((response) => {
+        if (HelperModule.clearErrorFlash) HelperModule.clearErrorFlash();
         const updatedRow = {
           id: row.id,
         }
