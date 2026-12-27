@@ -139,9 +139,22 @@ end
 
 section '5. Units' do
   inv = inventory
+  # owner decision 2026-12-27: the unit may change while the stock never moved (e.g. a fresh Duplicate); fixed afterwards
+  fresh = item(inv)
+  res = web_stock(stock_url(inv, fresh), inv, 21, unit: inv.ml)
+  check 'never-moved item: unit may change (with its amount)', res.code == '200' && value(fresh).repository_stock_unit_item_id == inv.ml.id && amount(fresh) == 21, res.body
   row = item(inv)
+  2.times { |k| web_stock(stock_url(inv, row), inv, 9 - k) }   # the stock moves
   res, same = unchanged(row) { web_stock(stock_url(inv, row), inv, 10, unit: inv.ml) }
-  check 'changing the unit refused', refused?(res, 422) && same, res.body
+  check 'changing the unit refused once the stock has moved', refused?(res, 422) && same && json(res)['obt_message'].include?('used or moved'), res.body
+  boxed = item(inv)
+  bx = StorageLocation.create!(name: uniq('Box'), team: TEAM, created_by: U, container: true, metadata: { display_type: 'grid', dimensions: [10, 10] })
+  StorageLocationRepositoryRow.create!(repository_row: boxed, storage_location: bx, metadata: { position: [1, 1] }, created_by: U)
+  res, same = unchanged(boxed) { web_stock(stock_url(inv, boxed), inv, 10, unit: inv.ml) }
+  check 'changing the unit refused once it sits in a box slot', refused?(res, 422) && same, res.body
+  dup = item(inv); tsk = task; assign(tsk, dup); consume!(tsk, dup, 1); consume!(tsk, dup, 0)
+  res, same = unchanged(dup) { web_stock(stock_url(inv, dup), inv, 10, unit: inv.ml) }
+  check 'changing the unit refused after any consumption, even corrected to 0', refused?(res, 422) && same, res.body
   res, same = unchanged(row) { rest_cell(inv, row, { amount: 3, unit_item_id: 999_999_999, revision: rev(row) }) }
   check 'unknown unit refused', refused?(res, 422) && same
   bare = item(inv, 5, unit: nil); r = rev(bare)

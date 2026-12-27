@@ -300,6 +300,7 @@ section "Core's Consume" do
   check 'and then saved without a question', web_consume(consume_url(t, INV, tube), 3, 'spilled less').code == '200' && amount(tube) == 7.0 && slots(tube).size == 1
   gone = item(INV, 5); assign(t, gone); consume!(t, gone, 1); was = put(gone, bx2, [9, 1]); url = consume_url(t, INV, gone); was.discard
   check 'slot emptied by a colleague meanwhile: the answer still counts', back.(0, row: gone, url: url, slots: [{ location_id: bx2.id, position: [9, 2] }]).code == '200' && slots(gone) == [[bx2.id, [9, 2]]], slots(gone)
+  Repository.where('LOWER(TRIM(name)) = ?', 'cell_lots').each { |r| r.update_columns(name: "old #{r.id}") }   # the copied dev data may hold one
   lots = inventory; lots.repo.update!(name: 'cell_lots'); lot = item(lots, 5); assign(t, lot)
   refuses('grid-managed inventory with an empty map', lot) { web_consume(consume_url(t, lots, lot), 1) }
   check 'but Record use works', record(t, lot).code == '200' && amount(lot) == 4.0

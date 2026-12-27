@@ -35,6 +35,19 @@ module OpenbenchTaskLayout
 
     def revision(stock_value_id) = snapshot(stock_value_id)&.revision || 'new'
 
+    # The unit may still change while the item's stock has never moved (owner decision 2026-12-27, e.g. a fresh Duplicate, whose
+    # stock is copied from the original): at most the one ledger entry that first set it, no recorded use, no task consumption
+    # ever, no box slot. After that the unit decides how stock and slots are counted, so it is fixed.
+    def unit_changeable?(row_id)
+      value_id = stock_value_id(row_id)
+      return true unless value_id
+
+      ::RepositoryLedgerRecord.where(repository_stock_value_id: value_id).count <= 1 &&
+        !ItemUse.where(item_id: row_id).exists? &&
+        !::MyModuleRepositoryRow.where(repository_row_id: row_id).where.not(stock_consumption: [nil, 0]).exists? &&
+        !::StorageLocationRepositoryRow.unscoped.where(repository_row_id: row_id, discarded_at: nil).exists?
+    end
+
     # Id of the item's stock value, read fresh.
     def stock_value_id(repository_row_id)
       ::RepositoryCell.uncached do
@@ -63,7 +76,7 @@ module OpenbenchTaskLayout
     end
 
     # One stock write, before core sees it. new_item: created in this same transaction, so nobody can have an older view of it.
-    def check_write!(name, column, snap, data, new_item: false)
+    def check_write!(name, column, snap, data, new_item: false, row_id: nil)
       unit = data[:unit_item_id].presence
       attaches_unit = unit && snap&.unit_id.nil?
       check_revision!(name, snap, data[:revision]) if !new_item && (data[:amount].present? || attaches_unit || snap.nil?)
@@ -72,7 +85,10 @@ module OpenbenchTaskLayout
       if snap&.unit_id
         return if unit.to_s == snap.unit_id.to_s
 
-        raise Refused, "The stock unit of #{name} is #{snap.unit} and cannot be changed. Nothing was saved."
+        unless row_id && unit_changeable?(row_id)
+          raise Refused, "The stock unit of #{name} is #{snap.unit} and cannot be changed now that its stock has been used or moved. " \
+                         'Nothing was saved.'
+        end
       end
       return if column.repository_stock_unit_items.exists?(id: unit)
 
@@ -92,7 +108,7 @@ module OpenbenchTaskLayout
           check_revision!(row.name, snap, write[:revision])
           DeleteGuards.check_items!(::RepositoryRow.where(id: row.id))
         elsif write[:value].respond_to?(:key?)
-          check_write!(row.name, write[:column], snap, write[:value])
+          check_write!(row.name, write[:column], snap, write[:value], row_id: row.id)
         end
       end
     end
@@ -123,10 +139,10 @@ module OpenbenchTaskLayout
 
           StockGuards.kept_inventory!(row.repository_id)
           snap = StockGuards.snapshot(id)
-          StockGuards.check_write!(row.name, repository_cell.repository_column, snap, new_data)
+          StockGuards.check_write!(row.name, repository_cell.repository_column, snap, new_data, row_id: row.id)
 
-          # Core clears the unit when it is omitted: always pass the one to keep.
-          data = { amount: new_data[:amount], unit_item_id: snap.unit_id || new_data[:unit_item_id].presence,
+          # Core clears the unit when it is omitted: always pass the one to keep (a new one only got here if check_write! allowed it).
+          data = { amount: new_data[:amount], unit_item_id: new_data[:unit_item_id].presence || snap.unit_id,
                    comment: new_data[:comment] }
           data[:low_stock_threshold] = new_data[:low_stock_threshold] if new_data.key?(:low_stock_threshold)
           result = super(data, user)
@@ -158,7 +174,7 @@ module OpenbenchTaskLayout
         raise StaleStock, 'This item or its Stock column no longer exists. Nothing was saved.'
       end
 
-      check_write!(row.name, column, snapshot(stock_value_id(row.id)), data, new_item: row.obt_new_item?) if data.respond_to?(:key?)
+      check_write!(row.name, column, snapshot(stock_value_id(row.id)), data, new_item: row.obt_new_item?, row_id: row.id) if data.respond_to?(:key?)
     end
 
     module Item
