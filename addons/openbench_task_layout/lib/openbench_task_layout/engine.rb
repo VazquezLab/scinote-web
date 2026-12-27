@@ -88,6 +88,11 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::NoExampleProject.install!
     end
 
+    # CSV / TSV / TXT / XLSX attachments shown as a table in the file viewer (sheet_preview.rb, packs/obt_sheet_preview.js).
+    config.to_prepare do
+      require_relative 'sheet_preview'
+    end
+
     # Label templates are enabled: the ZPL preview never falls back to SciNote's AWS Lambda (see label_preview.rb).
     config.to_prepare do
       require_relative 'label_preview'
@@ -180,6 +185,9 @@ module OpenbenchTaskLayout
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
+          # the cells of a CSV / TSV / TXT / XLSX attachment for the file viewer's grid (sheet_previews_controller.rb)
+          get 'files/:id/sheet_preview', to: 'openbench_task_layout/sheet_previews#show', format: false, as: :obt_sheet_preview,
+                                         constraints: { id: /\d+/ }
           # images pasted / dropped into Notes become task images (note_images.rb)
           post 'tasks/:id/notes/images', to: 'openbench_task_layout/note_images#create', format: false, as: :obt_note_images,
                                          constraints: { id: /\d+/ }

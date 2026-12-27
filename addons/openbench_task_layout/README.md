@@ -145,6 +145,12 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   shows core's buttons again. Needs CSS `:has()` (as core's own button layout does). Check: `test/ai_import_hidden_check.js`
   (Playwright; admin + a normal member from `test/ai_import_hidden_fixtures.rb`).
 
+- **Spreadsheet preview** (add-on only): opening a CSV, TSV, TXT or XLSX attachment in the file viewer shows its cells in a read-only
+  AG Grid (sort - numbers as numbers -, filter, resize, select text; "First row is a header" toggle; sheet tabs for XLSX). The server
+  reads the file (`GET /obt/files/:id/sheet_preview`, same permission as core's viewer) with limits: 10 MB, 2,000 rows, 100 columns,
+  500 characters per cell; XLSX archives are checked for their real decompressed size first. Values only: no formatting, merged cells
+  or charts; formulas show their saved result. Core's Office (WOPI) and PDF previews win where they apply; `.xls`, `.ods` and the
+  public shareable-link pages are not covered. The grid code is an add-on webpack pack loaded only when a spreadsheet is opened.
 - **Inventory import preview saves nothing** (core fix): "Import items" -> Import preview no longer creates the new stock units,
   list items, statuses or checklist items it shows; they are created only when the import is confirmed. A confirmed import
   whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
