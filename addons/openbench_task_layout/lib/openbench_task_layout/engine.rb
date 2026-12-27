@@ -46,8 +46,9 @@ module OpenbenchTaskLayout
     # Inventory guards, always on: stale stock writes refused, consumed items stay assigned, anything with stock history stays
     # undeletable, removed links recorded (stock_gate.rb, stock_guards.rb, stock_consumption.rb, delete_guards.rb, link_history.rb).
     config.to_prepare do
-      %w(stock_gate stock_guards stock_consumption item_uses delete_guards link_history).each { |file| require_relative file }
+      %w(stock_gate stock_guards stock_consumption item_uses delete_guards link_history item_owner).each { |file| require_relative file }
       OpenbenchTaskLayout::StockGate.install!
+      OpenbenchTaskLayout::ItemOwner.install! # before StockGuards: its create hook then runs inside StockGate.service
       OpenbenchTaskLayout::StockGuards.install!
       OpenbenchTaskLayout::StockConsumption.install!
       OpenbenchTaskLayout::DeleteGuards.install!

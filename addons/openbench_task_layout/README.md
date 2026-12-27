@@ -210,6 +210,10 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
 - **Monitor stock and the low-stock alert.** Every item card with stock has the switch *Monitor stock* (on by default, anyone in the team may
   change it, table `obt_item_monitoring`). On: one alert each time the stock falls to its threshold, 0 included, sent after the save
   (core's own repeats at every save and is silent at 0; replaced in `monitoring.rb`). Off: no alert, not in the weekly check, and the amount of a use is optional.
+- **Automatic Owner.** In an inventory with a column named `Owner` (list or text, any case), whoever creates an item (New item, task
+  output, API v1) becomes its Owner unless one was picked, and whoever duplicates an item becomes the copy's Owner. Imports are left as
+  the file says. A list gets the person's name as a new option when needed. Owner is a label, not a permission (owner decision
+  2026-12-27). Setting it never fails the create. Code: `item_owner.rb`. Check: `test/item_owner_check.rb`.
 - **Daily -80 °C check** (06:00, worker with `SCINOTE_SCHEDULER_ENABLED=true`). Items with stock at -80 °C whose date column `Move_By` is
   missing or past are set to `Status` Hold, and the team's Owners get one notice. At -80 °C: the box or any location above it has "-80" in its
   name (`OBT_MINUS80_NAME`). Time zone of all jobs and of "today": `OBT_LAB_TIME_ZONE` (default `America/New_York`). Edits of `Status` and
