@@ -62,6 +62,11 @@ module OpenbenchTaskLayout
 
     # A fresh query each time (never the association's or the request's query cache): on a retry it must see the other request's option.
     def list_item!(col, name, user)
+      # one lookup-and-insert per column at a time: the database has no unique index on (column, label), so two transactions could
+      # both pass the validation and add the same name twice (held until the surrounding transaction ends)
+      ::ActiveRecord::Base.connection.execute(
+        ::ActiveRecord::Base.sanitize_sql_array(['SELECT pg_advisory_xact_lock(hashtext(?))', "obt_list_item_#{col.id}"])
+      )
       items = ::RepositoryListItem.where(repository_column_id: col.id)
       ::ActiveRecord::Base.uncached { items.to_a }.detect { |i| i.data.to_s.squish.casecmp?(name) } ||
         items.create!(data: name, created_by: user, last_modified_by: user)
@@ -102,7 +107,10 @@ module OpenbenchTaskLayout
       def duplicate_row(id)
         ::RepositoryRow.transaction do # joins core's own: the copy and its Owner commit together
           rows = ItemOwner.capture { super }
-          rows.each { |row| ItemOwner.assign!(row, @user, replace: true) }
+          rows.each do |row|
+            ItemOwner.assign!(row, @user, replace: true)
+            InUse.clear_copy!(row) if defined?(InUse) # an open bottle's copy is not open
+          end
         end
       end
     end

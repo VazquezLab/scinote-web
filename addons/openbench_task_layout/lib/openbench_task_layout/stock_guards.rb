@@ -79,7 +79,8 @@ module OpenbenchTaskLayout
     def check_write!(name, column, snap, data, new_item: false, row_id: nil)
       unit = data[:unit_item_id].presence
       attaches_unit = unit && snap&.unit_id.nil?
-      check_revision!(name, snap, data[:revision]) if !new_item && (data[:amount].present? || attaches_unit || snap.nil?)
+      changes_unit = unit && snap&.unit_id && unit.to_s != snap.unit_id.to_s
+      check_revision!(name, snap, data[:revision]) if !new_item && (data[:amount].present? || attaches_unit || changes_unit || snap.nil?)
       return unless unit
 
       if snap&.unit_id
@@ -146,9 +147,21 @@ module OpenbenchTaskLayout
                    comment: new_data[:comment] }
           data[:low_stock_threshold] = new_data[:low_stock_threshold] if new_data.key?(:low_stock_threshold)
           result = super(data, user)
-          # A unit attached without an amount writes no ledger row in core: add one, so older forms become outdated.
-          if data[:amount].blank? && snap.unit_id.nil? && repository_stock_unit_item
-            repository_ledger_records.create!(user: user, amount: 0, balance: amount, unit: repository_stock_unit_item.data,
+          new_unit = repository_stock_unit_item
+          if snap.unit_id && new_unit && new_unit.id != snap.unit_id
+            # A unit change: amounts in two units cannot be subtracted (core would write "5 tube -> 21 uL" as +16 uL). One plain entry
+            # instead, with no delta; also when only the unit changed (core writes nothing then), so older forms become outdated.
+            note = "Unit changed: was #{StockGuards.quantity(snap.amount, snap.unit)}, now #{StockGuards.quantity(amount, new_unit.data)}"
+            written = data[:amount].present? && repository_ledger_records.order(:id).last
+            if written
+              written.update_columns(amount: 0, comment: [note, written.comment.presence].compact.join('. '))
+            else
+              repository_ledger_records.create!(user: user, amount: 0, balance: amount, unit: new_unit.data, comment: note,
+                                                reference: repository_cell.repository_column.repository)
+            end
+          elsif data[:amount].blank? && snap.unit_id.nil? && new_unit
+            # A unit attached without an amount writes no ledger row in core: add one, so older forms become outdated.
+            repository_ledger_records.create!(user: user, amount: 0, balance: amount, unit: new_unit.data,
                                               reference: repository_cell.repository_column.repository)
           end
           result

@@ -55,8 +55,8 @@ module OpenbenchTaskLayout
       StockGate.request(self) do
         said = case params[:act]
                when 'mark' then InUse.mark!(item, current_user, take_owner: params[:take_owner] == true) && nil
-               when 'still_using' then InUse.confirm!(item, current_user) && nil
-               when 'finished' then InUse.finish!(item, current_user)
+               when 'still_using' then InUse.confirm!(item, current_user, shown: params[:since]) && nil
+               when 'finished' then InUse.finish!(item, current_user, shown: params[:since], revision: params[:stock_revision])
                else next head(:unprocessable_content)
                end
         render json: { card: InUse.card(item.reload, current_user), message: said, row: table_row(item) }

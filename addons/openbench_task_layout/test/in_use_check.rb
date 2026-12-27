@@ -191,5 +191,34 @@ section '5. Permissions, archived, nobody to tell, same names, crash' do
   check '... and the next run sends it', OpenbenchTaskLayout::ItemMonitoring.find_by(item_id: boom.id).in_use_unanswered == 1
 end
 
+section '6. Old cards, duplicates, history' do
+  inv, since, by, own = in_use_inventory
+  row = item(inv, 5, name: 'QA old card bottle')
+  act(WEB, row, { act: 'mark' })
+  old = card(row)
+  RepositoryCell.find_by(repository_row_id: row.id, repository_column_id: since.id).value.update_data!((D - 3).iso8601, U) # re-marked elsewhere
+  res = act(WEB, row, { act: 'finished', since: old['since'], stock_revision: old['stock_revision'] })
+  check 'Finished from a card that showed an older mark: refused, stock unchanged', refused?(res, 409) && amount(row) == 5, [res.code, res.body[0, 200]]
+  fresh = card(row)
+  web_stock(stock_url(inv, row), inv, 7) # someone edits the stock after the card was loaded
+  res = act(WEB, row, { act: 'finished', since: fresh['since'], stock_revision: fresh['stock_revision'] })
+  check 'Finished after the stock changed elsewhere: refused as outdated, stock stays 7', refused?(res, 409) && amount(row) == 7, [res.code, amount(row), res.body[0, 200]]
+  res = act(WEB, row, { act: 'still_using', since: '2000-01-01' })
+  check 'Still using from an old card: refused', refused?(res, 409), [res.code]
+  hist = OpenbenchTaskLayout::ItemMonitoring.find_by(item_id: row.id).in_use_history
+  check 'history keeps the mark', hist.any? { |h| h['what'] == 'marked in use' && h['by'] == U.full_name }, hist
+
+  src = item(inv, 2, name: 'QA open source'); act(MATE, src, { act: 'mark' })
+  MATE.call(:post, "/repositories/#{inv.repo.id}/copy_records", { selected_rows: [src.id] })
+  copy = RepositoryRow.where(repository_id: inv.repo.id, name: 'QA open source (1)').last
+  check 'a duplicate of an open bottle is not open', copy && IU.since(copy).nil? && IU.person(copy, by).nil?, copy && [IU.since(copy), IU.person(copy, by)]
+  check '... and the original still is', IU.since(RepositoryRow.find(src.id)) == D
+  b2 = item(inv, 3, name: 'QA history bottle'); act(WEB, b2, { act: 'mark' }); c = card(b2)
+  act(WEB, b2, { act: 'still_using', since: c['since'] }); c = card(b2)
+  act(WEB, b2, { act: 'finished', since: c['since'], stock_revision: c['stock_revision'] })
+  whats = card(b2)['history'].map { |h| h['what'] }
+  check 'card history: marked, still using, finished', whats.first(2) == ['marked in use', 'still using'] && whats.last.start_with?('finished (Stock is now 2'), whats
+end
+
 IU.fixed_today = nil
 finish!

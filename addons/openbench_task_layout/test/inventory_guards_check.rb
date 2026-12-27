@@ -143,6 +143,13 @@ section '5. Units' do
   fresh = item(inv)
   res = web_stock(stock_url(inv, fresh), inv, 21, unit: inv.ml)
   check 'never-moved item: unit may change (with its amount)', res.code == '200' && value(fresh).repository_stock_unit_item_id == inv.ml.id && amount(fresh) == 21, res.body
+  last = RepositoryLedgerRecord.where(repository_stock_value_id: value(fresh).id).order(:id).last
+  check 'unit change: one plain ledger entry, no delta across units', last.amount.zero? && last.comment.to_s.include?('Unit changed: was 10 vial, now 21 mL'), [last.amount, last.comment]
+  fresh2 = item(inv, 5); r2 = rev(fresh2)
+  res, same = unchanged(fresh2) { rest_cell(inv, fresh2, { unit_item_id: inv.ml.id, revision: 'stale-0' }) }
+  check 'unit-only change with an outdated revision: refused', refused?(res, 409) && same, [res.code, res.body[0, 200]]
+  res = rest_cell(inv, fresh2, { unit_item_id: inv.ml.id, revision: r2 })
+  check 'unit-only change: saved, and the revision moves', res.code == '200' && value(fresh2).repository_stock_unit_item_id == inv.ml.id && rev(fresh2) != r2, [res.code, res.body[0, 200]]
   row = item(inv)
   2.times { |k| web_stock(stock_url(inv, row), inv, 9 - k) }   # the stock moves
   res, same = unchanged(row) { web_stock(stock_url(inv, row), inv, 10, unit: inv.ml) }

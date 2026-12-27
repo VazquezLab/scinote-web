@@ -21,6 +21,8 @@ module OpenbenchTaskLayout
     BY = 'in use by'
     WEEK = 7
     ESCALATE_AT = 3 # reminders in a row without an answer: the third comes after two unanswered weeks
+    HISTORY_KEPT = 200
+    HISTORY_SHOWN = 12
     CLOCK = %i(in_use_since_seen in_use_confirmed_on in_use_confirmed_by in_use_notice_on in_use_unanswered).freeze
 
     class << self
@@ -68,7 +70,8 @@ module OpenbenchTaskLayout
         owner_column = ItemOwner.column(item.repository)
         owner = person(item, owner_column)
         stock = ItemUses.stock(item)
-        { on: !day.nil?, since: day&.iso8601, by: person(item, by_column(item.repository)),
+        history = ItemMonitoring.where(item_id: item.id).pick(:in_use_history) || []
+        { on: !day.nil?, history: history.last(HISTORY_SHOWN), stock_revision: stock&.revision, since: day&.iso8601, by: person(item, by_column(item.repository)),
           confirmed_on: clock&.in_use_confirmed_on&.iso8601, confirmed_by: clock&.in_use_confirmed_by,
           owner: owner, owner_column: !owner_column.nil?, owner_is_you: !owner.nil? && owner.casecmp?(ItemOwner.label(user).to_s),
           stock: stock && StockGuards.quantity(stock.amount, stock.unit), stock_amount: stock&.amount&.to_f,
@@ -86,28 +89,28 @@ module OpenbenchTaskLayout
           log_field(item, by, user) if by && ItemOwner.person!(item, by, user, replace: true)
           log_field(item, ItemOwner.column(item.repository), user) if take_owner && ItemOwner.assign!(item, user, replace: true)
           clock!(item, since: today, confirmed_by: ItemOwner.label(user))
+          history!(item, 'marked in use', user)
           item.update_columns(last_modified_by_id: user.id, updated_at: Time.current)
         end
       end
 
-      def confirm!(item, user)
+      # shown: the "In use since" date the person's card showed (an older card must not act on a newer mark)
+      def confirm!(item, user, shown: nil)
         StockGate.transaction do
           item, column = usable!(item)
-          day = since(item, column)
-          raise StockGate::StaleStock, "#{item.name} is not marked in use (any more). Nothing was saved." unless day
-
+          day = current!(item, column, shown)
           clock!(item, since: day, confirmed_by: ItemOwner.label(user))
+          history!(item, 'still using', user)
         end
       end
 
       # Returns what happened to the stock, for the answer.
-      def finish!(item, user)
+      # shown / revision: the mark date and stock revision the person's card showed
+      def finish!(item, user, shown: nil, revision: nil)
         StockGate.transaction do
           item, column = usable!(item)
-          day = since(item, column)
-          raise StockGate::StaleStock, "#{item.name} was already finished: it is not marked in use. Nothing was saved." unless day
-
-          said = take_one!(item, user, "Finished; was in use since #{day.iso8601}")
+          day = current!(item, column, shown)
+          said = take_one!(item, user, "Finished; was in use since #{day.iso8601}", revision)
           [column, by_column(item.repository)].compact.each do |col|
             found = cell(item, col)
             next unless found
@@ -116,6 +119,7 @@ module OpenbenchTaskLayout
             log_field(item, col, user)
           end
           ItemMonitoring.where(item_id: item.id).update_all(CLOCK.index_with { |c| c == :in_use_unanswered ? 0 : nil })
+          history!(item, "finished (#{said.sub(/\.\z/, '')})", user)
           item.update_columns(last_modified_by_id: user.id, updated_at: Time.current)
           said
         end
@@ -164,6 +168,7 @@ module OpenbenchTaskLayout
           next false unless notify(item, day, count) # nobody to tell: tomorrow again, nothing counted
 
           ItemMonitoring.where(item_id: item.id).update_all(in_use_notice_on: today, in_use_unanswered: count)
+          history!(item, "asked #{ItemOwner.label(recipient(item))} (reminder #{count})", nil)
           true
         end
       rescue StandardError => e
@@ -194,12 +199,35 @@ module OpenbenchTaskLayout
         end
       end
 
+      # A Duplicate copies every cell: the copy of an open bottle is not open (owner rule: whoever opens it marks it).
+      def clear_copy!(row)
+        [since_column(row.repository), by_column(row.repository)].compact.each do |col|
+          ::RepositoryCell.where(repository_row_id: row.id, repository_column_id: col.id).destroy_all
+        end
+      end
+
       def active?(item)
         repository = ::Repository.find_by(id: item.repository_id)
         !item.archived && repository.is_a?(::Repository) && !repository.archived? && repository.discarded_at.nil?
       end
 
       private
+
+      def current!(item, column, shown)
+        day = since(item, column)
+        raise StockGate::StaleStock, "#{item.name} is not marked in use (any more). Nothing was saved." unless day
+        if shown.present? && shown.to_s != day.iso8601
+          raise StockGate::StaleStock, "#{item.name} was marked in use again (since #{day.iso8601}) after you opened it. Nothing was saved. Look again."
+        end
+
+        day
+      end
+
+      def history!(item, what, user)
+        entry = { 'on' => today.iso8601, 'what' => what, 'by' => user && ItemOwner.label(user) }.compact
+        list = ((ItemMonitoring.where(item_id: item.id).pick(:in_use_history) || []) + [entry]).last(HISTORY_KEPT)
+        ItemMonitoring.upsert({ item_id: item.id, in_use_history: list }, unique_by: :item_id, update_only: [:in_use_history])
+      end
 
       def cell(item, column) = ::RepositoryCell.find_by(repository_row_id: item.id, repository_column_id: column.id)
 
@@ -227,9 +255,13 @@ module OpenbenchTaskLayout
                                 in_use_notice_on: nil, in_use_unanswered: 0 }, unique_by: :item_id, update_only: CLOCK)
       end
 
-      def take_one!(item, user, comment)
+      def take_one!(item, user, comment, revision = nil)
         value_id = StockGuards.stock_value_id(item.id)
         snap = StockGuards.snapshot(value_id)
+        if revision.present? && snap && revision.to_s != snap.revision
+          raise StockGate::StaleStock, "The stock of #{item.name} changed after you opened it (now #{StockGuards.quantity(snap.amount, snap.unit)}). Nothing was saved. Look again."
+        end
+
         return 'Its stock is not tracked: only the mark was cleared.' unless snap
         return "Its stock was already #{StockGuards.quantity(0, snap.unit)}: only the mark was cleared." unless snap.amount.positive?
 
