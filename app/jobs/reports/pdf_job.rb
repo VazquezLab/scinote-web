@@ -23,7 +23,8 @@ module Reports
       generate_pdf_content
       generate_pdf_file
       create_notification_for_user
-    rescue StandardError => e
+    # SystemStackError is not a StandardError: without it a crashed report stays "Generating" for good (seen in the agent trial)
+    rescue StandardError, SystemStackError => e
       raise e if @report.blank?
 
       ActiveRecord::Base.no_touching do

@@ -39,7 +39,8 @@ module Reports
         file.close
         file.unlink
       end
-    rescue StandardError => e
+    # SystemStackError is not a StandardError: without it a crashed report stays "Generating" for good (seen in the agent trial)
+    rescue StandardError, SystemStackError => e
       raise e if report.blank?
 
       ActiveRecord::Base.no_touching do

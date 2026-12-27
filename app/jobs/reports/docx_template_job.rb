@@ -53,7 +53,8 @@ module Reports
         report_odt_file.unlink
         File.delete(report_docx_file.path) if report_docx_file && File.file?(report_docx_file.path)
       end
-    rescue StandardError => e
+    # SystemStackError is not a StandardError: without it a crashed report stays "Generating" for good (seen in the agent trial)
+    rescue StandardError, SystemStackError => e
       raise e if report.blank?
 
       ActiveRecord::Base.no_touching do
