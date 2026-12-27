@@ -39,7 +39,7 @@ module OpenbenchTaskLayout
 
       Nokogiri::HTML::DocumentFragment.parse(html.to_s).css('img[data-mce-token]').filter_map do |img|
         t = img['data-mce-token'].to_s
-        t.match?(TOKEN) ? Base62.decode(t) : nil
+        t.match?(TOKEN) ? OpenbenchTaskLayout.db_id(t) : nil
       end.uniq
     end
 
@@ -279,7 +279,7 @@ module OpenbenchTaskLayout
       parsed = Nokogiri::HTML(target.description)
       parsed.css('img[data-mce-token]').each do |el|
         t = el['data-mce-token'].to_s
-        id = t.match?(TOKEN) ? Base62.decode(t) : nil
+        id = t.match?(TOKEN) ? OpenbenchTaskLayout.db_id(t) : nil
         el['data-mce-token'] = Base62.encode(map[id]) if id && map[id]
       end
       target.update(description: parsed.css('body').inner_html.to_s)

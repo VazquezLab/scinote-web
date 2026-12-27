@@ -106,7 +106,8 @@ end
 def status!(row, column, option) = RepositoryCell.create_with_value!(row, column, option.id, U)
 def says(row) = OpenbenchTaskLayout::ItemUses.status(RepositoryRow.find(row.id))
 def shelf(name, parent = nil, container: true) = StorageLocation.create!(name: name, team: TEAM, created_by: U, container: container, parent: parent, metadata: container ? { display_type: 'grid', dimensions: [10, 10] } : {})
-def put(row, bx, n) = StorageLocationRepositoryRow.create!(repository_row: row, storage_location: bx, metadata: { position: [1, n] }, created_by: U)
+# slot n of a 10x10 box, row by row (positions must lie inside the grid)
+def put(row, bx, n) = StorageLocationRepositoryRow.create!(repository_row: row, storage_location: bx, metadata: { position: [((n - 1) / 10) + 1, ((n - 1) % 10) + 1] }, created_by: U)
 
 section 'Cells at -80 C' do
   freezer = shelf("Freezer \u221280 A", container: false); cold = shelf('Box in the freezer', freezer); cold2 = shelf('Rack -80 B box'); warm = shelf('LN2 box')

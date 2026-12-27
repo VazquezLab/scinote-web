@@ -17,7 +17,7 @@ module OpenbenchTaskLayout
       tokens = Array(params[:tokens]).map(&:to_s).select { |t| t.match?(TOKEN) }.uniq
       return render(json: { error: 'too many tokens' }, status: :unprocessable_entity) if tokens.size > MAX_TOKENS
 
-      ids = tokens.to_h { |t| [t, (Base62.decode(t) rescue nil)] }
+      ids = tokens.to_h { |t| [t, OpenbenchTaskLayout.db_id(t)] }
       assets = @task.tiny_mce_assets.where(id: ids.values.compact).index_by(&:id)
       images = ids.to_h do |token, id|
         asset = assets[id]
@@ -34,7 +34,7 @@ module OpenbenchTaskLayout
 
     def svg
       token = params[:token].to_s
-      id = token.match?(TOKEN) ? (Base62.decode(token) rescue nil) : nil
+      id = token.match?(TOKEN) ? OpenbenchTaskLayout.db_id(token) : nil
       blob = id && @task.tiny_mce_assets.find_by(id: id)&.image&.blob
       return head(:not_found) unless blob&.content_type == SVG_TYPE && blob.byte_size.to_i.between?(1, SvgSanitizer::MAX_BYTES)
 

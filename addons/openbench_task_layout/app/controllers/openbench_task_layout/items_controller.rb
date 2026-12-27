@@ -49,10 +49,12 @@ module OpenbenchTaskLayout
       item = ::RepositoryRow.find_by(id: params[:id])
       repository = item && ::Repository.find_by(id: item.repository_id)
       return head :not_found unless repository.is_a?(::Repository) && readable?(item)
-      finishing_stock = params[:act] == 'finished' && StockGuards.stock_value_id(item.id)
-      return head :forbidden unless InUse.permitted?(current_user, item, stock: finishing_stock)
+      return head :forbidden unless InUse.permitted?(current_user, item)
 
       StockGate.request(self) do
+        # stock rights for Finished, decided under the gate (stock added while this request waited counts)
+        next head(:forbidden) if params[:act] == 'finished' && StockGuards.stock_value_id(item.id) && !InUse.permitted?(current_user, item, stock: true)
+
         said = case params[:act]
                when 'mark' then InUse.mark!(item, current_user, take_owner: params[:take_owner] == true) && nil
                when 'still_using' then InUse.confirm!(item, current_user, shown: params[:since]) && nil

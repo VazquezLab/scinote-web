@@ -277,7 +277,7 @@
                 radio.addEventListener('change', function () { chosen = i.id; setSave(function () { return Promise.resolve(true); }); });
                 l.append(radio, el('span', i.name + ' · ' + i.code + ' · ' + i.inventory)); return l;
               }) : [el('div', 'No matches')]);
-            }).catch(function () { if (mine === latest) list.replaceChildren(el('div', 'Search unavailable')); });
+            }).catch(function () { if (asked === latest) list.replaceChildren(el('div', 'Search unavailable')); });
         };
         var wait; q.addEventListener('input', function () { clearTimeout(wait); wait = setTimeout(search, 250); });
         q.focus(); search();
@@ -324,7 +324,7 @@
         rows.replaceChildren.apply(rows, j.uses.length ? j.uses.map(function (u) { return line(u, j.can_record); }) : [el('li', 'Nothing recorded yet.', 'list-style:none;' + GREY)]);
         if (j.uses.length < j.total) rows.append(button('Show all', 'light', function () { all = true; load(); }));
         if (root.isConnected) unseen.splice(0).forEach(function (free) { free(); });
-      }, function (e) { if (mine === latest) rows.replaceChildren(el('li', e.text, 'list-style:none;color:' + RED), button('Retry', 'light', load)); });
+      }, function (e) { if (asked === latest) rows.replaceChildren(el('li', e.text, 'list-style:none;color:' + RED), button('Retry', 'light', load)); });
     }
     document.addEventListener('obt:uses-changed', function changed(e) { if (root.isConnected) load(e.detail); else document.removeEventListener('obt:uses-changed', changed); });
     load();

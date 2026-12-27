@@ -21,6 +21,7 @@ module OpenbenchTaskLayout
     BY = 'in use by'
     WEEK = 7
     ESCALATE_AT = 3 # reminders in a row without an answer: the third comes after two unanswered weeks
+    NO_STOCK = 'none' # the card's stock revision when the item had no stock: stock added later makes a Finished from that card outdated
     HISTORY_KEPT = 200
     HISTORY_SHOWN = 12
     CLOCK = %i(in_use_since_seen in_use_confirmed_on in_use_confirmed_by in_use_notice_on in_use_unanswered).freeze
@@ -71,7 +72,7 @@ module OpenbenchTaskLayout
         owner = person(item, owner_column)
         stock = ItemUses.stock(item)
         history = ItemMonitoring.where(item_id: item.id).pick(:in_use_history) || []
-        { on: !day.nil?, history: history.last(HISTORY_SHOWN), stock_revision: stock&.revision, since: day&.iso8601, by: person(item, by_column(item.repository)),
+        { on: !day.nil?, history: history.last(HISTORY_SHOWN), stock_revision: stock&.revision || NO_STOCK, since: day&.iso8601, by: person(item, by_column(item.repository)),
           confirmed_on: clock&.in_use_confirmed_on&.iso8601, confirmed_by: clock&.in_use_confirmed_by,
           owner: owner, owner_column: !owner_column.nil?, owner_is_you: !owner.nil? && owner.casecmp?(ItemOwner.label(user).to_s),
           stock: stock && StockGuards.quantity(stock.amount, stock.unit), stock_amount: stock&.amount&.to_f,
@@ -258,7 +259,8 @@ module OpenbenchTaskLayout
       def take_one!(item, user, comment, revision = nil)
         value_id = StockGuards.stock_value_id(item.id)
         snap = StockGuards.snapshot(value_id)
-        if revision.present? && snap && revision.to_s != snap.revision
+        # the card always sends what it showed (NO_STOCK if it had none); a request without it is outdated too once there is stock
+        if (revision.present? || snap) && revision.to_s != (snap ? snap.revision : NO_STOCK)
           raise StockGate::StaleStock, "The stock of #{item.name} changed after you opened it (now #{StockGuards.quantity(snap.amount, snap.unit)}). Nothing was saved. Look again."
         end
 

@@ -1264,11 +1264,23 @@ async function main(root, statusEl, DEBUG, token) {
       if (text == null) { showNotice('Nothing was imported: choose a Markdown or plain-text file saved as UTF-8 (or UTF-16 with a BOM)'); return; }
       if (!text.trim()) { showNotice('That file is empty; nothing was imported'); return; }   // (an empty insert would delete the selection)
       const json = splitTokens(markdown().parse(text));              // tokens -> mention nodes (never inside code)
+      // an inline data: image is never stored (convert.js refuses it, so the note would stop saving): it becomes a visible marker
+      let dropped = 0;
       const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again
         if (n.type === 'image' && /^scinote-image:[0-9a-zA-Z]{1,16}$/.test(n.attrs?.src || '')) n.attrs = { ...n.attrs, token: n.attrs.src.slice(14), src: null };
-        (n.content || []).forEach(fixImages); return n;
+        if (n.content) {
+          n.content = n.content.map((c) => {
+            if (c.type !== 'image' || !/^\s*data:/i.test(String(c.attrs?.src || ''))) return c;
+            dropped += 1;
+            const marker = { type: 'text', text: '[Image not imported]' };
+            return n.type === 'doc' ? { type: 'paragraph', content: [marker] } : marker;
+          });
+          n.content.forEach(fixImages);
+        }
+        return n;
       };
       fixImages(json);
+      if (dropped) showNotice(`${dropped} embedded image${dropped === 1 ? ' was' : 's were'} not imported: marked [Image not imported]. Paste the image itself to add it.`);
       // INSERTED at the cursor (an ordinary, undoable edit; the size guard applies)
       editor.chain().focus().insertContent(json.content || []).run();
     }, { signal: paneAC.signal });

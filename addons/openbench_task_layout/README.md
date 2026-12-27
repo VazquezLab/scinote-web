@@ -231,7 +231,7 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
 - **Inventory guards** (always on; no access restriction). Every absolute stock write (Consume, stock dialogs, cells, REST) carries
   the stock revision it was opened with (id of the newest ledger record); an old or missing one is refused with 409 and nothing is
   saved. REST clients read `value.revision` (inventory cells) or `stock_revision` (task items) and send it back in the same field
-  (`?stock_revision=` when deleting a cell; `new` for a first value of an existing item). A REST consumption update must state the amount (0 clears it). A stock unit stays once set. Import never
+  (`?stock_revision=` when deleting a cell; `new` for a first value of an existing item). A REST consumption update must state the amount (0 clears it). A stock unit can still change while the stock has not moved (at most its first ledger entry, no use, no task consumption, no box slot); after that it stays. A unit change writes one ledger entry with no delta ("Unit changed: was X, now Y"). Import never
   changes the stock of existing items. An item consumed in a task cannot be unassigned until the consumption is 0, and protocol
   "replace" keeps it. Items, tasks, Stock columns, inventories, experiments, projects and teams with consumption history cannot be
   deleted (archive them). Removed assignments and parent-child links are kept in `obt_link_history`. Pages show the reason

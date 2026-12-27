@@ -58,7 +58,9 @@ module OpenbenchTaskLayout
       return render_403 unless can_read_team?(@task.team)   # membership first (team-independent)
       # task's team for this request's permission checks only; NOT current_team_switch, which saves the selection all tabs share
       current_user.permission_team = @task.team
-      render_403 unless can_update_my_module_description?(@task)
+      # as the sync, internal and image endpoints: collaborative Notes on and the task not being copied (a stale tab must not advance
+      # the mirror over a core edit made while Notes was off; then the next save would overwrite that edit without review)
+      render_403 unless can_update_my_module_description?(@task) && OpenbenchTaskLayout.collab_notes_enabled? && !@task.in_progress?
     end
   end
 end

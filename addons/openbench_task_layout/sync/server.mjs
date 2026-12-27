@@ -247,6 +247,8 @@ function retire(name, why) {
   clearTimeout(r.timer); r.timer = null;
   r.waiters.clear();
   for (const c of r.doc?.getConnections?.() || []) kick(c);
+  // nobody connected (e.g. the restorer left while the restore ran): unload now, so the next visitor loads the current note directly
+  setTimeout(() => { if (r.doc && r.doc.getConnectionsCount() === 0) server.hocuspocus.unloadDocument(r.doc); }, 0);
   log('room retired', name, why);
 }
 async function runSave(name) {
@@ -609,7 +611,15 @@ const server = new Server({
       debug('unload vetoed', documentName);
       throw new Error('room has unsaved changes or a restore running');
     }
-    rooms.delete(documentName);
+    // (the room's state is dropped in afterUnloadDocument: Hocuspocus re-checks after this hook and may keep the document when a client
+    //  attached meanwhile; dropping it here left that document without its room state - no room id, so nobody could edit or restore)
+  },
+
+  // Only once Hocuspocus has really unloaded it, and only if the room still belongs to that unloaded document (a fresh load of the same
+  // note may already have its own room state). Never throws.
+  async afterUnloadDocument({ instance, documentName }) {
+    const r = rooms.get(documentName);
+    if (r && instance.documents.get(documentName) !== r.doc) rooms.delete(documentName);
   },
 
   // NOTE: Hocuspocus 4 passes no `context` to this hook (it is on the connection), and an exception thrown here would crash the whole

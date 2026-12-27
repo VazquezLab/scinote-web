@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MPL-2.0
+# frozen_string_literal: true
+
+# Fixes from the 2026-12 whole-area reviews (bug-test plan v2, Tier 3) that no other check covers. Run only through .trial/bin/guards.sh.
+load File.expand_path('inventory_helpers.rb', __dir__)
+
+N = OpenbenchTaskLayout::NoteNotification
+JOB = OpenbenchTaskLayout::DeliverNoteNotificationsJob
+
+section '1. Over-long Notes tokens never reach a query' do
+  t = task
+  res = WEB.call(:post, "/obt/mentions/resolve?task_id=#{t.id}", { tags: [{ kind: 'user', id: 'zzzzzzzzzzzz' }, { kind: 'item', id: 'zzzzzzzzzzzz' }] })
+  check 'mentions resolve with a token beyond bigint: answered, not a server error', res.code == '200', [res.code, res.body[0, 150]]
+  res = WEB.call(:post, "/obt/images/resolve?task_id=#{t.id}", { tokens: ['zzzzzzzzzzzzzzzz'] })
+  check 'images resolve with a token beyond bigint: answered, not a server error', res.code == '200', [res.code, res.body[0, 150]]
+  check 'db_id refuses out-of-range and non-positive tokens', OpenbenchTaskLayout.db_id('zzzzzzzzzzzz').nil? && OpenbenchTaskLayout.db_id('0').nil? &&
+                                                            OpenbenchTaskLayout.db_id(12_345.base62_encode) == 12_345
+end
+
+section '2. Mention notifications: escaped title, one failure does not block the others' do
+  t = task
+  t.update_columns(name: 'pH < 7 <b>bold</b>')
+  a = member('QA Mentioned A'); b = member('QA Mentioned B')
+  [a, b].each { |u| UserAssignment.find_or_create_by!(assignable: t, user: u) { |x| x.user_role = UserRole.find_predefined_normal_user_role; x.assigned_by = U } }
+  ia = N.create!(my_module: t, generation: 1, recipient_id: a.id, status: 'pending', created_at: Time.current)
+  ib = N.create!(my_module: t, generation: 1, recipient_id: b.id, status: 'pending', created_at: Time.current)
+  failing = a.id
+  GeneralNotification.singleton_class.prepend(Module.new do
+    define_method(:send_notifications) do |params, **kw|
+      raise Net::SMTPFatalError, '550 mailbox unavailable (injected)' if params[:user_id] == failing && !$obt_no_fail
+
+      super(params, **kw)
+    end
+  end)
+  raised = begin
+    JOB.perform_now(t.id)
+    nil
+  rescue StandardError => e
+    e
+  end
+  check 'the job reports the failure (so it is retried)', raised.is_a?(Net::SMTPFatalError), raised&.class
+  check 'the other recipient is delivered', ib.reload.status == 'delivered', ib.status
+  check 'the failed one stays pending', ia.reload.status == 'pending', ia.status
+  $obt_no_fail = true
+  JOB.perform_now(t.id)
+  check 'the retry delivers it', ia.reload.status == 'delivered', ia.status
+  title = Notification.where(recipient: b).order(:id).last&.params&.dig(:title).to_s
+  check 'the task name is escaped in the title (shown as HTML)', title.include?('&lt;b&gt;bold&lt;/b&gt;') && !title.include?('<b>'), title
+end
+
+finish!

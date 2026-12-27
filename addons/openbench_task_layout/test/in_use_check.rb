@@ -25,6 +25,8 @@ end
 
 def act(client, row, body) = client.call(:post, "/obt/items/#{row.id}/in_use", body.to_json.then { |j| JSON.parse(j) })
 def card(row) = json(WEB.call(:get, "/obt/items/#{row.id}/in_use"))
+# Finished as the card sends it: the mark date and stock revision it showed (loaded now, unless an older card is given)
+def finish(client, row, shown = nil) = (c = shown || json(client.call(:get, "/obt/items/#{row.id}/in_use"))) && act(client, row, { act: 'finished', since: c['since'], stock_revision: c['stock_revision'] })
 def owner(row, col) = IU.person(RepositoryRow.find(row.id), col)
 def run_on(day) = (IU.fixed_today = day) && IU.run
 def sent_to(title_part, about = nil) = SENT.select { |s| s[:title].include?(title_part) && (about.nil? || s[:title].include?(about)) }.flat_map { |s| s[:to] }
@@ -61,18 +63,25 @@ section '2. Finished' do
   inv, since, by, own = in_use_inventory
   row = item(inv, 5, name: 'QA finish bottle')
   act(WEB, row, { act: 'mark' })
-  res = act(WEB, row, { act: 'finished' })
+  res = finish(WEB, row)
   check 'finished: stock 5 -> 4, said in the answer', res.code == '200' && amount(row) == 4 && json(res)['message'].include?('4 vial'), res.body[0, 300]
   check 'finished: both columns cleared', IU.since(RepositoryRow.find(row.id)).nil? && owner(row, by).nil?
   check 'ledger comment says it was finished', RepositoryLedgerRecord.where(repository_stock_value_id: value(row).id).order(:id).last&.comment.to_s.start_with?('Finished; was in use since')
-  res = act(WEB, row, { act: 'finished' })
+  res = finish(WEB, row)
   check 'finished twice (second tab): refused as outdated, stock unchanged', refused?(res, 409) && amount(row) == 4, [res.code, res.body[0, 200]]
-  half = item(inv, 0.5, name: 'QA half bottle'); act(WEB, half, { act: 'mark' }); act(WEB, half, { act: 'finished' })
+  half = item(inv, 0.5, name: 'QA half bottle'); act(WEB, half, { act: 'mark' }); finish(WEB, half)
   check 'less than 1 left: stock goes to 0, never below', amount(half).zero?
-  none = item(inv, nil, name: 'QA untracked'); act(WEB, none, { act: 'mark' }); res = act(WEB, none, { act: 'finished' })
+  none = item(inv, nil, name: 'QA untracked'); act(WEB, none, { act: 'mark' }); res = finish(WEB, none)
   check 'no stock: only the mark is cleared, and said so', res.code == '200' && json(res)['message'].include?('not tracked') && IU.since(RepositoryRow.find(none.id)).nil?
-  empty = item(inv, 0, name: 'QA empty'); act(WEB, empty, { act: 'mark' }); res = act(WEB, empty, { act: 'finished' })
+  empty = item(inv, 0, name: 'QA empty'); act(WEB, empty, { act: 'mark' }); res = finish(WEB, empty)
   check 'stock 0: unchanged, mark cleared', res.code == '200' && amount(empty).zero? && json(res)['message'].include?('already 0')
+  late = item(inv, nil, name: 'QA stock added later'); act(WEB, late, { act: 'mark' }); stale_card = card(late)
+  RepositoryStockValue.create!(amount: 10, repository_stock_unit_item: inv.vial, created_by: U, last_modified_by: U,
+                               repository_cell_attributes: { repository_row: RepositoryRow.find(late.id), repository_column: inv.col })
+  res = finish(WEB, late, stale_card)
+  check 'Finished from a card loaded before the item had stock: refused, stock untouched', refused?(res, 409) && amount(late) == 10, [res.code, amount(late)]
+  res = act(WEB, late, { act: 'finished', since: stale_card['since'] })
+  check 'Finished without a stock revision once there is stock: refused', refused?(res, 409) && amount(late) == 10, [res.code, amount(late)]
   res = act(WEB, item(inventory, 1), { act: 'mark' })
   check 'inventory without the column: refused', refused?(res, 422) && json(res)['obt_message'].include?('no "In use since"'), [res.code, res.body[0, 200]]
 end

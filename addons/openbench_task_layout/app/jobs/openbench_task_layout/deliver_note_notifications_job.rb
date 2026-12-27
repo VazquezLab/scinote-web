@@ -9,8 +9,17 @@ module OpenbenchTaskLayout
     queue_as :default
     include Canaid::Helpers::PermissionsHelper
 
+    # One failing intent (e.g. a recipient address the mail server refuses) must not block the others: each is tried on its own; a
+    # failed one stays pending and the job is retried (raised at the end), the others are delivered now.
     def perform(task_id)
-      NoteNotification.pending.where(my_module_id: task_id).order(:id).pluck(:id).each { |id| deliver(id) }
+      failed = nil
+      NoteNotification.pending.where(my_module_id: task_id).order(:id).pluck(:id).each do |id|
+        deliver(id)
+      rescue StandardError => e
+        Rails.logger.error("[obt] mention notification #{id} not delivered: #{e.class}: #{e.message}")
+        failed ||= e
+      end
+      raise failed if failed
     end
 
     private
@@ -27,7 +36,8 @@ module OpenbenchTaskLayout
         if user && can_access?(user, task)
           ::GeneralNotification.send_notifications(
             { type: :smart_annotation_added,
-              title: "You were mentioned in the notes of task #{task.name}",   # neutral: the mention's author is not attributed
+              # the title is shown as HTML (notification_item.vue v-html): the task name is escaped
+              title: "You were mentioned in the notes of task #{ERB::Util.html_escape(task.name)}",   # neutral: the author is not attributed
               subject_id: task.id, subject_class: task.class.name, subject_name: task.name, user_id: user.id },
             later: false
           )

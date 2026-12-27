@@ -65,14 +65,14 @@ module OpenbenchTaskLayout
           kind = t[:kind].to_s; id = t[:id].to_s
           KINDS.include?(kind) && id.match?(ID_FORMAT) ? { kind: kind, id: id } : nil
         end
-        user_ids = tags.compact.select { |t| t[:kind] == 'user' }.map { |t| t[:id].base62_decode }
-        row_ids = tags.compact.select { |t| t[:kind] == 'item' }.map { |t| t[:id].base62_decode }
+        user_ids = tags.compact.select { |t| t[:kind] == 'user' }.filter_map { |t| OpenbenchTaskLayout.db_id(t[:id]) }
+        row_ids = tags.compact.select { |t| t[:kind] == 'item' }.filter_map { |t| OpenbenchTaskLayout.db_id(t[:id]) }
         users = user_ids.empty? ? {} : team.users.where(id: user_ids).index_by(&:id)
         rows = row_ids.empty? ? {} : readable_rows(user, team, row_ids)
         tags.map do |t|
           next { state: 'unavailable' } unless t
 
-          rec = t[:kind] == 'user' ? users[t[:id].base62_decode] : rows[t[:id].base62_decode]
+          rec = t[:kind] == 'user' ? users[OpenbenchTaskLayout.db_id(t[:id])] : rows[OpenbenchTaskLayout.db_id(t[:id])]
           next t.merge(state: 'unavailable') unless rec
 
           t[:kind] == 'user' ? t.merge(state: 'ok', name: rec.full_name) : t.merge(state: 'ok', **item(rec))

@@ -35,7 +35,7 @@ module OpenbenchTaskLayout
     def self.render(html, task, view)
       doc = Nokogiri::HTML::DocumentFragment.parse(view.sanitize_input(html.to_s).to_str)
       tokens = doc.css('img[data-mce-token]').filter_map { |img| img['data-mce-token'] }
-      ids = tokens.to_h { |t| [t, (Base62.decode(t) rescue nil)] }
+      ids = tokens.to_h { |t| [t, OpenbenchTaskLayout.db_id(t)] }
       assets = task.tiny_mce_assets.where(id: ids.values.compact).index_by(&:id)
       doc.css('img').each do |img|
         asset = img['data-mce-token'] && assets[ids[img['data-mce-token']]]
