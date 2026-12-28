@@ -82,7 +82,7 @@
             <button
               class="btn btn-primary"
               type="submit"
-              :disabled="submitting || !validName"
+              :disabled="submitting || !validName || (createUrl && !accessReady)"
               data-e2e="e2e-BT-projects-newProjectModal-create"
             >
               {{ submitButtonLabel }}

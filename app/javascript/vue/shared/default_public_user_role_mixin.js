@@ -13,9 +13,16 @@ export default {
   mounted() {
     this.fetchUserRoles();
   },
+  computed: {
+    // ticked but the roles have not arrived yet: Create waits, so a fast click cannot make a private record
+    accessReady() {
+      return !this.visible || this.defaultRole !== null;
+    }
+  },
   data() {
     return {
-      visible: false,
+      // lab rule: everything is open to everyone in the lab (owner 2026-12-28: records private to their creator were bugs)
+      visible: true,
       defaultRole: null,
       userRoles: [],
     }
