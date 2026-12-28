@@ -3,7 +3,7 @@
     <GeneralDropdown ref="dropdown" position="right" @close="$emit('applyFilters', filterValues)">
       <template v-slot:field>
         <button class="btn btn-light icon-btn btn-black"
-                :title="i18n.t('filters_modal.title')">
+                :title="i18n.t('filters_modal.title')" :aria-label="i18n.t('filters_modal.title')">
           <i class="sn-icon sn-icon-filter"></i>
           <div
             v-if="appliedDotIsShown"
@@ -14,7 +14,7 @@
       <template v-slot:flyout>
         <div class="p-3.5 pb-4 flex items-center min-w-[400px]">
           <h2>{{ i18n.t('filters_modal.title') }}</h2>
-          <button @click="close" type="button"
+          <button @click="close" type="button" :aria-label="i18n.t('general.close')"
                   class="ml-auto btn btn-light btn-black icon-btn">
             <i class="sn-icon sn-icon-close"></i>
           </button>

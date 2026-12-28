@@ -39,7 +39,7 @@
              v-else
              v-model="query"
              :placeholder="placeholderRender"
-             @keyup="searchKeyup"
+             @input="searchInput"
              @change.stop
              class="w-full bg-transparent border-0 outline-none pl-0 placeholder:text-sn-grey" />
       </template>
@@ -171,7 +171,8 @@ export default {
       skipQueryCallback: false,
       nextPage: 1,
       totalOptionsCount: this.options.length,
-      loadingOptions: false
+      loadingOptions: false,
+      searchGeneration: 0
     };
   },
   mixins: [FixedFlyoutMixin],
@@ -332,12 +333,12 @@ export default {
     }
   },
   methods: {
-    searchKeyup(e) {
-      if (['Enter', 'ArrowDown', 'ArrowUp', 'Tab', 'Escape'].includes(e.key)) return;
-
+    searchInput(e) {
+      if (e.isComposing) return; // an input method is still composing; its final input event follows
       this.reloadItems();
     },
     reloadItems() {
+      this.searchGeneration += 1; // any answer still on its way is for an older search
       this.fetchedOptions = [];
       this.nextPage = 1;
       this.fetchOptions();
@@ -368,11 +369,7 @@ export default {
       this.isOpen = true;
       window.dispatchEvent(new CustomEvent('sn-select-dropdown:open', { detail: this }));
 
-      if (this.optionsUrl) {
-        this.fetchedOptions = [];
-        this.nextPage = 1;
-        this.fetchOptions();
-      }
+      if (this.optionsUrl) this.reloadItems(); // also outdates any answer still on its way from before
     },
     closeOnOtherOpen(e) {
       if (e.detail !== this) this.close();
@@ -440,6 +437,7 @@ export default {
       if (this.optionsUrl) {
 
         this.loadingOptions = true;
+        const generation = this.searchGeneration;
 
         const params = { query: this.query, page: this.nextPage, ...this.urlParams };
 
@@ -464,6 +462,12 @@ export default {
 
             this.loadingOptions = false;
 
+            // A newer search started while this answer was on its way (typing, paste, autofill): fetch for it instead.
+            if (generation !== this.searchGeneration) {
+              this.fetchOptions();
+              return;
+            }
+
             if (response.data.paginated) {
               this.fetchedOptions = [...this.fetchedOptions, ...options];
               this.nextPage = response.data.next_page;
@@ -481,6 +485,10 @@ export default {
           })
           .catch(() => {
             this.loadingOptions = false;
+            if (generation !== this.searchGeneration) { // the failed search is outdated: run the current one
+              this.fetchOptions();
+              return;
+            }
             HelperModule.flashAlertMsg(this.i18n.t('errors.general'), 'danger');
           });
       }
@@ -495,6 +503,7 @@ export default {
       return true;
     },
     keySelectOptions(e) {
+      if (e.isComposing || e.keyCode === 229) return; // Enter that confirms an input-method candidate is not a selection
       if (e.key === 'Tab') this.close();
       if (['ArrowDown', 'ArrowUp', 'Enter'].some((key) => e.key === key)) {
         if (e.key === 'ArrowDown') {
@@ -503,6 +512,8 @@ export default {
         } else if (e.key === 'ArrowUp') {
           this.focusedOption = (this.focusedOption || this.$refs.options.length) - 1;
           if (this.focusedOption < 0) this.focusedOption = this.$refs.options.length - 1;
+        } else if (e.key === 'Enter' && this.optionsUrl && this.loadingOptions) {
+          // the list is still being searched: Enter would pick from the previous results
         } else if (e.key === 'Enter' && this.focusedOption !== null) {
           this.handleOptionClick(this.filteredOptions[this.focusedOption]);
         } else if (e.key === 'Enter' && this.isOpen) {

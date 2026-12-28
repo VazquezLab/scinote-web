@@ -46,7 +46,7 @@ export const FIELD = 'default';
 export function schemaFingerprint(extensions = schemaExtensions(), version = SCHEMA_VERSION) {
   return fingerprintOf(schemaParts(extensions, version));
 }
-// (exported for the additions-only check, test/schema_v3_additions_check.mjs)
+// (exported for the additions-only check, test/schema_compat_unit.mjs)
 export function schemaParts(extensions = schemaExtensions(), version = SCHEMA_VERSION) {
   const s = getSchema(extensions), parts = [`v${version}`];
   const attrs = (spec) => Object.keys(spec.attrs || {}).sort().map((a) => `${a}=${JSON.stringify(spec.attrs[a].default ?? null)}`).join(',');

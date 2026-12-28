@@ -92,6 +92,7 @@
               data-toggle="modal"
               data-target="#print-protocol-modal"
               :data-sn-tooltip="i18n.t('protocols.print_label')"
+              :aria-label="i18n.t('protocols.print_label')"
               tabindex="0"
               data-e2e="e2e-BT-task-protocol-print"
             >

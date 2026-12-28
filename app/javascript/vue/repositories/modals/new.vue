@@ -58,10 +58,10 @@
             <div>
               <div class="flex gap-2 text-xs items-center">
                 <div class="sci-checkbox-container">
-                  <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-repositories-newRepositoryModal-access"/>
+                  <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-repositories-newRepositoryModal-access" id="repository_grant_access"/>
                   <span class="sci-checkbox-label"></span>
                 </div>
-                <span v-html="i18n.t('projects.index.modal_new_project.visibility_html')"></span>
+                <label for="repository_grant_access" class="font-normal mb-0 cursor-pointer">{{ i18n.t('user_assignment.assign_all_team_members') }}</label>
               </div>
               <div class="mt-6" :class="{'hidden': !visible}">
                 <label class="sci-label">{{ i18n.t("user_assignment.select_default_user_role") }}</label>
@@ -76,7 +76,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-dismiss="modal" data-e2e="e2e-BT-newInventoryModal-cancel">{{ i18n.t('general.cancel') }}</button>
-            <button class="btn btn-primary" type="submit" :disabled="submitting || !validName || (repositoryTemplatesAvailable && !repositoryTemplate)" data-e2e="e2e-BT-newInventoryModal-create">
+            <button class="btn btn-primary" type="submit" :disabled="submitting || !validName || (repositoryTemplatesAvailable && !repositoryTemplate) || !accessReady" data-e2e="e2e-BT-newInventoryModal-create">
               {{ i18n.t('repositories.index.modal_create.submit') }}
             </button>
           </div>

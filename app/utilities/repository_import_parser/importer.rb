@@ -176,7 +176,8 @@ module RepositoryImportParser
           if value.present? && cell_value.nil?
             raise ActiveRecord::Rollback unless @preview
 
-            @errors << I18n.t('activerecord.errors.models.repository_cell.incorrect_format')
+            # name the column and the value, so the preview says which cell to fix (found in the agent trial)
+            @errors << "#{I18n.t('activerecord.errors.models.repository_cell.incorrect_format')} in #{column.name} (\"#{value.to_s.truncate(40)}\")"
             next
           end
 

@@ -1,6 +1,6 @@
 <template>
   <div v-if="canFavorite">
-    <button @click="updateFavorite(!favorite)"
+    <button @click="updateFavorite(!favorite)" :aria-label="favorite ? 'Remove from favorites' : 'Add to favorites'" :aria-pressed="favorite ? 'true' : 'false'"
             class="p-0 flex items-center w-full h-9 bg-transparent border-none cursor-pointer">
       <div v-if="favorite" class="sn-icon sn-icon-star-filled text-sn-alert-brittlebush"></div>
       <div v-else @mouseover="hovered = true"

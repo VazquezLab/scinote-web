@@ -1,0 +1,29 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Recall report / weekly inventory check: plain tables (reports_controller.rb). %>
+<% provide(:head_title, @report.title) %>
+<style>
+  .obt-report { padding: 24px; max-width: 100%; }
+  .obt-report table { width: 100%; border-collapse: collapse; background: #fff; margin: 0 0 24px; }
+  .obt-report th, .obt-report td { border: 1px solid #eaecf0; padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .obt-report__scroll { overflow-x: auto; }
+  .obt-report__group { margin: 40px 0 8px; padding-top: 16px; border-top: 2px solid #d0d5dd; color: #475467; }
+</style>
+<div class="obt-report">
+  <h1><%= @report.title %></h1>
+  <% @report.notes.each do |note| %><p><%= note %></p><% end %>
+  <p><a class="btn btn-secondary" data-turbolinks="false" href="<%= "#{request.path}?#{request.query_parameters.merge(csv: 1).to_query}" %>">Download CSV</a></p>
+  <% @sections.each do |part| %>
+    <% if part[:heading] %><h2 class="obt-report__group"><%= part[:heading] %></h2><% if part[:intro] %><p><%= part[:intro] %></p><% end %><% end %>
+    <h2><%= part[:title] %> (<%= part[:rows].size %>)</h2>
+    <% if part[:rows].any? %>
+      <div class="obt-report__scroll"><table>
+        <thead><tr><% part[:headers].each do |header| %><th><%= header %></th><% end %></tr></thead>
+        <tbody>
+          <% part[:rows].each do |row| %>
+            <tr><% row.each do |cell| %><td><% if cell.is_a?(Hash) %><a href="<%= cell[:url] %>"><%= cell[:text] %></a><% else %><%= obt_report_text(cell) %><% end %></td><% end %></tr>
+          <% end %>
+        </tbody>
+      </table></div>
+    <% end %>
+  <% end %>
+</div>

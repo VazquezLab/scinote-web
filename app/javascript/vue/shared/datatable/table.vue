@@ -72,7 +72,6 @@
           @columnPinned="handlePin"
           @columnVisible="handleVisibility"
           @rowSelected="setSelectedRows"
-          @cellClicked="clickCell"
           :CheckboxSelectionCallback="withCheckboxes"
         >
         </ag-grid-vue>
@@ -805,13 +804,6 @@ export default {
     setSearchValue(value) {
       this.searchValue = value;
       this.reloadTable(false);
-    },
-    clickCell(e) {
-      // We using custom row selection, we need use existing column parameter it will be attribute from one of plugin - suppressColumnsToolPanel
-      if (e.column.colId !== 'rowMenu' && e.column.userProvidedColDef?.suppressColumnsToolPanel !== true) {
-        e.node.setSelected(true);
-        this.$emit('selectionChanged', this.selectedRows);
-      }
     },
     applyFilters(filters) {
       this.activeFilters = filters;

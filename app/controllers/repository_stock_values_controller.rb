@@ -11,6 +11,10 @@ class RepositoryStockValuesController < ApplicationController
   def edit; end
 
   def create_or_update
+    unless entered_decimals_allowed?
+      return render json: { message: RepositoryStockValue.decimals_message }, status: :unprocessable_entity
+    end
+
     ActiveRecord::Base.transaction do
       @repository_stock_value ? update! : create!
 
@@ -62,6 +66,13 @@ class RepositoryStockValuesController < ApplicationController
 
   def check_manage_permissions
     render_403 unless can_manage_repository_stock?(@repository)
+  end
+
+  # the amounts a person typed: the set value or the added/removed amount, and the threshold (not the computed balance, so an
+  # older stock with more decimals can still be changed)
+  def entered_decimals_allowed?
+    typed = %w(add remove).include?(params[:operator]) ? params[:change_amount] : params.dig(:repository_stock_value, :amount)
+    [typed, params.dig(:repository_stock_value, :low_stock_threshold)].all? { |v| RepositoryStockValue.decimals_allowed?(v) }
   end
 
   def repository_stock_value_params

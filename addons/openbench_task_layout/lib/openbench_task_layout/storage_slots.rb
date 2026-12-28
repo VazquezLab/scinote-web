@@ -13,6 +13,8 @@ module OpenbenchTaskLayout
   #   error (save -> false, save! -> RecordInvalid), so the controllers' existing 422 handling and the Vue flash show it.
   #   Digit-string coordinates (form-encoded requests) are stored as integers, and grid positions must be exactly two positive
   #   integers, so one slot has one stored form.
+  # - The gridless-box index GRIDLESS_INDEX (db/migrate/20261228010000_obt_unique_gridless_placement.rb): an item once per box
+  #   without a grid; a violation becomes core's "already in this box" message (review finding S7).
   # - ImportMessage (StorageLocations::ImportService): a rejected row gives the import its message (core leaves it nil).
   # - PlacementRequests (StorageLocationRepositoryRowsController): a slot chosen for replacement is re-selected under a row
   #   lock at its container and coordinates (a stale or concurrently changed occupant -> 422 STALE, nothing saved); `move` and
@@ -24,6 +26,7 @@ module OpenbenchTaskLayout
   # README "Upstream dependencies" paragraph on storage slots.
   module StorageSlots
     INDEX = 'obt_storage_slot_unique'
+    GRIDLESS_INDEX = 'obt_gridless_placement_unique'
     STALE = 'The item in this position changed since you selected it. Nothing was saved. Refresh and try again.'
     RETRY = 'Someone else changed this box at the same time. Nothing was saved. Refresh and try again.'
     INVALID_POSITION = 'Invalid position: a box position is a column and a row.'
@@ -35,9 +38,9 @@ module OpenbenchTaskLayout
         self.class.transaction(requires_new: true) { (saved = super) || raise(ActiveRecord::Rollback) }
         saved
       rescue ActiveRecord::RecordNotUnique => e
-        raise unless StorageSlots.slot_violation?(e)
+        raise unless StorageSlots.slot_violation?(e) || StorageSlots.gridless_violation?(e)
 
-        StorageSlots.add_taken_error(self)
+        StorageSlots.add_taken_error(self, e)
         false
       end
 
@@ -45,9 +48,9 @@ module OpenbenchTaskLayout
         StorageSlots.canonical_position!(self)
         self.class.transaction(requires_new: true) { super }
       rescue ActiveRecord::RecordNotUnique => e
-        raise unless StorageSlots.slot_violation?(e)
+        raise unless StorageSlots.slot_violation?(e) || StorageSlots.gridless_violation?(e)
 
-        StorageSlots.add_taken_error(self)
+        StorageSlots.add_taken_error(self, e)
         raise ActiveRecord::RecordInvalid, self
       end
 
@@ -93,7 +96,7 @@ module OpenbenchTaskLayout
           @original_storage_location = @storage_location_repository_row.storage_location
           @original_position = @storage_location_repository_row.human_readable_position
 
-          @storage_location_repository_row.discard || StorageSlots.raise_stale!
+          StockFromSlots.internal(@storage_location_repository_row).discard || StorageSlots.raise_stale!
 
           metadata = if @storage_location.with_grid?
                        { position: params[:positions][0][0..1] } # For now, we only support moving one row at a time
@@ -101,8 +104,9 @@ module OpenbenchTaskLayout
                        {}
                      end
 
+          moved_item = @storage_location_repository_row.repository_row # the placement's own item, never the one a request names
           @storage_location_repository_row = ::StorageLocationRepositoryRow.create!(
-            repository_row: @repository_row,
+            repository_row: moved_item,
             storage_location: @storage_location,
             metadata: metadata,
             created_by: current_user
@@ -179,9 +183,14 @@ module OpenbenchTaskLayout
       end
     end
 
-    def self.slot_violation?(error)
+    def self.slot_violation?(error) = constraint(error) == INDEX
+
+    # the same item twice in one box without a grid (db/migrate/20261228010000_obt_unique_gridless_placement.rb)
+    def self.gridless_violation?(error) = constraint(error) == GRIDLESS_INDEX
+
+    def self.constraint(error)
       cause = error.cause
-      cause.respond_to?(:result) && cause.result&.error_field(PG::PG_DIAG_CONSTRAINT_NAME) == INDEX
+      cause.respond_to?(:result) ? cause.result&.error_field(PG::PG_DIAG_CONSTRAINT_NAME) : nil
     end
 
     # One stored form per slot: integer coordinates. A form-encoded request could otherwise store ["2", "2"] next to [2, 2]
@@ -204,8 +213,9 @@ module OpenbenchTaskLayout
       position.is_a?(Array) && position.size == 2 && position.all? { |c| c.is_a?(Integer) && c.positive? }
     end
 
-    def self.add_taken_error(record)
-      record.errors.add(:base, I18n.t('activerecord.errors.models.storage_location.not_uniq_position'))
+    def self.add_taken_error(record, error = nil)
+      key = error && gridless_violation?(error) ? 'not_uniq_repository_row' : 'not_uniq_position'
+      record.errors.add(:base, I18n.t("activerecord.errors.models.storage_location.#{key}"))
     end
 
     def self.raise_stale!

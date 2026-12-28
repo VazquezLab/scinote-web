@@ -11,7 +11,7 @@ import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { splitTokens } from './tokens.js';
 import { markdown, toMarkdown, exportReport } from './markdown.js';
 import { REFUSED, LEFT_OUT, MARKED, stripDroppedImages, classify, lostFiles, sliceIsEmpty } from './paste-guard.js';
-import { precheck, uploadImage, anchorAt, insertImages, placement } from './upload.js';
+import { positionOf, precheck, uploadImage, anchorAt, insertImages, placement } from './upload.js';
 import Collaboration from '@tiptap/extension-collaboration';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { watchConcurrentDuplicates } from './concurrent-dupes.js';
@@ -99,7 +99,34 @@ async function main(root, statusEl, DEBUG, token) {
   const resolver = createResolver({ url: root.dataset.mentionResolveUrl, taskId: root.dataset.taskId, names,
                                    csrf: () => document.querySelector('meta[name="csrf-token"]')?.content || '' });
   const mention = mentionExtension({ searchUrl: root.dataset.mentionSearchUrl, taskId: root.dataset.taskId, names, resolver, liveRegion: el('obt-mention-live'),
-                                    onOpen: (ed) => { tb?.owner.closeAll('mention'); closeSlash(ed); } });
+                                    onOpen: (ed) => { tb?.owner.closeAll('mention'); closeSlash(ed); },
+                                    // the item card, or (Notes-only window, which has no card) the inventory page in a new tab
+                                    openItem: (n) => {
+                                      const card = document.getElementById('obt-popout-strip') ? null : window.repositoryItemSidebarComponent;
+                                      if (card) card.toggleShowHideSidebar(n.url, root.dataset.taskId);
+                                      else window.open(n.inventoryUrl, '_blank', 'noopener');
+                                    },
+                                    onUsed: root.dataset.used === '1' && window.obtUses ? async (ed, item, range) => {
+                                      const from = anchorAt(ed.state, range.from), to = anchorAt(ed.state, range.to), typed = `@${item.query}`;
+                                      const use = await window.obtUses.record({ taskId: root.dataset.taskId, item: item.id });
+                                      if (ed.isDestroyed) return;
+                                      if (use) insertUse(ed, use, { from, to, typed }); else ed.commands.focus();
+                                    } : null });
+  // A recorded use as chip + plain text. In place of the typed "@name" if it is still there, else where it was, else at the end of the
+  // note. The use is already saved: when nothing can be written, the task's "Items used" still lists it and can insert it later.
+  const insertUse = (ed, use, place) => {
+    if (gone() || !ed.isEditable) return;
+    const { doc, schema } = ed.state;
+    const content = [{ type: 'mention', attrs: { kind: 'item', id: use.item } }, { type: 'text', text: ` (${use.text}) ` }];
+    const fits = (pos) => { const at = doc.resolve(pos); return at.parent.inlineContent && at.parent.canReplaceWith(at.index(), at.index(), schema.nodes.mention); };
+    const from = place ? positionOf(ed.state, place.from) : null;
+    const to = place ? positionOf(ed.state, place.to) : ed.state.selection.to;
+    if (from != null && to != null && from < to && doc.textBetween(from, to, '\n', '\n') === place.typed) ed.chain().focus().insertContentAt({ from, to }, content).run();
+    else if (to != null && fits(to)) ed.chain().focus().insertContentAt(to, content).run();
+    else ed.chain().focus().insertContentAt(doc.content.size, { type: 'paragraph', content }).run();
+  };
+  const insertFromList = (e) => { if (gone()) document.removeEventListener('obt:insert-use', insertFromList); else if (editor && !editor.isDestroyed) insertUse(editor, e.detail); };
+  document.addEventListener('obt:insert-use', insertFromList);
   // Images: the shared document holds only the SciNote token; this page resolves it through a task-bound endpoint (only images owned by
   // THIS task resolve) and sets src on its own DOM only - a resolved URL never enters the document, drafts, versions or exports.
   const imageUrls = new Map(); let imageQueue = new Set(), imageTimer = null;
@@ -411,7 +438,8 @@ async function main(root, statusEl, DEBUG, token) {
   async function restoreVersion(j, dlg) {
     if (restoring || !canEdit || stopped || concealed || !synced || !roomId || !editor) return;
     const when = new Date(j.created_at).toLocaleString();
-    if (!window.confirm(`Restore the version of ${when}?\n\nThe note becomes exactly that version for everyone (open pages reload). The current note is kept under Versions as "Before restoring a version".`)) return;
+    // (only the sync server knows who else has the note open, so say up front that restoring needs everyone else out of it)
+    if (!window.confirm(`Restore the version of ${when}?\n\nThe note becomes exactly that version for everyone (open pages reload). The current note is kept under Versions as "Before restoring a version".\n\nThis works only when nobody else has this note open (no other window or tab, yours or a colleague's).`)) return;
     const s0 = stamp();
     // THIS attempt (id echoed by the server): an attempt interrupted by a reconnect can never act on a later one
     const attempt = restoring = { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => x.toString(16).padStart(2, '0')).join(''),
@@ -556,6 +584,7 @@ async function main(root, statusEl, DEBUG, token) {
     regionsRaf = 0;
     const fb = el('obt-fallback'); setRegion(fb, !fb?.hidden && overflows(fb), 'Saved note');
     const ro = !editor || !editor.isEditable;
+    document.dispatchEvent(new CustomEvent('obt:notes-writable', { detail: !ro }));
     root.querySelectorAll('#obt-editor .tableWrapper').forEach((w) => setRegion(w, ro && overflows(w), 'Table'));
   };
   const scheduleRegions = () => { if (!regionsRaf) regionsRaf = requestAnimationFrame(markScrollRegions); };
@@ -1235,11 +1264,23 @@ async function main(root, statusEl, DEBUG, token) {
       if (text == null) { showNotice('Nothing was imported: choose a Markdown or plain-text file saved as UTF-8 (or UTF-16 with a BOM)'); return; }
       if (!text.trim()) { showNotice('That file is empty; nothing was imported'); return; }   // (an empty insert would delete the selection)
       const json = splitTokens(markdown().parse(text));              // tokens -> mention nodes (never inside code)
+      // an inline data: image is never stored (convert.js refuses it, so the note would stop saving): it becomes a visible marker
+      let dropped = 0;
       const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again
         if (n.type === 'image' && /^scinote-image:[0-9a-zA-Z]{1,16}$/.test(n.attrs?.src || '')) n.attrs = { ...n.attrs, token: n.attrs.src.slice(14), src: null };
-        (n.content || []).forEach(fixImages); return n;
+        if (n.content) {
+          n.content = n.content.map((c) => {
+            if (c.type !== 'image' || !/^\s*data:/i.test(String(c.attrs?.src || ''))) return c;
+            dropped += 1;
+            const marker = { type: 'text', text: '[Image not imported]' };
+            return n.type === 'doc' ? { type: 'paragraph', content: [marker] } : marker;
+          });
+          n.content.forEach(fixImages);
+        }
+        return n;
       };
       fixImages(json);
+      if (dropped) showNotice(`${dropped} embedded image${dropped === 1 ? ' was' : 's were'} not imported: marked [Image not imported]. Paste the image itself to add it.`);
       // INSERTED at the cursor (an ordinary, undoable edit; the size guard applies)
       editor.chain().focus().insertContent(json.content || []).run();
     }, { signal: paneAC.signal });

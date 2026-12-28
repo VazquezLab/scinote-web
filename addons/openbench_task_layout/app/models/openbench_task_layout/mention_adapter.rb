@@ -57,32 +57,40 @@ module OpenbenchTaskLayout
                      .map { |r| { id: r.id.base62_encode, name: r.name, code: r.code, inventory: r.repository.name } }
       end
 
-      # tags: [{ kind:, id: }] -> same order, each { kind, id, state: 'ok'|'unavailable', name?, code? }.
-      # Invalid entries are not echoed (kind/id dropped); anything cross-team, private, archived or deleted is 'unavailable' with no metadata.
+      # tags: [{ kind:, id: }] -> same order, each { kind, id, state: 'ok'|'unavailable', name?, code?, url?, inventory_url?, archived? }.
+      # Invalid entries are not echoed (kind/id dropped); anything cross-team, private or deleted is 'unavailable' with no metadata.
+      # Archived items resolve (as in core's own links) and say so; the picker offers active items only.
       def resolve(user, team, tags)
         tags = Array(tags).first(MAX_TAGS).map do |t|
           kind = t[:kind].to_s; id = t[:id].to_s
           KINDS.include?(kind) && id.match?(ID_FORMAT) ? { kind: kind, id: id } : nil
         end
-        user_ids = tags.compact.select { |t| t[:kind] == 'user' }.map { |t| t[:id].base62_decode }
-        row_ids = tags.compact.select { |t| t[:kind] == 'item' }.map { |t| t[:id].base62_decode }
+        user_ids = tags.compact.select { |t| t[:kind] == 'user' }.filter_map { |t| OpenbenchTaskLayout.db_id(t[:id]) }
+        row_ids = tags.compact.select { |t| t[:kind] == 'item' }.filter_map { |t| OpenbenchTaskLayout.db_id(t[:id]) }
         users = user_ids.empty? ? {} : team.users.where(id: user_ids).index_by(&:id)
         rows = row_ids.empty? ? {} : readable_rows(user, team, row_ids)
         tags.map do |t|
           next { state: 'unavailable' } unless t
 
-          rec = t[:kind] == 'user' ? users[t[:id].base62_decode] : rows[t[:id].base62_decode]
+          rec = t[:kind] == 'user' ? users[OpenbenchTaskLayout.db_id(t[:id])] : rows[OpenbenchTaskLayout.db_id(t[:id])]
           next t.merge(state: 'unavailable') unless rec
 
-          t[:kind] == 'user' ? t.merge(state: 'ok', name: rec.full_name) : t.merge(state: 'ok', name: rec.name, code: rec.code)
+          t[:kind] == 'user' ? t.merge(state: 'ok', name: rec.full_name) : t.merge(state: 'ok', **item(rec))
         end
+      end
+
+      def item(row)
+        urls = Rails.application.routes.url_helpers
+        { name: row.name, code: row.code, archived: row.archived || row.repository.archived,
+          url: urls.repository_repository_row_path(row.repository_id, row.id),
+          inventory_url: urls.repository_path(row.repository_id, landing_page: true, row_id: row.id) }
       end
 
       # Only the repositories of the referenced rows are permission-checked (not every readable inventory).
       def readable_rows(user, team, row_ids)
-        candidates = RepositoryRow.active.where(id: row_ids).includes(:repository).to_a
+        candidates = RepositoryRow.where(id: row_ids).includes(:repository).to_a
         repo_ids = candidates.map(&:repository_id).uniq
-        allowed = Repository.readable_by_user(user, team).active.where(id: repo_ids).select { |repo| can_read_repository?(user, repo) }.map(&:id)
+        allowed = Repository.readable_by_user(user, team).where(id: repo_ids).select { |repo| can_read_repository?(user, repo) }.map(&:id)
         candidates.select { |r| allowed.include?(r.repository_id) }.index_by(&:id)
       end
     end

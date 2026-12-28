@@ -15,7 +15,7 @@ import { schemaExtensions, schemaFingerprint, SCHEMA_VERSION, FIELD } from './sc
 export const SCHEMA_FP = schemaFingerprint();
 // Fingerprints of EARLIER schemas whose stored notes have been VERIFIED to be edited safely by this one (add one only after checking
 // that its attribute semantics are unchanged); any other recorded fingerprint locks the note read-only.
-export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2"];   // + v3 (schema v4 only adds the five science node types: test/schema_v4_additions_check.mjs)   // + v2 (schema v3 only adds the three callout node types: checked by test/schema_v3_additions_check.mjs)   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
+export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2"];   // + v3 (schema v4 only adds the five science node types: test/schema_compat_unit.mjs)   // + v2 (schema v3 only adds the three callout node types: checked by test/schema_compat_unit.mjs)   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
 // EXPLICIT conversion version: bump on ANY change to how HTML becomes a document (parse rules, token handling, normalization).
 // It is part of the room identity, so a different conversion of the same HTML is a different note history (never merged).
 export const CONVERT_VERSION = 3;   // 2: Critical / Pause callout markup (callout.js) parses to details nodes

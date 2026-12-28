@@ -48,11 +48,12 @@
                     v-model="object.metadata.display_type"
                     name="display_type"
                     value="no_grid"
+                    id="storage_location_no_grid"
                     data-e2e="e2e-CB-storageLocations-createEditModal-noGrid"
                   >
                   <span class="sci-radio-label"></span>
                 </div>
-                <span>{{ i18n.t('storage_locations.index.edit_modal.no_grid') }}</span>
+                <label class="font-normal mb-0" :class="{ 'cursor-pointer': canChangeGrid }" for="storage_location_no_grid">{{ i18n.t('storage_locations.index.edit_modal.no_grid') }}</label>
                 <i class="sn-icon sn-icon-info text-sn-grey" :title="i18n.t('storage_locations.index.edit_modal.no_grid_tooltip')"></i>
               </div>
               <div class="flex items-center gap-2 mb-4">
@@ -64,11 +65,12 @@
                     v-model="object.metadata.display_type"
                     name="display_type"
                     value="grid"
+                    id="storage_location_grid"
                     data-e2e="e2e-CB-storageLocations-createEditModal-grid"
                   >
                   <span class="sci-radio-label"></span>
                 </div>
-                <span>{{ i18n.t('storage_locations.index.edit_modal.grid') }}</span>
+                <label class="font-normal mb-0" :class="{ 'cursor-pointer': canChangeGrid }" for="storage_location_grid">{{ i18n.t('storage_locations.index.edit_modal.grid') }}</label>
                 <div class="sci-input-container-v2 !w-28" v-if="object.metadata.dimensions">
                   <input
                     type="number"
@@ -170,7 +172,7 @@ export default {
     return {
       object: {
         metadata: {
-          dimensions: [9, 9],
+          dimensions: [10, 10],
           display_type: 'grid'
         }
       },

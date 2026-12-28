@@ -2,7 +2,7 @@
   <div>
     <GeneralDropdown ref="filtersDropdown" position="right" @open="loadFilters">
       <template v-slot:field>
-        <button class="btn btn-light btn-black icon-btn" data-e2e="e2e-DD-forms-builder-editField-options">
+        <button class="btn btn-light btn-black icon-btn" data-e2e="e2e-DD-forms-builder-editField-options" :aria-label="i18n.t('filters_modal.title')">
           <i class="sn-icon sn-icon-filter"></i>
           <span v-if="activeFilter" class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sn-alert-passion"></span>
         </button>

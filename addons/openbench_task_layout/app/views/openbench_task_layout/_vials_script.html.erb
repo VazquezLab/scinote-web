@@ -1,0 +1,5 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Signed in only: on the sign-in page the file is refused and Devise would remember it as the page to return to. %>
+<% if user_signed_in? %>
+<script data-turbolinks-eval="false" src="<%= main_app.obt_asset_path('vials.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/vials.js')).hexdigest[0, 12] %>"></script>
+<% end %>

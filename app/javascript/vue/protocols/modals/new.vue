@@ -23,10 +23,10 @@
               </div>
               <div class="flex gap-2 text-xs items-center">
                 <div class="sci-checkbox-container">
-                  <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-newProtocolModal-grantAccess"/>
+                  <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-newProtocolModal-grantAccess" id="protocol_grant_access"/>
                   <span class="sci-checkbox-label"></span>
                 </div>
-                <span v-html="i18n.t('protocols.new_protocol_modal.access_label')" data-e2e="e2e-TX-newProtocolModal-grantAccess"></span>
+                <label for="protocol_grant_access" class="font-normal mb-0 cursor-pointer" v-html="i18n.t('protocols.new_protocol_modal.access_label')" data-e2e="e2e-TX-newProtocolModal-grantAccess"></label>
               </div>
               <div class="mt-6" :class="{'hidden': !visible}">
                 <label class="sci-label">{{ i18n.t("user_assignment.select_default_user_role") }}</label>
@@ -41,7 +41,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-dismiss="modal" data-e2e="e2e-BT-newProtocolModal-cancel">{{ i18n.t('general.cancel') }}</button>
-            <button class="btn btn-primary" type="submit" :disabled="submitting || !validName" data-e2e="e2e-BT-newProtocolModal-create">
+            <button class="btn btn-primary" type="submit" :disabled="submitting || !validName || !accessReady" data-e2e="e2e-BT-newProtocolModal-create">
               {{ i18n.t('protocols.new_protocol_modal.create_new') }}
             </button>
           </div>

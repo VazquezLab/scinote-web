@@ -6,6 +6,7 @@ json.stock_value do
   json.id @repository_stock_value.id
   json.amount @repository_stock_value.formatted_value
   json.decimals @repository_column.metadata['decimals']
+  json.input_decimals Constants::REPOSITORY_STOCK_MAX_DECIMALS
   json.units @repository_column.repository_stock_unit_items.pluck(:id, :data)
   json.unit @repository_stock_value.repository_stock_unit_item_id
   json.reminder_enabled @repository_stock_value.low_stock_threshold.present?

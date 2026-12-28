@@ -6,8 +6,8 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   view while the protocol scrolls). Narrower screens stack Details, Notes, Protocol.
 - **Floating Navigator** on the task page: it opens as an overlay over the content instead of taking a column, so the
   content width never changes. SciNote's own open / close / resize controls and the saved navigator state (shared with
-  other pages) are unchanged. Keyboard: the header opener is a native button; opening it from the keyboard focuses a
-  "Close navigator" button at the top of the panel; Escape closes the panel when focus is in it (an open modal or
+  other pages) are unchanged. Keyboard: the header opener is a native button; opening it from the keyboard focuses the
+  panel's Close button (a real, named button in this fork's core); Escape closes the panel when focus is in it (an open modal or
   dropdown handles Escape first). Other pages keep the in-flow navigator.
 - **Collaborative Notes** (behind `OBT_COLLAB_NOTES`): Tiptap + Yjs editor synced through a Hocuspocus server
   (`sync/`), unified @mentions with notifications, earlier versions viewer, Markdown import/export. See
@@ -49,8 +49,8 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   exporting merged table cells / shortening legacy code languages. Not in this phase: drag handle / block moves (Yjs has no move: a
   collaborator's concurrent edit in a moved block could be lost), font size / family.
   Checks: `test/notes_toolbar_v23_check.js` (Playwright, two editors + viewer), `test/notes_markdown_v23_unit.mjs`,
-  `test/schema_v3_additions_check.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
-  `test/notes_toolbar_v23_reseed.mjs`, rollout / restore `test/notes_toolbar_v23_rollout_check.js` (fixture `test/notes_toolbar_v23_fixtures.rb`).
+  `test/schema_compat_unit.mjs`, `sync/test/convert_fixtures.mjs`, real path `test/notes_toolbar_v23_realpath.{js,rb}` +
+  `test/notes_toolbar_v23_reseed.mjs`, (the v2->v3 rollout check is archived in `test/archive/`; Versions restore is covered by `test/notes_popout_check.js`) (fixture `test/notes_toolbar_v23_fixtures.rb`).
 - **Keyboard shortcut quick reference**: Alt+Shift+K (macOS Option+Shift+K) anywhere in the Notes pane, or the "?" button at the end of
   the toolbar (viewers, who have no toolbar: a "Keyboard shortcuts" button in the Notes header), opens a modal dialog listing the editor's
   shortcuts by group (Formatting, Text and blocks incl. Quote / alignment / Heading 4-6 that have no toolbar button, Insert, Editing,
@@ -81,7 +81,7 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   "1 h 30 min" is one duration, timers in the selection included) and inserts the total as plain text. Edit dialogs refuse a save if
   someone changed the block meanwhile ("Updated by a collaborator" marks the block). Checks: `test/notes_science_blocks_check.js`
   (Playwright, two editors + viewer, synthetic mmCIF via route), `test/notes_science_blocks_unit.mjs`,
-  `test/schema_v4_additions_check.mjs`, `sync/test/convert_fixtures.mjs` (sections 14-15), `sync/test/size_limit_check.mjs` (case k),
+  `test/schema_compat_unit.mjs`, `sync/test/convert_fixtures.mjs` (sections 14-15), `sync/test/size_limit_check.mjs` (case k),
   real path `test/notes_science_blocks_realpath.rb` + `test/notes_science_blocks_reseed.mjs`.
 - **Known limitations of science blocks.** A block's data is replaced as a whole: two people editing the same block's data at the same
   moment -> the later save wins (the other sees "Updated by a collaborator"; a stale dialog refuses to save). A copied or imported timer
@@ -145,6 +145,28 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   shows core's buttons again. Needs CSS `:has()` (as core's own button layout does). Check: `test/ai_import_hidden_check.js`
   (Playwright; admin + a normal member from `test/ai_import_hidden_fixtures.rb`).
 
+- **Inventory notices** (owner 2026-12-28): low-stock alerts and -80 C overdue lots use SciNote's "repository stock" notification
+  setting: shown in the app **and mailed** by default. Reminders - "are you still using?" and its escalation, take-over notices and
+  the weekly check - have their own group "Inventory reminders" (`repository_reminders`, subtype `obt_inventory_reminder`): in the
+  app only by default. Core leaves these settings unset (= hidden and not mailed); migrations 20261228020000 and 20261228030000 set
+  them for existing users. Each user can change them under Settings > Preferences. Email needs the production mail relay.
+- **Aliquots** (owner 2026-12-28: container sizes are never collapsed). Each size is its own row, a child of the source, named
+  "<source> - <size> aliquot", counted in a counted unit. The item card's *Containers* section lists the source and its aliquot rows
+  (largest first, e.g. 8 bottle, 10 x 100 mL, 100 x 10 mL) and offers *Make aliquots*: "use N <source containers> to make M x
+  <size> aliquots in <unit>" takes N off the source and adds M to that size's row (a copy of the source with the source as its only
+  parent, created once and reused), in one transaction with ledger entries naming each other. Needs stock rights. `aliquots.rb`.
+- **Stock follows the box slots** (owner 2026-12-28: stock is descriptive). For an item counted in containers (`OBT_CONTAINER_UNITS`,
+  default vial, tube, bottle, aliquot): after a placement is created or moved (Assign, replace, move, box import, the add-on's own
+  writes) its stock is raised to its filled grid slots minus its open "slot not known" vials, with a ledger entry "Raised to N ... to
+  match the filled box slots". An item without stock gets one in its inventory's most used counted unit. Taking a container out of
+  a slot never lowers the stock (it may be on the bench or moving; a discard is a Record use or a stock edit); a removal by hand
+  resolves one open "slot not known" vial. Measured units are untouched. `stock_from_slots.rb`, migration 20261228050000.
+- **Spreadsheet preview** (add-on only): opening a CSV, TSV, TXT or XLSX attachment in the file viewer shows its cells in a read-only
+  AG Grid (sort - numbers as numbers -, filter, resize, select text; "First row is a header" toggle; sheet tabs for XLSX). The server
+  reads the file (`GET /obt/files/:id/sheet_preview`, same permission as core's viewer) with limits: 10 MB, 2,000 rows, 100 columns,
+  500 characters per cell; XLSX archives are checked for their real decompressed size first. Values only: no formatting, merged cells
+  or charts; formulas show their saved result. Core's Office (WOPI) and PDF previews win where they apply; `.xls`, `.ods` and the
+  public shareable-link pages are not covered. The grid code is an add-on webpack pack loaded only when a spreadsheet is opened.
 - **Inventory import preview saves nothing** (core fix): "Import items" -> Import preview no longer creates the new stock units,
   list items, statuses or checklist items it shows; they are created only when the import is confirmed. A confirmed import
   whose rejected row had created a new label no longer silently skips later rows' updates. `lib/openbench_task_layout/inventory_import.rb`
@@ -171,16 +193,75 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   formatter). `StockImportText`, `StockText`, `XlsxStockCells` in `lib/openbench_task_layout/inventory_import.rb`; check:
   `test/inventory_import_stock_text_check.rb` (rails runner).
 
-- **Stale Consume dialogs re-checked** (core fix): on a task's Assigned Items, a Consume dialog opened before someone else changed
-  the item's stock (another tab, another person, an inventory edit) can no longer drive the stock negative without SciNote's
-  "Out of stock!" confirmation. The save is refused (nothing saved) with a clear message ("The stock of ... changed since you opened
-  this form: it is now ... Open Consume again ...") when, against the locked current balance, it would take more stock, leave it
-  negative, and the dialog was computed from a different balance or consumption. Reopening the dialog shows the current stock and
-  core's confirmation as usual. Truly concurrent saves are serialized by the stock row lock (the second one is re-checked).
-  Unchanged: fresh dialogs (core's own warning), saves that stay non-negative or do not take more stock, the REST API.
-  `lib/openbench_task_layout/stock_consumption.rb` (prepended to `MyModuleRepositoriesController`) and
-  `app/overrides/my_modules/stock_conflict.rb` (message script); check: `test/stock_consumption_check.rb` (rails runner, HTTP
-  against the running app).
+- **Where used** (item card, always on). Below *Assigned*, every item card lists where the item was used, where it is assigned, and every
+  Notes, step text and result text that mentions it (the `@` picker or core's `#`), with who saved it last and a link that opens the page
+  at the mention and outlines it. Archived places are red with the word "archived" and still open; deleted ones are red and open a small
+  box with the last names, dates and persons. Every member of the team sees every line, whatever their role in a project. The record is
+  written by the system only, in the same transaction as the text (`lib/openbench_task_layout/item_mentions.rb`, table
+  `obt_item_mentions`; there is no route that changes it); a nightly repair at 03:30 in the worker (needs
+  `SCINOTE_SCHEDULER_ENABLED=true`) catches writes that bypass it. Names and archived/deleted states are read when the card is opened
+  (`where_used.rb`, `GET /obt/items/:id/where_used`). In collaborative Notes a click on an item chip opens the item card (in the
+  Notes-only window: the inventory in a new tab); archived items keep their name and link. Core's team importer leaves the exporter's
+  item ids in step and result texts: they are pointed to the imported items, and mentions of items that were not exported become plain
+  text. **Upgrade:** stop the app and worker while the migration runs (the deploy kit does); it fills the table from all existing texts.
+  Not listed: mentions in tables, checklists, comments and protocol descriptions. Checks: `test/item_mentions_check.rb` (through
+  `.trial/bin/guards.sh`), `test/item_mentions_browser_check.js`.
+- **Vials in stock** (always on). The item card of a cell line shows its vials in stock: per owner, then per passage every lot with its
+  count and box slots. Resting the pointer on an item (inventory list, boxes, relationships, assigned items, step and result texts, Notes)
+  for 0.4 s shows the table per owner; keyboard focus does the same, Escape closes it, touch screens have the card. A lot shows its line, a
+  pooled lot each of its lines. Computed on each call from lots, stock and slots (`vials.rb`, `GET /obt/vials`), nothing is stored.
+  Lines are the items of the inventory `Cell_Lines` (`OBT_LINE_INVENTORIES`), lots the active items of `Cell_Lots`
+  (`OBT_LOT_INVENTORIES`) with the line as parent; columns `Passage`, `Owner`, `Status` are read by name. `P12`, `p12` and `12` are one
+  passage. Only stock in the unit `vial` counts; lots without it are mentioned, archived ones are not. Hold and Closed lots count and are
+  named. **Upgrade:** core's `RepositoryItemSidebar.vue` tells the panel after an edit of a column or relationship (`refreshItemPanel`),
+  `RepositoryStockValue.vue` after one of the stock, and a click in the table does not close the card (`#obt-vials-tip`);
+  `vials.js` relies on core's class `record-info-link` and the links `/repository_rows/<id>` and `~rep_item~<code>`.
+  Checks: `test/vials_check.rb`, `test/vials_browser_check.js`.
+- **Recorded uses** (`OBT_USED_IN_NOTES=false` switches the button in Notes off). *Used…* in the item picker of collaborative Notes, or *Record
+  use* on the task, records one use of an item: amount, box slots, comment, recipient. Stock, slot, assignment and use are saved in one
+  transaction, exactly once (a retry after a lost answer adds nothing; after Back the page itself asks again until it knows; no new form opens until then, nor until an "Items used" list on the page, if there is one, was read again). A mention alone never changes stock. A wrong use is undone, never
+  edited: *Undo* returns the stock, puts the tube back in a slot (or leaves it: "still in its slot") and keeps the use, marked; everyone in the team may undo, also in an archived task. The sentence in the note is only text; the use is the
+  record. Items counted in containers (`OBT_CONTAINER_UNITS`, default `vial,tube,bottle`) are taken in whole numbers, each from a slot, from
+  outside the box, or from "slot not known" (always saves; the item is flagged until the box is right). In `OBT_GRID_INVENTORIES` (default
+  `Cell_Lots,Samples`) the slots are always asked. `Status` Hold or Closed: refused. An item with stock 0 can only be used without an amount, and only with *Monitor stock* off. Core's own Consume on a boxed item cannot be
+  raised (use *Record use*). When it is lowered, the page asks for every returned container where it is now (still in its slot, a free slot, not in
+  a box) and saves stock, slots and comment together; a measured tube still in its slot needs only the comment. REST sends the answer as
+  `stock_return: { slots: [{ location_id, position: [row, column] }], outside, kept, freed }` (`freed`: old slots to empty,
+  as listed in the refusal) Code: `item_uses.rb`, `item_uses_controller.rb`, `vendor/assets/obt/uses.js`, table
+  `obt_item_uses`. Checks: `test/item_uses_check.rb`, `test/item_uses_browser_check.js`.
+- **Monitor stock and the low-stock alert.** Every item card with stock has the switch *Monitor stock* (**off by default**, owner 2026-12-28; only an explicit switch counts; anyone in the team may
+  change it, table `obt_item_monitoring`). On: one alert each time the stock falls to its threshold, 0 included, sent after the save
+  (core's own repeats at every save and is silent at 0; replaced in `monitoring.rb`). Off: no alert, not in the weekly check, and the amount of a use is optional.
+- **Automatic Owner.** In an inventory with a column named `Owner` (list or text, any case), whoever creates an item (New item, task
+  output, API v1) becomes its Owner unless one was picked, and whoever duplicates an item becomes the copy's Owner. Imports are left as
+  the file says. A list gets the person's name as a new option when needed. Owner is a label, not a permission (owner decision
+  2026-12-27). Setting it never fails the create. Code: `item_owner.rb`. Check: `test/item_owner_check.rb`.
+- **In use, with a weekly "still using?"** In an inventory with a date column `In use since` (optional person column `In use by`),
+  the item card's panel offers *Mark in use* (asks "Make me the Owner?"), *Take over* on someone else's open bottle (In use by
+  becomes you, In use since stays, offers "Make me the Owner", the previous holder - and the previous Owner if it changes - is told
+  in the app), *Still using* (the week starts again) and *Finished* (1 of
+  the item's unit off its stock, never below 0, both columns cleared). Daily at 06:15 a week after the last mark, answer or reminder,
+  only the Owner is asked (else `In use by`, else the lab manager); from the third reminder in a row without an answer (two weeks) the
+  lab manager (`OBT_LAB_MANAGER_EMAIL`, never the PI) gets a copy. Manual edits of these columns and of Owner wait for the check
+  (StockGate). Owner decisions 2026-12-27. Code: `in_use.rb`, table `obt_item_monitoring` (in_use_* columns). Check: `test/in_use_check.rb`.
+- **Daily -80 °C check** (06:00, worker with `SCINOTE_SCHEDULER_ENABLED=true`). Items with stock at -80 °C whose date column `Move_By` is
+  missing or past are set to `Status` Hold, and the team's Owners get one notice. At -80 °C: the box or any location above it has "-80" in its
+  name (`OBT_MINUS80_NAME`). Time zone of all jobs and of "today": `OBT_LAB_TIME_ZONE` (default `America/New_York`). Edits of `Status` and
+  `Move_By` and moves of a box wait for the check and have the last word. Code: `minus80.rb`.
+- **Recall report and weekly inventory check** (links on the item card; read-only; CSV). Recall: all descendants, also through removed links, and every task
+  they reached (used, consumed, sent, undone, assigned, only mentioned). Weekly check (`/obt/audit`, notice to the Owners on Monday 07:00): boxes and
+  stock that disagree, lots too long at -80 °C, double names, no parent (`OBT_PARENT_INVENTORIES`, default `Samples,Cell_Lines,Cell_Lots`,
+  and Supplies lots), expired but Available, new list options, things not open to everyone. Code: `reports/`. Check: `test/inventory_jobs_check.rb`.
+- **Inventory guards** (always on; no access restriction). Every absolute stock write (Consume, stock dialogs, cells, REST) carries
+  the stock revision it was opened with (id of the newest ledger record); an old or missing one is refused with 409 and nothing is
+  saved. REST clients read `value.revision` (inventory cells) or `stock_revision` (task items) and send it back in the same field
+  (`?stock_revision=` when deleting a cell; `new` for a first value of an existing item). A REST consumption update must state the amount (0 clears it). **Stock precision** (core change, owner decision 2026-12-27): every stock amount (stock, low-stock threshold, task consumption, Record use, import) is entered and kept with up to 8 decimals in every inventory, exactly (PostgreSQL numeric, never float); more is refused with "Stock amounts can have at most 8 decimals". The stock column's decimals setting is now how many are always shown: with 2, 10.5 shows `10.50` and 0.0012 shows `0.0012`. Only typed amounts are checked, so an older balance with more decimals can still change. Exports show the exact amount; re-importing an older export (rounded to the column's decimals) counts as unchanged. A stock unit can still change while the stock has not moved (at most its first ledger entry, no use, no task consumption, no box slot); after that it stays. A unit change writes one ledger entry with no delta ("Unit changed: was X, now Y"). Import never
+  changes the stock of existing items. An item consumed in a task cannot be unassigned until the consumption is 0, and protocol
+  "replace" keeps it. Items, tasks, Stock columns, inventories, experiments, projects and teams with consumption history cannot be
+  deleted (archive them). Removed assignments and parent-child links are kept in `obt_link_history`. Pages show the reason
+  (`app/overrides/layouts/stock_conflict.rb`). Code: `stock_gate.rb`, `stock_guards.rb`, `stock_consumption.rb`, `delete_guards.rb`,
+  `link_history.rb`, `ExistingStock` in `inventory_import.rb`. Check: `test/inventory_guards_check.rb`, only through
+  `.trial/bin/guards.sh` (disposable database and files, because consumed test data cannot be deleted).
 
 - **One item per storage grid slot, also under concurrency** (core fix): two people placing different items into the same empty
   box position at the same moment could both succeed (core only runs an `exists?` check). An add-on migration adds the partial
@@ -273,8 +354,30 @@ Checks (`test/`, `sync/test/`; each file's header says how to run it and what it
 through the Playwright MCP `browser_run_code_unsafe` with the file as `filename` and cannot read environment variables: set the
 constants at the top of the file (`BASE`, the app under test, default `http://127.0.0.1:3000`; `narrow_viewports_check.js` targets a
 separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run with `bin/rails runner`; the live-HTTP parts of
-`notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set, and
-`stock_consumption_check.rb` needs `OBT_PASSWORD_FILE` and talks to `OBT_BASE` (default `http://127.0.0.1:3000`).
+`notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set.
+
+## Running the checks
+
+- **Runner checks** (rails runner, synthetic data, never the dev database): `.trial/bin/guards.sh --all` runs every check listed in
+  `.trial/run/guards-suite.txt` in ONE disposable copy (clone, Puma on :3110, a job worker), waits for the job queue between scripts and
+  prints a pass/fail summary; `guards.sh <check.rb ...>` runs only those. Names carry a per-run tag (`inventory_helpers.rb` `uniq`), and
+  the copy's admin password is shared through `OBT_PASSWORD_FILE`, so checks can share a copy; each still runs in its own process. Shared
+  helpers: `test/inventory_helpers.rb` (`member`, `pair`, `list_column`, inventories, items, tasks, clients).
+- **Unit checks** (Node, no database): `.trial/bin/run-units.sh` runs every `test/*_unit.mjs` (schema compatibility, converters, shortcuts,
+  date parser, protocols.io modal).
+- **Browser checks** (`test/*_check.js`, Playwright MCP `browser_run_code_unsafe`): each file's header says its fixture and constants.
+  Not listed elsewhere: `navigator_opener_state_check.js` (Open navigator's aria-expanded on every path), `notes_mention_people_check.js`
+  (same-name people in the @ picker), `notes_offline_draft_loss_check.js` (local draft store removed while offline), `notes_image_formats_check.js`
+  (SVG/TIFF/PNG/undecodable images in Notes), `trial_fixes_browser_check.js` (fixture `trial_fixes_browser_fixtures.rb`: the agent trial's
+  fixes - typed dates, grant-access role, @ picker while searching, relationship search out of order, Owner on a new row, in use, upload
+  to a Result, Navigator keyboard close).
+- **Core specs** guarding patched core code: `.trial/bin/guard-specs.sh <log>` (list in `.trial/run/guard-specs.txt`).
+- **On a deployed instance** (a rehearsal root; production env, precompiled views): `test/staging_smoke_check.rb` (pages through the real stack
+  with the public HTTPS host, same-origin direct upload, Result upload, image analysis + libvips, PDF report, daily jobs; cleans up) and
+  `test/restore_drill_seed.rb` (synthetic Notes document / version / image, Result file, stock in a slot, in-use state, then a fingerprint
+  that must be identical after `restore.sh` into another root), `test/migration_rehearsal_check.rb` (400 synthetic lines and lots through
+  the importer, crosswalk relationships, box imports, counts verified; cleans up). Run with `scinote-run.sh exec bin/rails runner "$(cat <file>)"`.
+- Retired checks are kept in `test/archive/` (not run).
 
 ## Enabled SciNote features
 
@@ -324,7 +427,7 @@ nested lists, bold / italic / underline / strike / sup / sub / code, code blocks
 never evaluated), so they are HTML tables, not SciNote spreadsheet tables; quantities (amount, concentration, temperature,
 duration as "1 h 5 min", centrifuge) and reagents as chips (fixed inline styles: dark text on a light tint with a border, the
 kind in `title`; the text alone carries the meaning); notes / safety information / expected results as boxes with a bold label
-first; commands as code blocks; software, citations (DOI link), files (link, not downloaded), go-to-step references with the
+first; commands as code blocks; emoji as their character (trade mark, registered, copyright) or name (`:snowflake:`); software, citations (DOI link), files (link, not downloaded), go-to-step references with the
 protocols.io step number; step names "Step 12.1: <section>". A component that cannot be rendered shows a visible
 `[protocols.io <type> not imported]` marker. The description starts with the source line (title linked to the version on
 protocols.io, authors, version, DOI, date, "converted automatically"; no licence is stated: the API does not give one) followed
@@ -370,12 +473,16 @@ Checks: `spec/protocols_io_spec.rb` (rspec, offline, header says how; includes t
 content and stay out of the repository: the spec's "real protocols.io fixtures" group reads them from `OBT_PIO_REAL_FIXTURES` and
 is skipped without them), `test/protocols_io_preview_check.js`
 (real modal JS, stubbed answers from `test/protocols_io_preview_fixtures.rb`; the preview frame must make no request),
-`deploy/test/protocols-io-env-test.sh <app SIF>`. Core specs that now fail by design (13): the step-file downloads
-(`attachments_builder_spec` 20/24, `protocol_intermediate_object_spec` 36, `import_protocol_service_spec` 50), the v3 detail
-(`protocols_io/v3/api_client_spec` 131/138: the detail is v4 now), core's public-page fetch, disabled (`api_client_spec` 152/159),
-the preview examples of `external_protocols_controller_spec` (80/90: they stub that fetch), its `new` examples (138/144: no
-numeric protocol id) and its `create` example (180: it posts `steps: "{}"`, which the import's form check refuses: steps must be
-a JSON array).
+`test/protocols_io_modal_unit.mjs` (node + jsdom, offline: core's modal script with stubbed answers: paging, failed searches,
+previews, conversions and imports), `deploy/test/protocols-io-env-test.sh <app SIF>`. Core's own specs for the parts the add-on
+replaces (`attachments_builder_spec`, `protocol_intermediate_object_spec`, `import_protocol_service_spec`,
+`protocols_io/v3/api_client_spec`, `external_protocols_controller_spec`) are adapted in this fork ("Fork" comments) to assert the
+replaced behaviour: no step-file requests, v4 detail, no public-page fetch, numeric ids, JSON-array steps. An upstream merge that
+brings the old examples back makes them fail.
+**Core change** (`app/assets/javascripts/protocols/protocolsio.js`; the add-on has no hook inside that script): "Load more" asks for
+the next page (protocols.io's `page_id` starts at 0, `current_page` at 1: core skipped page 2) and appends it; refused searches,
+previews and conversions show the server's message; "Convert" is disabled while nothing is previewed; a failed import shows its
+message and can be retried.
 
 ## Upstream dependencies (check on every SciNote upgrade)
 
@@ -448,18 +555,37 @@ that grammar, update `StrictStockText` and re-run `test/inventory_import_stock_t
 The Notes size limit copies core's `Constants::RICH_TEXT_MAX_LENGTH` (1,000,000, `config/initializers/constants.rb`) into
 `MAX_HTML_CHARS` in `sync/server.mjs`; if core changes it, update that constant and run `sync/test/size_limit_check.mjs`.
 
-The stale Consume dialog check (`stock_consumption.rb`) relies on core `MyModuleRepositoriesController#consume_modal` setting
-`@module_repository_row` and `@stock_value` and rendering `my_modules/repositories/consume_modal.json.jbuilder`, whose `update_url`
-the Vue dialog (`app/javascript/vue/my_module/assigned_items/repository.vue#updateConsume`) posts to verbatim (the add-on appends
-`obt_seen_stock` / `obt_seen_consumption` to it); on `#update_consumption` loading the row with
-`@my_module.my_module_repository_rows.find_by(id: params[:module_row_id])` after its permission before_actions and saving through
-`MyModuleRepositoryRow#consume_stock` (`lock!` on the row, then `repository_stock_value.lock!` in `deduct_stock_balance`; the add-on
-takes the same locks in the same order). The message script (`_stock_conflict_script.html.erb`, inserted after
-`div.my-module-header` of `my_modules/_header` and rendered only for `my_module_repositories#index`; NOT a Deface override of
-`my_module_repositories/index` itself, which mangles its `:can-assign="<%= ... %>"` Vue binding) relies on the dialog's axios
-using the XHR adapter, on the POST path `/modules/<id>/repositories/<id>/update_consumption`, and on the global
-`HelperModule.flashAlertMsg`. If the script stops matching, a refused save shows core's generic "Something went wrong." and still
-saves nothing. Run `test/stock_consumption_check.rb` after an upgrade.
+The inventory guards rely on core as follows; run `.trial/bin/guards.sh` after an upgrade. Stock is written only through
+`RepositoryStockValue#update_data!`, `RepositoryCell.create_with_value!`, `RepositoryStockValuesController#create!`,
+`MyModuleRepositoryRow#consume_stock` and the importer. `#update_consumption` and REST `task_inventory_items#update` are core's actions
+re-implemented with the revision passed on; compare them. Dialogs post to the `update_url` / `stock_url` they were given. Protocol
+"replace" (`Protocol#destroy_contents`) removes items with `my_module.my_module_repository_rows.destroy_all`. Assignments and item
+links are removed with callbacks only (the check scans for `delete_all`). Discarded inventories are emptied by
+`RepositoryBase#destroy_discarded` (delayed_job, in the same database). `StockGate.respond` clears `@_response_body` (Rails 8.1).
+The message script needs XHR-based axios and `HelperModule.flashAlertMsg`; without it a refused save shows core's generic error.
+One core edit: new storage boxes default to 10x10 (`app/javascript/vue/storage_locations/modals/new_edit.vue`).
+
+The item mentions rely on core as follows; run `test/item_mentions_check.rb` after an upgrade. Texts with mentions are
+`my_modules.description`, `step_texts.text` and `result_texts.text`, written with callbacks (exceptions are repaired nightly); the token
+pattern is `SmartAnnotations::TagToHtml::ITEMS_REGEX`; steps and results are destroyed child first; results are discarded
+(`Discard::Model`), and `MyModule#results` leaves discarded ones out, so the add-on destroys those before the task. `TeamImporter`:
+`import_from_dir`, `import_experiment_template_from_dir`, `update_smart_annotations`, `update_smart_annotations_in_project`,
+`update_annotation` and the `@..._mappings` hashes. Pages: `#stepContainer<id>`, `#stepBody<id>`, `.result-wrapper[data-id]`,
+`#resultBody<id>`, the text block's `data-e2e` ending in `-textElement<id>`, the archive page's `mode`, `step_id`, `result_id`.
+Core edit: `app/javascript/vue/repository_item_sidebar/RepositoryItemSidebar.vue` (empty `#obt-item-panel`, event `obt:item-card`, and
+only the answer to the latest request fills the card).
+
+Recorded uses, monitoring and reports: `RepositoryStockValue` (`amount`, `low_stock_threshold`, private
+`send_low_stock_notification`, which is replaced), `RepositoryLedgerRecord` (`my_module_references`), `MyModuleRepositoryRow#consume_stock`,
+`StorageLocationRepositoryRow` (`Discard::Model`, `metadata.position`), `LowStockNotification.send_notifications` and its parameters, `BaseNotification`
+(`subtype` `item_low_stock_reminder` must exist in `NotificationExtends::NOTIFICATIONS_GROUPS`), `Rufus::Scheduler.singleton` in the worker, the
+layout `fluid`, `RepositoryCell.create_with_value!`, `PermissionExtends`, `team_assignments` / `user_assignments` of projects, experiments, tasks and inventories.
+
+Also `RepositoryRowsController#show` (`CardTeam` in `where_used.rb`: the card opens in the task's team), `StorageLocationsController#update` / `#move`
+with `check_read_permissions` and `check_manage_permissions`, and the columns named `Status` and `Move_By`.
+Core edits: `RepositoryStockValue#data_different?` (a REST change of only `low_stock_threshold` is saved) and the `catch` of `updateConsume` in
+`app/javascript/vue/my_module/assigned_items/repository.vue` (opens `obtUses.returned` for the answer `obt_return`; `uses.js` is
+loaded by an override of `my_modules/_header`).
 
 The storage slot guard (`storage_slots.rb` + the `obt_storage_slot_unique` index) relies on core's
 `storage_location_repository_rows` table (`storage_location_id`, `metadata` jsonb with `position` = `[column, row]`,

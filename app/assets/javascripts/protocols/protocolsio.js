@@ -1,5 +1,5 @@
 /* global animateSpinner PerfectSb initHandsOnTable ProtocolsIndex */
-/* global HelperModule dropdownSelector protocolsIO */
+/* global HelperModule dropdownSelector protocolsIO I18n */
 /* eslint-disable no-use-before-define, no-alert */
 
 var protocolsIO = function() {
@@ -62,9 +62,9 @@ var protocolsIO = function() {
             initLoadProtocolModalPreview();
             animateSpinner($('.protocol-preview-panel'), false);
           },
-          error: function() {
-            // TODO: we should probably show some alert bubble
+          error: function(response) {
             resetPreviewPanel();
+            flashError(response);
             animateSpinner($('.protocol-preview-panel'), false);
           }
         });
@@ -74,8 +74,18 @@ var protocolsIO = function() {
     });
   }
 
+  // Shows the server's message from a failed answer's errors ({ key: text } or [{ key: text }]), else the general one
+  function flashError(response) {
+    var errors = [].concat((response && response.responseJSON && response.responseJSON.errors) || {});
+    var message = Object.values(errors[0] || {})[0];
+    if (typeof message !== 'string') message = I18n.t('errors.general');
+    HelperModule.flashAlertMsg($('<i>').text(message).html(), 'danger'); // flashAlertMsg takes HTML
+  }
+
   // Resets preview to the default state
   function resetPreviewPanel() {
+    // nothing is previewed: "Convert" must not take the protocol previewed before
+    $('.convert-protocol').attr('disabled', true);
     $('.empty-preview-panel').show();
     $('.full-preview-panel').hide();
   }
@@ -90,8 +100,11 @@ var protocolsIO = function() {
   // Handle clicks on Load more protocols button
   function applyClickCallbackOnShowMoreProtocols() {
     $('.show-more-protocols-btn button').off('click').on('click', function() {
-      $('form.protocols-search-bar #page-id').val($(this).data('next-page-id'));
+      // protocols.io counts page_id from 0 but current_page (and so next-page-id) from 1
+      $('form.protocols-search-bar #page-id').val($(this).data('next-page-id') - 1);
       $('form.protocols-search-bar').submit();
+      // already sent: any other search, also after a failed or unfinished "more", starts at the first page
+      $('form.protocols-search-bar #page-id').val(0);
     });
   }
 
@@ -125,7 +138,7 @@ var protocolsIO = function() {
     $('form.protocols-search-bar').off('ajax:success').off('ajax:error')
       .on('ajax:success', function(evt, data) {
         var listWrapper = $('.list-wrapper');
-        if (data.page_id > 2) {
+        if (data.page_id > 1) {
           // Remove old load more button since we will append a new one
           $('.show-more-protocols-btn').remove();
           $('.list-wrapper').append(data.html);
@@ -145,8 +158,9 @@ var protocolsIO = function() {
         applyClickCallbackOnShowMoreProtocols();
         initLoadProtocolModalPreview();
       })
-      .on('ajax:error', function() {
+      .on('ajax:error', function(evt, response) {
         setDefaultViewState();
+        flashError(response);
       });
   }
 
@@ -159,6 +173,12 @@ var protocolsIO = function() {
 
   function showFormErrors(modal, errors) {
     resetFormErrors(modal);
+
+    // A message instead of errors by field (or no usable answer): shown as text
+    if (!errors || !errors.protocol || typeof errors.protocol === 'string') {
+      modal.find('.general-error > span').text((errors && errors.protocol) || I18n.t('errors.general'));
+      return;
+    }
 
     // AR valdiation errors
     Object.keys(errors.protocol).forEach(function(key) {
@@ -218,7 +238,9 @@ var protocolsIO = function() {
           window.protocolsTable.$refs.table.updateTable();
         },
         error: function(data) {
-          showFormErrors(modal, data.responseJSON.validation_errors);
+          showFormErrors(modal, data.responseJSON && data.responseJSON.validation_errors);
+          // disabled on click (initFormSubmits): let the user correct and retry
+          modal.find('button[data-action=import_protocol]').attr('disabled', false);
         },
         complete: function() {
           animateSpinner(modal, false);
@@ -262,8 +284,8 @@ var protocolsIO = function() {
           initFormSubmits();
           handleFormSubmit(modal);
         },
-        error: function() {
-          HelperModule.flashAlertMsg('Server error', 'danger');
+        error: function(response) {
+          flashError(response);
         },
         complete: function() {
           animateSpinner(null, false);

@@ -1,0 +1,352 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Item card panel "Where used" (GET /obt/items/:id/where_used) and the highlight of a mention (?obt_item=<id>-<base62>&obt_text=<id>).
+    Everything is written with textContent. Runs once per full page load (Turbolinks keeps the listeners). %>
+<%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false' })
+  (function () {
+    if (window.__obtWhereUsed) return;
+    window.__obtWhereUsed = true;
+    var RED = '#b42318';
+    var latest = 0, running = null;
+
+    function el(tag, text, style) {
+      var e = document.createElement(tag);
+      if (text != null) e.textContent = text;
+      if (style) e.style.cssText = style;
+      return e;
+    }
+    function join(parts) { return parts.filter(Boolean).join(', '); }
+    function link(url, text, color) {
+      var a = el('a', text, 'overflow-wrap:anywhere;' + (color ? 'color:' + color : ''));
+      a.href = url;
+      if (!color) a.className = 'text-sn-science-blue hover:text-sn-science-blue hover:no-underline';
+      return a;
+    }
+
+    function line(l) {
+      var li = el('li', null, 'margin:0 0 8px;list-style:none');
+      var title = join([l.place, l.task]) || 'Unknown';
+      if (l.state === 'deleted') {
+        var d = el('details');
+        d.appendChild(el('summary', title + ' (' + l.what + ' deleted)', 'color:' + RED + ';cursor:pointer;overflow-wrap:anywhere;display:list-item'));
+        if (l.at || l.by) d.appendChild(el('div', 'Last saved: ' + join([l.at || 'date unknown', l.by || 'person unknown'])));
+        d.appendChild(el('div', 'Deleted: ' + join([l.deleted_at || 'date unknown', l.deleted_by || 'person unknown'])));
+        if (l.task_url) d.appendChild(link(l.task_url, 'Open the task'));
+        li.appendChild(d);
+        return li;
+      }
+      li.appendChild(link(l.url, title + (l.state === 'archived' ? ' (' + l.what + ' archived)' : ''), l.state === 'archived' ? RED : null));
+      var more = join([l.text, l.sent_to && 'sent to ' + l.sent_to, l.assigned_at && 'assigned ' + l.assigned_at, l.assigned_by, l.at, l.by, l.comment]);
+      if (more) li.appendChild(el('div', more, 'color:#667085;font-size:12px;overflow-wrap:anywhere;' + (l.undone ? 'text-decoration:line-through' : '')));
+      if (l.undone) li.appendChild(el('div', join(['undone', l.undone.reason === 'mistake' ? 'recorded by mistake' : 'went back unused', l.undone.at, l.undone.by]), 'color:#667085;font-size:12px'));
+      return li;
+    }
+
+    // "Monitor stock": the only thing on the panel a person can change.
+    function monitor(id, m) {
+      var box = el('div', null, 'margin:24px 0 0'), label = el('label', null, 'display:flex;gap:8px;align-items:center;font-weight:600;margin:0'), i = el('input');
+      var info = el('div', null, 'color:#667085;font-size:12px'); info.setAttribute('role', 'status');
+      function say(s) { i.checked = s.on; info.textContent = (s.on ? 'Low-stock alert and weekly check are on.' : 'No alert, no weekly check, the amount of a use is optional.') + (s.by ? ' Changed ' + join([s.at, s.by]) + '.' : ''); }
+      i.type = 'checkbox'; label.appendChild(i); label.appendChild(el('span', 'Monitor stock')); box.appendChild(label); box.appendChild(info); say(m);
+      i.addEventListener('change', function () {
+        i.disabled = true;
+        fetch('/obt/items/' + id + '/monitoring', { method: 'PATCH', credentials: 'same-origin', body: JSON.stringify({ monitored: i.checked }), headers: {
+          'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' } })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function (s) { m = s; say(s); }, function () { say(m); info.textContent = 'Not saved. Try again.'; })
+          .then(function () { i.disabled = false; });
+      });
+      return box;
+    }
+
+    // "In use" (in_use.rb): mark an opened bottle; the Owner is asked weekly whether it is still in use.
+    function post(url, body) {
+      return fetch(url, { method: 'POST', credentials: 'same-origin', body: JSON.stringify(body), headers: {
+        'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.status === 403) throw new Error('You may not change this item.');
+            if (!r.ok) throw new Error(j.obt_message || 'Not saved. Try again.');
+            return j;
+          });
+        });
+    }
+    // The answer of the last action, kept for 15 s: the card reloads right after it and redraws this panel.
+    var inUseNote = null;
+    function inUse(id, s) {
+      var box = el('div', null, 'margin:24px 0 0'); box.id = 'obt-in-use';
+      var info = el('div', null, 'color:#667085;font-size:12px;margin:4px 0 0'); info.setAttribute('role', 'status');
+      var busy = false, asking = false, asked = 0;
+      function note() { return inUseNote && inUseNote.id === id && Date.now() - inUseNote.at < 15000 ? inUseNote.text : ''; }
+      function finishQuestion() {
+        var a = s.finish_takes;   // decided by the server on the exact amount
+        if (a == null) return 'Finished: clear the mark? (Its stock is not tracked.)';
+        if (a === 'one') return 'Finished: take 1 off the stock (now ' + s.stock + ') and clear the mark?';
+        if (a === 'rest') return 'Finished: set the stock to 0 (now ' + s.stock + ') and clear the mark?';
+        return 'Finished: clear the mark? (The stock is already ' + s.stock + '.)';
+      }
+      function paint(state, message) {
+        s = state; asking = false; busy = false;
+        if (message != null) inUseNote = { id: id, text: message, at: Date.now() };
+        box.replaceChildren(el('div', 'In use', 'font-weight:600'));
+        var line = s.on ? 'In use since ' + s.since + (s.by ? ' by ' + s.by : '') + '.' + (s.confirmed_on ? ' Last confirmed ' + join([s.confirmed_on, s.confirmed_by]) + '.' : '')
+                        : 'Not marked in use.';
+        box.appendChild(el('div', line, 'margin:4px 0 8px'));
+        if (s.editable) {
+          var row = el('div', null, 'display:flex;gap:8px;flex-wrap:wrap');
+          if (s.on && s.by && !s.by_is_you) {   // someone else's open bottle: take it over (owner 2026-12-28)
+            row.appendChild(button('Take over (I’m using it now)', function () {
+              var take = null, extra = null;
+              if (s.owner_column && !s.owner_is_you) {
+                take = el('input'); take.type = 'checkbox'; take.id = 'obt-in-use-owner-' + id;
+                extra = el('label', null, 'display:flex;gap:8px;align-items:center;margin:6px 0;font-weight:400'); extra.htmlFor = take.id; extra.appendChild(take);
+                extra.appendChild(el('span', 'Make me the Owner (now: ' + (s.owner || 'no Owner') + ')'));
+              }
+              ask('Take over this bottle from ' + s.by + '? It stays in use since ' + s.since + '; ' + s.by + ' is told.', 'Take over',
+                  function () { act({ act: 'take_over', since: s.since, by: s.by, take_owner: !!(take && take.checked) }); }, extra);
+            }));
+          }
+          if (s.on) {
+            row.appendChild(button('Still using', function () { act({ act: 'still_using', since: s.since }); }));
+            row.appendChild(button('Finished', function () { ask(finishQuestion(), 'Finished', function () { act({ act: 'finished', since: s.since, stock_revision: s.stock_revision }); }); }));
+          } else {
+            row.appendChild(button('Mark in use', function () {
+              var take = null, extra = null;
+              if (s.owner_column && !s.owner_is_you) {
+                take = el('input'); take.type = 'checkbox'; take.id = 'obt-in-use-owner-' + id;
+                extra = el('label', null, 'display:flex;gap:8px;align-items:center;margin:6px 0;font-weight:400'); extra.htmlFor = take.id; extra.appendChild(take);
+                extra.appendChild(el('span', 'Make me the Owner (now: ' + (s.owner || 'no Owner') + ')'));
+              }
+              ask('Mark this item in use from today?', 'Mark in use', function () { act({ act: 'mark', take_owner: !!(take && take.checked) }); }, extra);
+            }));
+          }
+          box.appendChild(row);
+        }
+        if (s.history && s.history.length) {   // every mark, "still using", reminder and finish, newest first
+          var d = el('details', null, 'margin:8px 0 0;font-size:12px;color:#667085'); d.appendChild(el('summary', 'History (' + s.history.length + ')', 'cursor:pointer'));
+          var ul = el('ul', null, 'margin:4px 0 0;padding-left:16px');
+          s.history.slice().reverse().forEach(function (h) { ul.appendChild(el('li', join([h.on, h.what, h.by]))); });
+          d.appendChild(ul); box.appendChild(d);
+        }
+        box.appendChild(info); info.textContent = note();
+      }
+      function ask(question, yes, run, extra) {
+        asking = true;
+        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid #d0d5dd;border-radius:4px');
+        area.appendChild(el('div', question));
+        if (extra) area.appendChild(extra);
+        var go = button(yes, function () { run(); }), no = button('Cancel', function () { paint(s); });
+        go.className = 'btn btn-primary'; area.appendChild(go); no.style.marginLeft = '8px'; area.appendChild(no);
+        box.replaceChildren(el('div', 'In use', 'font-weight:600'), area, info); go.focus();
+      }
+      function act(body) {
+        if (busy) return;
+        busy = true; box.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        post('/obt/items/' + id + '/in_use', body).then(function (j) {
+          paint(j.card, j.message || 'Saved.');
+          if (j.row && j.row.data) { if (window.repositoryAssignTable) window.repositoryAssignTable.updateRowData(j.row.data); else if (window.repositoryTable) window.repositoryTable.updateRowData(j.row.data); }
+          var card = window.repositoryItemSidebarComponent; if (card && card.reload) card.reload();   // its columns and stock; it then redraws this panel
+        }, function (e) { paint(s, e.message); });
+      }
+      paint(s);
+      box.refresh = function () {   // after an edit on the card; never over an open question or a save
+        if (busy || asking) return;
+        var mine = ++asked;
+        fetch('/obt/items/' + id + '/in_use', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (st) { if (st && mine === asked && box.isConnected && !busy && !asking) paint(st); }, function () {});
+      };
+      return box;
+    }
+
+    // Containers by size (owner 2026-12-28: "8 x 1 L bottles, 10 x 100 mL, 100 x 10 mL - it should not collapse them") and
+    // "Make aliquots": containers of the source become aliquots of one size in that size's own row (aliquots.rb).
+    function aliquots(id, a) {
+      var box = el('div', null, 'margin:24px 0 0');
+      function paint(state, message) {
+        a = state;
+        box.replaceChildren(el('div', 'Containers', 'font-weight:600'));
+        var ul = el('ul', null, 'margin:4px 0 8px;padding-left:16px');
+        a.lines.forEach(function (l) {
+          var li = el('li', null, l.this ? 'font-weight:600' : '');
+          li.appendChild(el('span', l.stock + ' '));
+          li.appendChild(l.this ? el('span', l.name) : link(l.url, l.name));
+          ul.appendChild(li);
+        });
+        box.appendChild(ul);
+        if (a.can_make) box.appendChild(button('Make aliquots', form));
+        var note = el('div', message || '', 'color:#667085;font-size:12px;margin:4px 0 0'); note.setAttribute('role', 'status'); box.appendChild(note);
+      }
+      function field(type, value, width, label) {
+        var i = el('input'); i.type = type; i.value = value; i.style.width = width; i.className = 'sci-input-field'; i.setAttribute('aria-label', label); return i;
+      }
+      function pick(options, chosen, label) {
+        var s = el('select'); s.className = 'sci-input-field'; s.setAttribute('aria-label', label);
+        options.forEach(function (o) { var opt = el('option', o[1]); opt.value = o[0]; if (String(o[0]) === String(chosen)) opt.selected = true; s.appendChild(opt); });
+        return s;
+      }
+      function form() {
+        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid #d0d5dd;border-radius:4px;display:flex;flex-direction:column;gap:6px');
+        var used = field('number', '1', '72px', 'Source containers used'), count = field('number', '10', '80px', 'Number of aliquots');
+        var size = field('text', '', '80px', 'Size of one aliquot'), unit = pick(a.size_units.map(function (u) { return [u, u]; }), 'mL', 'Size unit');
+        var container = pick(a.units, a.default_unit, 'Container of the aliquots');
+        var r1 = el('div', null, 'display:flex;gap:6px;align-items:center;flex-wrap:wrap');
+        r1.append(el('span', 'Use'), used, el('span', 'of ' + a.source + ' (now ' + a.source_stock + ')'));
+        var r2 = el('div', null, 'display:flex;gap:6px;align-items:center;flex-wrap:wrap');
+        r2.append(el('span', 'to make'), count, el('span', 'x'), size, unit, el('span', 'aliquots, in'), container);
+        var go = button('Make aliquots', function () {
+          go.disabled = true;
+          post('/obt/items/' + a.source_id + '/aliquots', { used: used.value, count: count.value, size: size.value, size_unit: unit.value, unit_id: container.value, stock_revision: a.source_revision })
+            .then(function (j) {
+              paint(j.aliquots, j.message);
+              var card = window.repositoryItemSidebarComponent; if (card && card.reload) card.reload();
+              if (window.repositoryTable && window.repositoryTable.reloadTable) window.repositoryTable.reloadTable();
+            }, function (e) { go.disabled = false; msg.textContent = e.message; });
+        });
+        go.className = 'btn btn-primary';
+        var no = button('Cancel', function () { paint(a); });
+        var msg = el('div', '', 'color:' + RED + ';font-size:12px'); msg.setAttribute('role', 'alert');
+        var r3 = el('div', null, 'display:flex;gap:8px'); r3.append(go, no);
+        area.append(r1, r2, r3, msg);
+        box.replaceChildren(el('div', 'Containers', 'font-weight:600'), area); size.focus();
+      }
+      paint(a);
+      return box;
+    }
+
+    function draw(panel, data) {
+      panel.replaceChildren();
+      if (data.vials && window.obtVials) panel.appendChild(window.obtVials.section(data.vials));
+      if (data.monitoring) panel.appendChild(monitor(data.item_id, data.monitoring));
+      if (data.in_use) panel.appendChild(inUse(data.item_id, data.in_use));
+      if (data.aliquots) panel.appendChild(aliquots(data.item_id, data.aliquots));
+      panel.appendChild(el('div', 'Where used', 'font-size:18px;font-weight:600;margin:24px 0 12px'));
+      var recall = link('/obt/items/' + data.item_id + '/recall', 'Recall report'); recall.target = '_blank'; recall.rel = 'noopener'; panel.appendChild(recall);
+      var weekly = link('/obt/audit', 'Weekly inventory check'); weekly.target = '_blank'; weekly.rel = 'noopener'; weekly.style.marginLeft = '16px'; panel.appendChild(weekly);
+      if (data.warning) panel.appendChild(el('div', data.warning, 'color:' + RED + ';margin:0 0 12px'));
+      var cut = false;
+      [['Used', data.used], ['Assigned', data.assigned], ['Mentioned', data.mentioned]].forEach(function (pair) {
+        panel.appendChild(el('div', pair[0] + ' (' + pair[1].total + ')', 'font-weight:600;margin:12px 0 6px'));
+        var ul = el('ul', null, 'margin:0;padding:0');
+        pair[1].lines.forEach(function (l) { ul.appendChild(line(l)); });
+        panel.appendChild(ul);
+        if (pair[1].lines.length < pair[1].total) cut = true;
+      });
+      if (cut) panel.appendChild(button('Show all', function () { load(panel, true); }));
+    }
+    function button(text, run) {
+      var b = el('button', text);
+      b.type = 'button'; b.className = 'btn btn-light';
+      b.addEventListener('click', run);
+      return b;
+    }
+
+    function load(panel, all) {
+      var mine = ++latest;
+      if (running) running.abort();
+      running = new AbortController();
+      if (!all) panel.replaceChildren(el('div', 'Loading where used...', 'color:#667085;margin-top:24px'));
+      var current = function () { return mine === latest && panel.isConnected; };
+      fetch('/obt/items/' + encodeURIComponent(panel.dataset.itemId) + '/where_used' + (all ? '?all=1' : ''),
+            { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: running.signal })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) { if (current()) draw(panel, data); })
+        .catch(function () {
+          if (!current()) return;
+          panel.replaceChildren(el('div', 'Could not load where this item was used.', 'margin:24px 0 6px'), button('Retry', function () { load(panel, all); }));
+        });
+    }
+    document.addEventListener('obt:item-card', function (e) {
+      var panel = document.getElementById('obt-item-panel');
+      if (!panel || !panel.dataset.itemId) return;
+      if (e.detail !== 'changed') load(panel, false);
+      else {   // an edit on the card: only the vials and the In use state depend on it
+        if (window.obtVials) window.obtVials.refresh(panel.dataset.itemId);
+        var u = document.getElementById('obt-in-use'); if (u && u.refresh) u.refresh();
+      }
+    });
+
+    // Notes-only window: it has no item card, so item links open the inventory page in a new tab.
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a.record-info-link');
+      if (!a || !document.getElementById('obt-popout-strip') || a.origin !== window.location.origin) return;
+      var m = /^\\/repositories\\/(\\d+)\\/repository_rows\\/(\\d+)/.exec(a.pathname);
+      if (!m) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      window.open('/repositories/' + m[1] + '?landing_page=true&row_id=' + m[2], '_blank', 'noopener');
+    }, true);
+
+    // ---- outline the mention a panel link leads to ----
+    var stop = null;
+    function shown(e) { return !!e && e.getClientRects().length > 0; }
+    function highlight() {
+      if (stop) stop();
+      var q = new URLSearchParams(window.location.search);
+      var item = /^(\\d+)-([0-9a-zA-Z]{1,12})$/.exec(q.get('obt_item') || '');
+      if (!item) return;
+      var text = /^\\d+$/.test(q.get('obt_text') || '') ? q.get('obt_text') : null;
+      var parent = q.get('step_id') ? ['#stepContainer', '#stepBody', q.get('step_id')] : ['.result-wrapper', '#resultBody', q.get('result_id')];
+      if (text && !/^\\d+$/.test(parent[2] || '')) return;
+      var done = null, late = false, observer, timer, fallback;
+      stop = function () { observer.disconnect(); clearTimeout(timer); clearTimeout(fallback); stop = null; };
+
+      function block() {
+        var notes = document.getElementById('obt-notes-body'), toggle = document.querySelector('#obt-notes-root [data-obt="toggle"]');
+        if (!text && notes && notes.hidden && toggle) toggle.click();
+        var plain = !text && !notes && document.querySelector('.my-module-description[data-e2e="e2e-IF-task-notes"]');   // collaborative Notes off
+        if (plain) {
+          var opener = document.querySelector('[data-e2e="e2e-BT-task-notes-visibilityToggle"]');
+          if (plain.style.maxHeight === '0px' && opener && !block.opened) { block.opened = true; opener.click(); }
+          return plain;
+        }
+        if (!text) return ['#obt-editor', '#obt-fallback'].map(function (s) { return document.querySelector(s); }).filter(shown)[0] || null;
+        var box = document.querySelector(parent[0] + (parent[0][0] === '#' ? parent[2] : '[data-id="' + parent[2] + '"]'));
+        var body = document.querySelector(parent[1] + parent[2]);
+        if (body && !body.classList.contains('in') && !body.classList.contains('collapsing')) window.jQuery(body).collapse('show');
+        return box && box.querySelector('.content__text-container[data-e2e$="-textElement' + text + '"]');
+      }
+      function mention(box) {
+        return Array.prototype.filter.call(box.querySelectorAll('.obt-mention[data-kind="item"], a[href]'), function (e) {
+          if (!shown(e)) return false;
+          if (e.classList.contains('obt-mention')) return e.dataset.id === item[2];
+          var href = e.getAttribute('href');
+          try { href = decodeURIComponent(href); } catch (x) { /* a stray % in some other link */ }
+          return new RegExp('/repository_rows/' + item[1] + '(?![0-9])').test(href) || new RegExp('~rep_item~' + item[2] + '(?![0-9a-zA-Z])').test(href);
+        })[0];
+      }
+      function token(box) {
+        var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) if (walk.currentNode.data.indexOf('~rep_item~' + item[2] + ']') >= 0) return walk.currentNode.parentElement;
+        return null;
+      }
+      function mark(e) {
+        e.scrollIntoView({ block: 'center' });
+        e.style.outline = '3px solid #f79009'; e.style.outlineOffset = '2px';
+        setTimeout(function () { e.style.outline = ''; e.style.outlineOffset = ''; }, 4000);
+      }
+      function look() {
+        if (done && done.isConnected && shown(done)) return;      // the editor may still replace the read-only view: then look again
+        var box = block();
+        if (!shown(box)) return;
+        var hit = mention(box);
+        // tokens in steps and results become links only once they are on screen: bring the paragraph with the token there first
+        if (!hit) {
+          var raw = text && token(box);
+          if (raw && look.scrolled !== raw) { look.scrolled = raw; raw.scrollIntoView({ block: 'center' }); }
+          if (late && !done) { mark(box); stop(); }               // the text is there but shows no such link (e.g. just edited)
+          return;
+        }
+        done = hit;
+        mark(hit);
+        if (text) stop();
+      }
+      observer = new MutationObserver(function () { requestAnimationFrame(function () { if (stop) look(); }); });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+      timer = setTimeout(function () { if (stop) stop(); }, 60000);
+      fallback = setTimeout(function () { late = true; if (stop) look(); }, 15000);
+      look();
+    }
+    document.addEventListener('turbolinks:load', highlight);
+    document.addEventListener('turbolinks:before-visit', function () { if (stop) stop(); });
+  })();
+JS
+%>

@@ -100,10 +100,13 @@ module OpenbenchTaskLayout
         end
         # mention notification intents: users mentioned now but not in the previously PUBLISHED note (on the first commit: the description
         # being replaced, so converting a note never re-notifies its existing mentions); written in this same transaction
-        mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| (Base62.decode(b) rescue nil) }.uniq
-        previous = doc.persisted? && !doc.mentioned_user_ids.nil? ? doc.mentioned_user_ids : current.scan(/\[@[^~\]]*~([0-9a-zA-Z]+)\]/).flatten.filter_map { |b| (Base62.decode(b) rescue nil) }
+        mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| OpenbenchTaskLayout.db_id(b) }.uniq
+        previous = doc.persisted? && !doc.mentioned_user_ids.nil? ? doc.mentioned_user_ids : current.scan(/\[@[^~\]]*~([0-9a-zA-Z]+)\]/).flatten.filter_map { |b| OpenbenchTaskLayout.db_id(b) }
         newly = mentioned - previous
-        OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }   # the ONLY allowed description writer
+        # the sync server names the last person who changed the document (item_mentions.rb records them); unknown if it does not
+        StockGate.as_job(params[:last_editor_id].to_s[/\A[1-9]\d{0,18}\z/]&.to_i) do
+          OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }   # the ONLY allowed description writer
+        end
         NoteImages.claim!(task, task.description.to_s)   # images this note shows are kept for good (note_images.rb)
         doc.assign_attributes(ydoc: state, generation: doc.generation + 1, mirrored_digest: digest(task.description.to_s),
                               schema_fp: params[:schema_fp].to_s.first(32).presence, mentioned_user_ids: mentioned)
@@ -198,7 +201,7 @@ module OpenbenchTaskLayout
       html = sanitize_input(params.require(:html).to_s).to_str
       return render(json: { error: 'too_large' }, status: :payload_too_large) if html.length > ::Constants::RICH_TEXT_MAX_LENGTH
 
-      mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| (Base62.decode(b) rescue nil) }.uniq
+      mentioned = Array(params[:mentioned_users]).map(&:to_s).grep(/\A[0-9a-zA-Z]{1,12}\z/).filter_map { |b| OpenbenchTaskLayout.db_id(b) }.uniq
       result = nil
       ::MyModule.transaction do
         task = ::MyModule.lock.find_by(id: params[:id])
@@ -223,7 +226,7 @@ module OpenbenchTaskLayout
 
         NoteVersion.create!(my_module: task, kind: 'before_restore', content: current, generation: doc.generation, ydoc: doc.ydoc,
                             created_at: Time.current)
-        OpenbenchTaskLayout.with_note_writer { task.update!(description: html) }
+        StockGate.as_job(actor.id) { OpenbenchTaskLayout.with_note_writer { task.update!(description: html) } }
         raise RestoreMismatch unless task.reload.description.to_s == v.content   # exact, on the PERSISTED bytes
         NoteImages.claim!(task, task.description.to_s)
 

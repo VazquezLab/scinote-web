@@ -4,5 +4,6 @@ json.stock_url update_repository_stock_repository_repository_row_url(@repository
 json.repository_row_name @repository_row.name
 json.stock_value do
   json.decimals @repository_column.metadata['decimals']
+  json.input_decimals Constants::REPOSITORY_STOCK_MAX_DECIMALS
   json.units @repository_column.repository_stock_unit_items.pluck(:id, :data)
 end

@@ -250,11 +250,7 @@ class RepositoryRow < ApplicationRecord
 
   def row_consumption(stock_consumption)
     if repository_stock_cell.present?
-      consumed_stock = number_with_precision(
-        stock_consumption || 0,
-        precision: (repository.repository_stock_column.metadata['decimals'].to_i || 0),
-        strip_insignificant_zeros: true
-      )
+      consumed_stock = RepositoryStockValue.format_amount(stock_consumption || 0)
       "#{consumed_stock} #{repository_stock_value&.repository_stock_unit_item&.data}"
     else
       '-'

@@ -1,0 +1,108 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Spreadsheet preview in the file viewer. Core puts the viewer's HTML into #filePreviewModal .modal-content (sitewide/file_preview.js,
+    also for the gallery arrows); a MutationObserver on that static element reacts after the HTML is in place. It reads the file's id
+    from the "File ID" field (FL<id>, always shown), asks /obt/files/:id/sheet_preview, and on a table loads the grid pack once and
+    replaces the viewer's preview area. 204 = leave core's viewer as it is (not a spreadsheet, WOPI or PDF preview). The grid is
+    destroyed when the content changes, the modal closes, or Turbolinks caches the page. All text is set with textContent. %>
+<style>
+  #filePreviewModal .file-preview-container.obt-sheet-host { display: block; text-align: left; height: auto; padding: 0; }
+  #filePreviewModal .file-preview-container.obt-sheet-host.processing { background: none; }
+  /* the viewer's body is see-through (made for images over the dimmed page): the table gets its own white panel */
+  .obt-sheet { display: flex; flex-direction: column; gap: 8px; width: 100%; height: min(72vh, 900px); background: #fff; padding: 12px 16px;
+               border-radius: 4px; box-sizing: border-box; }
+  .obt-sheet__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .obt-sheet__tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .obt-sheet__tab--on { border-color: var(--sn-blue, #104da9) !important; font-weight: 600; }
+  .obt-sheet__toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
+  .obt-sheet__info { color: #667085; font-size: 12px; min-height: 16px; }
+  .obt-sheet--message { height: auto; }
+  .obt-sheet__grid { flex: 1 1 auto; min-height: 240px; width: 100%; }
+  .obt-sheet__n { color: #667085; }
+</style>
+<%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false' })
+  (function () {
+    if (window.__obtSheetPreview) return;
+    window.__obtSheetPreview = true;
+    var PACK = #{asset_path('obt_sheet_preview.js').to_json};
+    var current = null, asked = 0, packLoading = null;
+
+    function stop() { asked += 1; if (current) { try { current.destroy(); } catch (e) {} current = null; } }
+    function loadPack() {
+      if (window.obtSheetPreview) return Promise.resolve();
+      if (packLoading) return packLoading;
+      packLoading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = PACK; s.async = true;
+        s.onload = function () { resolve(); };
+        s.onerror = function () { packLoading = null; reject(new Error('pack')); };
+        document.head.appendChild(s);
+      });
+      return packLoading;
+    }
+    function fileId(content) {
+      var fields = content.querySelectorAll('.file-metadata-field .text-sn-grey');
+      for (var i = 0; i < fields.length; i++) {
+        var m = /^FL(\\d+)$/.exec((fields[i].textContent || '').trim());
+        if (m) return m[1];
+      }
+      return null;
+    }
+    function check(content) {
+      stop();
+      var box = content.querySelector('.file-preview-container');
+      if (!box || box.querySelector('.wopi-file-preview, .pdf-viewer, iframe')) return;
+      var id = fileId(content);
+      if (!id) return;
+      var mine = asked, url = '/obt/files/' + id + '/sheet_preview';
+      // a spreadsheet by its name: say at once that the table is coming (the icon alone looked like "no preview"); core's view
+      // comes back if the file is not shown as a table after all
+      var name = ((content.querySelector('.modal-header .file-name') || {}).textContent || '').trim().toLowerCase();
+      var original = null;
+      if (/\.(csv|tsv|txt|xlsx)$/.test(name)) {
+        original = Array.prototype.slice.call(box.childNodes);
+        var wait = document.createElement('div'), waitText = document.createElement('div');   // the table's own white panel, so nothing jumps
+        wait.className = 'obt-sheet'; waitText.className = 'obt-sheet__info'; waitText.setAttribute('role', 'status');
+        waitText.textContent = 'Loading the table…'; wait.appendChild(waitText);
+        box.classList.add('obt-sheet-host'); box.replaceChildren(wait);
+      }
+      var restore = function () { if (original && mine === asked && document.body.contains(box)) { box.classList.remove('obt-sheet-host'); box.replaceChildren.apply(box, original); } };
+      fetch(url + '?sheet=0', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) {
+          if (r.status === 204 || r.status === 403 || r.status === 404) { restore(); return null; }
+          return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+        })
+        .then(function (res) {
+          if (!res || mine !== asked || !document.body.contains(box)) return;
+          box.classList.add('obt-sheet-host');
+          box.classList.remove('processing');
+          if (!res.ok) {
+            var msg = document.createElement('div'), msgText = document.createElement('div');
+            msg.className = 'obt-sheet obt-sheet--message'; msgText.className = 'obt-sheet__info'; msgText.setAttribute('role', 'status');
+            msgText.textContent = res.j.error || 'Could not read this file as a table. Download it to open it.';
+            msg.appendChild(msgText); box.replaceChildren(msg);
+            if (original) original.forEach(function (n) { box.appendChild(n); });
+            return;
+          }
+          return loadPack().then(function () {
+            if (mine !== asked || !document.body.contains(box)) return;
+            current = window.obtSheetPreview.mount(box, url, res.j);
+          });
+        })
+        .catch(function () { restore(); /* the viewer stays as core made it */ });
+    }
+    function watch() {
+      var content = document.querySelector('#filePreviewModal .modal-content');
+      if (!content || content.__obtSheetWatched) return;
+      content.__obtSheetWatched = true;
+      new MutationObserver(function (records) {
+        // only core's replacement of the whole content (.html()), not changes inside the grid
+        if (records.some(function (r) { return r.target === content; })) check(content);
+      }).observe(content, { childList: true });
+      if (window.jQuery) window.jQuery(document).on('hidden.bs.modal', '#filePreviewModal', stop);
+    }
+    document.addEventListener('turbolinks:load', watch);
+    document.addEventListener('turbolinks:before-cache', stop);
+    if (document.readyState !== 'loading') watch(); else document.addEventListener('DOMContentLoaded', watch);
+  })();
+JS
+%>

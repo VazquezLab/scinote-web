@@ -61,6 +61,10 @@ old="$(current_release)"
 [ "$new" != "$old" ] || die "$name is already current"
 
 # ---- preflight (nothing changes yet)
+# the pre-upgrade backup dumps the running database: on a stopped instance it used to fail at pg_dump (then roll back) - say so first.
+# Ask the database itself: after stopping the target its unit can still report active while nothing accepts connections.
+"$APPTAINER_BIN" "${AX[@]}" --no-home --pwd / "$(image_for PG "$old")" pg_isready -q -h 127.0.0.1 -p "$PG_PORT" ||
+  die "the database is not answering on port $PG_PORT: start the instance first with systemctl --user start scinote@$INSTANCE.target, then run the upgrade again"
 [ -f "$new/RELEASE" ] || die "no release $new (build-release.sh or promote-release.sh first)"
 verify_tree "$new" || die "release $name does not match its manifest"
 verify_release_images "$new" || die "images of $name do not verify"

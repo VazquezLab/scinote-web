@@ -25,6 +25,24 @@ Deface::Override.new(
   partial: 'openbench_task_layout/notes_panel'
 )
 
+# "Items used" below Notes: recorded uses of inventory items.
+Deface::Override.new(
+  virtual_path: 'my_modules/protocols',
+  name: 'openbench_task_item_uses',
+  insert_after: '#myModuleShow',
+  partial: 'openbench_task_layout/item_uses',
+  sequence: { before: 'openbench_task_notes_panel' }
+)
+
+# uses.js on every task page: "Assigned items" opens its form "Where is it now?" (core component assigned_items/repository.vue).
+# Not in my_module_repositories/index itself: Deface breaks the Vue attributes (`:can-assign`) of any template it touches.
+Deface::Override.new(
+  virtual_path: 'my_modules/_header',
+  name: 'openbench_task_uses_script',
+  insert_after: 'div.my-module-header',
+  partial: 'openbench_task_layout/uses_script'
+)
+
 # Task header: the Navigator opener becomes a native, keyboard-operable button (core binds its click by class, so behavior is unchanged).
 # aria-expanded: "false" is right whenever the button is shown (core hides it while the pane is open); float-nav.js keeps it in sync.
 Deface::Override.new(

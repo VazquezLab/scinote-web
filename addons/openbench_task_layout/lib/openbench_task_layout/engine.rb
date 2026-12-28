@@ -43,22 +43,56 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::InventoryImport.install!
     end
 
-    # Stale Consume dialogs on Assigned Items re-checked against the locked balance (see stock_consumption.rb).
+    # Inventory guards, always on: stale stock writes refused, consumed items stay assigned, anything with stock history stays
+    # undeletable, removed links recorded (stock_gate.rb, stock_guards.rb, stock_consumption.rb, delete_guards.rb, link_history.rb).
     config.to_prepare do
-      require_relative 'stock_consumption'
+      %w(stock_gate stock_guards stock_consumption item_uses delete_guards link_history item_owner).each { |file| require_relative file }
+      OpenbenchTaskLayout::StockGate.install!
+      OpenbenchTaskLayout::ItemOwner.install! # before StockGuards: its create hook then runs inside StockGate.service
+      OpenbenchTaskLayout::StockGuards.install!
       OpenbenchTaskLayout::StockConsumption.install!
+      OpenbenchTaskLayout::DeleteGuards.install!
+      OpenbenchTaskLayout::LinkHistoryHooks.install!
+    end
+
+    # Which note mentions which item, and the item card's "Where used" panel (item_mentions.rb, where_used.rb).
+    config.to_prepare do
+      %w(item_mentions vials where_used).each { |file| require_relative file }
+      OpenbenchTaskLayout::ItemMentions.install!
+      ::RepositoryRowsController.prepend(OpenbenchTaskLayout::CardTeam) unless ::RepositoryRowsController < OpenbenchTaskLayout::CardTeam
+    end
+
+    # "Monitor stock" and the low-stock alert, the daily -80 C check, the recall report and the weekly check.
+    config.to_prepare do
+      %w(monitoring minus80 in_use aliquots reports/recall reports/audit).each { |file| require_relative file }
+      OpenbenchTaskLayout::Monitoring.install!
+    end
+
+    # Nightly repair, daily -80 C check and weekly check, in the process that runs core's own scheduler (config/initializers/scheduler.rb).
+    config.after_initialize do
+      if ENV['SCINOTE_SCHEDULER_ENABLED'] == 'true'
+        require 'rufus-scheduler'
+        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::InUse, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
+      end
     end
 
     # One kept item per storage grid slot under concurrency (see storage_slots.rb; index from the add-on migration).
     config.to_prepare do
       require_relative 'storage_slots'
       OpenbenchTaskLayout::StorageSlots.install!
+      require_relative 'stock_from_slots' # stock follows the box slots (owner 2026-12-28)
+      OpenbenchTaskLayout::StockFromSlots.install!
     end
 
     # Clean installs (OBT_EXAMPLE_PROJECT=false): no "SciNote Examples" project (see no_example_project.rb).
     config.to_prepare do
       require_relative 'no_example_project'
       OpenbenchTaskLayout::NoExampleProject.install!
+    end
+
+    # CSV / TSV / TXT / XLSX attachments shown as a table in the file viewer (sheet_preview.rb, packs/obt_sheet_preview.js).
+    config.to_prepare do
+      require_relative 'sheet_preview'
     end
 
     # Label templates are enabled: the ZPL preview never falls back to SciNote's AWS Lambda (see label_preview.rb).
@@ -89,6 +123,18 @@ module OpenbenchTaskLayout
         processor = ActiveStorage.variant_processor
         raise "openbench_task_layout: Active Storage must use the :vips variant processor (got #{processor.inspect})" unless processor == :vips
       end
+    end
+
+    # Inventory notices use SciNote's per-user notification settings, which core leaves unset for these groups: unset = not shown in
+    # the app and not mailed, so they reached nobody (found in the agent trial; migrations 20261228020000 and 20261228030000).
+    # Owner 2026-12-28: low stock and -80 C warnings in the app and by email; reminders (in use, take over, weekly check) in their own
+    # group "repository_reminders", in the app only (migration 20261228030000 updates existing users).
+    config.to_prepare do
+      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_stock] = { email: true, in_app: true }
+      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_reminders] = { email: false, in_app: true }
+      groups = ::NotificationExtends::NOTIFICATIONS_GROUPS[:repository]
+      groups[:repository_reminders] = %i(obt_inventory_reminder) unless groups.key?(:repository_reminders)
+      ::NotificationExtends::NOTIFICATIONS_TYPES[:obt_inventory_reminder] ||= { recipients_module: :RepositoryItemRecipients }
     end
 
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list
@@ -135,9 +181,28 @@ module OpenbenchTaskLayout
                                           constraints: { id: /\d+/ }
           post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
                                                        as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
+          get 'vials', to: 'openbench_task_layout/items#vials', format: false, as: :obt_vials
+          get 'items/:id/where_used', to: 'openbench_task_layout/items#where_used', format: false, as: :obt_item_where_used,
+                                      constraints: { id: /\d+/ }
+          patch 'items/:id/monitoring', to: 'openbench_task_layout/items#monitoring', format: false, constraints: { id: /\d+/ }
+          get 'items/:id/in_use', to: 'openbench_task_layout/items#in_use_card', format: false, constraints: { id: /\d+/ }
+          post 'items/:id/in_use', to: 'openbench_task_layout/items#in_use', format: false, constraints: { id: /\d+/ }
+          post 'items/:id/aliquots', to: 'openbench_task_layout/items#aliquots', format: false, constraints: { id: /\d+/ }
+          get 'items/:id/recall', to: 'openbench_task_layout/reports#recall', format: false, as: :obt_item_recall, constraints: { id: /\d+/ }
+          get 'audit', to: 'openbench_task_layout/reports#audit', format: false, as: :obt_audit
+          # recorded uses of inventory items (item_uses.rb)
+          get 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#index', format: false, as: :obt_task_uses, constraints: { id: /\d+/ }
+          get 'tasks/:id/uses/form', to: 'openbench_task_layout/item_uses#form', format: false, constraints: { id: /\d+/ }
+          get 'tasks/:id/free_slots', to: 'openbench_task_layout/item_uses#slots', format: false, constraints: { id: /\d+/ }
+          post 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#create', format: false, constraints: { id: /\d+/ }
+          get 'uses/:use_id/undo_form', to: 'openbench_task_layout/item_uses#undo_form', format: false, constraints: { use_id: /\d+/ }
+          post 'uses/:use_id/undo', to: 'openbench_task_layout/item_uses#undo', format: false, constraints: { use_id: /\d+/ }
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve
+          # the cells of a CSV / TSV / TXT / XLSX attachment for the file viewer's grid (sheet_previews_controller.rb)
+          get 'files/:id/sheet_preview', to: 'openbench_task_layout/sheet_previews#show', format: false, as: :obt_sheet_preview,
+                                         constraints: { id: /\d+/ }
           # images pasted / dropped into Notes become task images (note_images.rb)
           post 'tasks/:id/notes/images', to: 'openbench_task_layout/note_images#create', format: false, as: :obt_note_images,
                                          constraints: { id: /\d+/ }

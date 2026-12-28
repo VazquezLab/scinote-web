@@ -159,14 +159,14 @@ var HelperModule = (function(){
 
   var helpers = {};
 
-  helpers.hideFlashMsg =  function() {
+  helpers.hideFlashMsg =  function(delay) {
     var flash = $('.alert');
     if (flash.length > 0) {
       window.setTimeout(function () {
         flash.fadeTo(500, 0).slideUp(500, function () {
           $(this).remove();
         });
-      }, 3000);
+      }, delay || 3000);
     }
   }
 
@@ -202,9 +202,16 @@ var HelperModule = (function(){
                           '<i class="sn-icon sn-icon-close"></i></button>' +
                       '</div>';
     $('#notifications').html(htmlSnippet);
-    helpers.hideFlashMsg();
+    // An error stays 15 s (or until closed with its x or replaced): a refusal such as "Nothing was saved" must not vanish before it
+    // is read, nor linger after a later save succeeds without a message of its own.
+    helpers.hideFlashMsg(type === 'danger' ? 15000 : 3000);
     helpers.dismissAlert();
   }
+
+  // A later save that succeeds silently (e.g. an inventory cell retried) takes back the error of the failed one.
+  helpers.clearErrorFlash = function() {
+    $('#notifications .alert-danger').remove();
+  };
 
   helpers.showErrorModal = function(title, content) {
     var $modal =  $('#general-error-modal');

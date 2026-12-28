@@ -38,6 +38,7 @@ module OpenbenchTaskLayout
       LISTS = { 'unordered-list-item' => 'ul', 'ordered-list-item' => 'ol' }.freeze
       UNIT_NAME_ONLY = [32, 165].freeze # "Room temperature", "On ice"
       MAX_TABLE_CELLS = 10_000
+      EMOJI = { ':tm:' => '™', ':registered:' => '®', ':copyright:' => '©' }.freeze # others: the name, e.g. ":snowflake:"
 
       class Budget
         def initialize(work = MAX_WORK, output = MAX_OUTPUT)
@@ -354,6 +355,7 @@ module OpenbenchTaskLayout
                  when 'image' then return [[:block, image(data, depth)]]
                  when 'notes', 'safety', 'result' then return [[:block, box(type, data, depth)]]
                  when 'command' then return [[:block, command(data)]]
+                 when 'emoji' then emoji(data)
                  end
           return [[:inline, html]] if html
 
@@ -514,6 +516,12 @@ module OpenbenchTaskLayout
 
           title = str(data['title'])
           "Go to step #{Draft.h(@steps[guid])}#{": #{Draft.h(title)}" if title.present?}"
+        end
+
+        # the text under an emoji is a placeholder character: the meaning is only in its name
+        def emoji(data)
+          name = data.is_a?(Hash) ? str(data['name']) : ''
+          name.empty? ? nil : EMOJI.fetch(name, Draft.h(name))
         end
 
         def command(data)

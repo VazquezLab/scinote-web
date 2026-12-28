@@ -55,6 +55,7 @@ export default {
       return '';
     },
     isBetweenThresholdAndDepleted() {
+      if (this.values.stock_low !== undefined) return this.values.stock_low;
       return Number(this.values.stock_amount) <= Number(this.values.low_stock_threshold)
       && (Number(this.values.stock_amount) > 0);
     }
@@ -100,6 +101,8 @@ export default {
     },
     submitCallback(values) {
       if (values) this.values = values;
+      // The add-on's panel reads the stock itself
+      document.dispatchEvent(new CustomEvent('obt:item-card', { detail: 'changed' }));
     }
   }
 };

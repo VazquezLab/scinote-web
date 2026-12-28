@@ -35,6 +35,7 @@
         partial: true,
       }"
       :auto-apply="!range && mode !== 'datetime'"
+      :text-input="textInputConfig"
       :markers="markers"
       :range="range"
       week-start="0"
@@ -49,10 +50,10 @@
             <i :class="customIcon + ' -ml-1'" :title="customIconTitle" @click.stop="toggleMenu"></i>
         </template>
         <template v-else-if="mode == 'time'" #input-icon>
-            <img class="input-slot-image" src="/images/calendar/clock.svg"/>
+            <img class="input-slot-image" alt="" src="/images/calendar/clock.svg"/>
         </template>
         <template v-else #input-icon>
-            <img class="input-slot-image" src="/images/calendar/calendar.svg"/>
+            <img class="input-slot-image" alt="" src="/images/calendar/calendar.svg"/>
         </template>
         <template #clock-icon>
             <img class="slot-icon" src="/images/calendar/clock.svg"/>
@@ -75,6 +76,9 @@ import { VueDatePicker } from '@vuepic/vue-datepicker';
 
 export default {
   name: 'DateTimePicker',
+  // declared, so a parent's @change gets only this component's value, never the inner input's native change event (which
+  // bubbles once the field accepts typed dates)
+  emits: ['change', 'closed', 'cleared'],
   props: {
     mode: { type: String, default: 'datetime' },
     clearable: { type: Boolean, default: false },
@@ -127,6 +131,21 @@ export default {
 
       const midnight = { hours: 0, minutes: 0, seconds: 0 };
       return this.range ? [midnight, midnight] : midnight;
+    },
+    // A date typed into the field (and Enter, Tab or leaving the field) is taken, not silently dropped; a datetime field also
+    // takes a date alone (time 00:00). Only a complete date in exactly the displayed format counts (four-digit year, real
+    // calendar date): the library would otherwise accept unfinished input such as "12/27/20" while it is being typed, and
+    // date fields apply at once. Ranges and time-only fields keep the picker only.
+    textInputConfig() {
+      if (this.range || this.mode === 'time') return false;
+      const date = document.body.dataset.datetimePickerFormatVue;
+      const patterns = this.mode === 'date' ? [date] : [`${date} HH:mm`, date];
+      return {
+        enterSubmit: true,
+        tabSubmit: true,
+        applyOnBlur: true,
+        format: (text) => patterns.map((p) => this.parseTyped(text, p)).find((d) => d) || null
+      };
     },
     format() {
       if (this.mode === 'time') return 'HH:mm';
@@ -182,6 +201,34 @@ export default {
     window.removeEventListener('resize', this.close);
   },
   methods: {
+    // Strict parse of the date formats SciNote offers (tokens yyyy MMMM MMM MM M dd d HH mm); null unless complete and valid.
+    parseTyped(text, pattern) {
+      const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
+        'november', 'december'];
+      const tokens = { yyyy: '(\\d{4})', MMMM: '([A-Za-z]+)', MMM: '([A-Za-z]{3})', MM: '(\\d{2})', M: '(\\d{1,2})',
+        dd: '(\\d{2})', d: '(\\d{1,2})', HH: '(\\d{2})', mm: '(\\d{2})' };
+      const order = [];
+      const source = pattern.replace(/yyyy|MMMM|MMM|MM|M|dd|d|HH|mm|[.*+?^${}()|[\]\\/-]/g, (t) => {
+        if (tokens[t]) { order.push(t); return tokens[t]; }
+        return `\\${t}`;
+      });
+      const match = new RegExp(`^${source}$`).exec(String(text || '').trim());
+      if (!match) return null;
+      const part = {};
+      order.forEach((t, i) => { part[t] = match[i + 1]; });
+      let month = Number(part.MM || part.M);
+      if (part.MMMM) month = months.indexOf(part.MMMM.toLowerCase()) + 1;
+      if (part.MMM) month = months.findIndex((m) => m.slice(0, 3) === part.MMM.toLowerCase()) + 1;
+      const year = Number(part.yyyy);
+      const day = Number(part.dd || part.d);
+      const hours = Number(part.HH || 0);
+      const minutes = Number(part.mm || 0);
+      if (!year || month < 1 || month > 12 || hours > 23 || minutes > 59) return null;
+      const result = new Date(year, month - 1, day, hours, minutes);
+      // also refuses a clock time that does not exist locally (the spring DST gap: 02:30 would silently become 03:30)
+      return result.getFullYear() === year && result.getMonth() === month - 1 && result.getDate() === day &&
+        result.getHours() === hours && result.getMinutes() === minutes ? result : null;
+    },
     extractTimeString(date) {
       return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
     },

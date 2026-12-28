@@ -190,15 +190,15 @@
                     <div v-if="parentsCount">
                       <details v-for="(parent) in parents" @toggle="updateOpenState(parent.code, $event.target.open)" :key="parent.code" class="flex flex-col font-normal group cursor-default">
                         <summary class="flex flex-row gap-3 mb-4 relative group">
-                          <img :src="icons.delimiter_path" class="w-3 h-3 cursor-pointer flex-shrink-0 relative top-1"
+                          <img :src="icons.delimiter_path" alt="" class="w-3 h-3 cursor-pointer flex-shrink-0 relative top-1"
                                :class="{ 'rotate-90': relationshipDetailsState[parent.code] }" />
                           <span>
                             <span>{{ i18n.t('repositories.item_card.relationships.item') }}</span>
                             <a v-if="parent.path" :href="parent.path" class="record-info-link btn-text-link !text-sn-science-blue">{{ parent.name }}</a>
                             <span v-else>{{ parent.name }}</span>
-                            <button v-if="permissions.can_connect_rows && parent.can_connect_rows" @click="openUnlinkModal(parent)"
+                            <button v-if="permissions.can_connect_rows && parent.can_connect_rows" @click="openUnlinkModal(parent)" aria-label="Remove relationship"
                                     class=" ml-2 bg-transparent border-none opacity-0 group-hover:opacity-100 cursor-pointer">
-                              <img :src="icons.unlink_path" />
+                              <img :src="icons.unlink_path" alt="" />
                             </button>
                           </span>
                         </summary>
@@ -241,15 +241,15 @@
                                class="flex flex-col font-normal group-last-of-type:[&>p:last-child]:mb-0">
                         <summary class="flex flex-row gap-3 mb-4 relative group"
                                  :class="{ 'group-last-of-type:mb-0': !relationshipDetailsState[child.code] }">
-                          <img :src="icons.delimiter_path" class="w-3 h-3 flex-shrink-0 cursor-pointer relative top-1"
+                          <img :src="icons.delimiter_path" alt="" class="w-3 h-3 flex-shrink-0 cursor-pointer relative top-1"
                                :class="{ 'rotate-90': relationshipDetailsState[child.code] }"/>
                           <span class="group/child">
                             <span>{{ i18n.t('repositories.item_card.relationships.item') }}</span>
                             <a v-if="child.path" :href="child.path" class="record-info-link btn-text-link !text-sn-science-blue">{{ child.name }}</a>
                             <span v-else>{{ child.name }}</span>
-                            <button v-if="permissions.can_connect_rows && child.can_connect_rows" @click="openUnlinkModal(child)"
+                            <button v-if="permissions.can_connect_rows && child.can_connect_rows" @click="openUnlinkModal(child)" aria-label="Remove relationship"
                                     class="ml-2 bg-transparent border-none opacity-0 group-hover:opacity-100 cursor-pointer">
-                              <img :src="icons.unlink_path" />
+                              <img :src="icons.unlink_path" alt="" />
                             </button>
                           </span>
                         </summary>
@@ -320,6 +320,9 @@
                     {{ i18n.t('repositories.item_card.assigned.empty') }}
                   </div>
                 </section>
+                <!-- "Where used": filled by the add-on (addons/openbench_task_layout, _where_used_script) -->
+                <div v-if="!repository?.is_snapshot" id="obt-item-panel" :key="`obt-item-panel-${repositoryRowId}`"
+                     :data-item-id="repositoryRowId"></div>
 
                 <div v-if="!repository?.is_snapshot" id="divider" class="bg-sn-light-grey flex px-8 items-center self-stretch h-px  "></div>
                 <!-- Locations -->
@@ -341,7 +344,7 @@
                   </div>
                   <div class="bar-code-container">
                     <canvas id="bar-code-canvas" class="hidden"></canvas>
-                    <img :src="barCodeSrc" class="w-[90px]" />
+                    <img :src="barCodeSrc" :alt="`QR code for ${defaultColumns?.code || 'this item'}`" class="w-[90px]" />
                   </div>
                 </section>
               </div>
@@ -552,6 +555,7 @@ export default {
       event.stopPropagation();
       event.preventDefault();
       const addRelationCallback = (data, connectionRelation) => {
+        this.refreshItemPanel();
         if (connectionRelation === 'parent') {
           this.parentsCount = data.parents.length;
           this.parents = data.parents;
@@ -596,7 +600,8 @@ export default {
         '.label-printing-progress-modal',
         '.atwho-view',
         '.sn-select-dropdown',
-        '.dp--action-button'
+        '.dp--action-button',
+        '#obt-vials-tip'
       ];
 
       const excludeSelectors = ['#myModuleRepositoryFullViewModal'];
@@ -650,6 +655,9 @@ export default {
       openModals.forEach((modal) => $(modal).modal('hide'));
     },
     loadRepositoryRow(repositoryRowUrl, scrollTop = 0) {
+      // only the answer to the latest request may fill the card (fast switching between items)
+      this.loadNumber = (this.loadNumber || 0) + 1;
+      const { loadNumber } = this;
       this.dataLoading = true;
       this.loadingError = false;
       if (this.defaultColumns?.name) {
@@ -659,6 +667,7 @@ export default {
         repositoryRowUrl,
         { params: { my_module_id: this.myModuleId } }
       ).then((response) => {
+        if (loadNumber !== this.loadNumber) return;
         const result = response.data;
         this.repositoryRow = result;
         this.repositoryRowId = result.id;
@@ -679,6 +688,7 @@ export default {
         this.snapshotByName = result.snapshot_by_name;
         this.snapshotAt = result.snapshot_at;
         this.$nextTick(() => {
+          document.dispatchEvent(new CustomEvent('obt:item-card'));
           this.generateBarCode(this.defaultColumns.code);
 
           // if scrollTop was provided, scroll to it
@@ -690,6 +700,7 @@ export default {
           }
         });
       }).catch(() => {
+        if (loadNumber !== this.loadNumber) return;
         this.loadingError = true;
         this.dataLoading = false;
       });
@@ -733,6 +744,7 @@ export default {
       ).then((response) => {
         const row = response.data.data;
         if (this.defaultColumns) this.defaultColumns.name = row.attributes.name;
+        this.refreshItemPanel();
         if (this.isSameRepository) {
           if (window.repositoryAssignTable) {
             window.repositoryAssignTable.updateRowData(row);
@@ -752,6 +764,10 @@ export default {
       // reload to revert the item card to the persisted state
       this.reload();
     },
+    // The add-on's panel reads the item's columns and relationships itself
+    refreshItemPanel() {
+      document.dispatchEvent(new CustomEvent('obt:item-card', { detail: 'changed' }));
+    },
     updateCustomColumn(params) {
       const colId = Object.keys(params.repository_cells)[0];
       const value = params.repository_cells[colId];
@@ -765,6 +781,7 @@ export default {
         { value }
       ).then((response) => {
         const result = response.data.cell;
+        this.refreshItemPanel();
         this.customColumns = this.customColumns.map((col) => (String(col.id) === String(colId) ? { ...col, ...result } : col));
         if (this.isSameRepository) {
           if (window.repositoryAssignTable) {

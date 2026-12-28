@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Task page with the floating Navigator: keyboard support around core's own open/close. Core's close icon is not focusable, so a
-// keyboard-reachable "Close navigator" button is added at the top of the panel on every render of such a page (visually hidden until
-// focused). Document listeners are registered once per window and every handler first checks that the CURRENT page is a task page
+// Task page with the floating Navigator: keyboard support around core's own open/close. Core's close is a real, named button (this
+// fork's navigator.vue .sci-navigator-close, since 2026-12-26; before, the add-on added a hidden "Close navigator" button because core's
+// close was a bare icon). Document listeners are registered once per window and every handler first checks that the CURRENT page is a task page
 // with the side-by-side layout, so other pages are unaffected. Loaded by every task page with the add-on's opener button (after the
 // header), whose aria-expanded follows core's data-navigator-collapsed here on every open/close path.
 (function () {
@@ -14,13 +14,6 @@
 
   // per render (Turbolinks re-runs body scripts; the pane is re-rendered by the server, so the button is added again). On a full page
   // load this script runs before the parser reaches the side-by-side container that follows it: wait for the document then.
-  var addClose = function () {
-    var pane = scoped() && document.querySelector('.sci--layout-navigation-navigator');
-    if (!pane || pane.querySelector('.obt-nav-close')) return;
-    var btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'obt-nav-close'; btn.textContent = 'Close navigator';
-    pane.insertBefore(btn, pane.firstChild);
-  };
   // the opener's aria-expanded mirrors core's state (core shows the opener only while the pane is closed)
   var syncOpeners = function () {
     var L = document.querySelector('.sci--layout');
@@ -29,7 +22,7 @@
     var bs = document.querySelectorAll('button.sci--layout--navigator-open');
     for (var i = 0; i < bs.length; i += 1) bs[i].setAttribute('aria-expanded', v);
   };
-  var perRender = function () { addClose(); syncOpeners(); };
+  var perRender = function () { syncOpeners(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', perRender, { once: true }); else perRender();
 
   if (window.__obtFloatNav) return;
@@ -49,7 +42,6 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t.closest) return;
-    if (t.closest('.obt-nav-close')) { if (isOpen(scoped()) && window.navigatorContainer) closeNav(); return; }
     // opened from the keyboard (click.detail === 0): core's delegated handler (registered earlier) has just opened the panel and the
     // opener is now hidden -> focus the panel's close button at once (no timer: nothing can change pages in between)
     var opener = t.closest('button.sci--layout--navigator-open');
@@ -57,7 +49,7 @@
     var L = scoped();
     if (!isOpen(L)) return;
     syncOpeners();
-    var c = document.querySelector('.sci--layout-navigation-navigator .obt-nav-close');
+    var c = document.querySelector('.sci--layout-navigation-navigator .sci-navigator-close');
     if (c) c.focus();
   });
   // Escape closes the floating panel when focus is in it (or nowhere); an open modal/dialog or any open dropdown handles Escape first

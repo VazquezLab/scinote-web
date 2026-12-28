@@ -33,6 +33,9 @@ module Reports
 
         report_docx_file = Reports::ConvertFileFormatService.convert(report_odt_file, 'docx')
         report.docx_file.attach(io: report_docx_file, filename: 'report.docx')
+        # ready (and previewed) before "completed" goes out (as docx_job.rb)
+        Reports::DocxPreviewJob.perform_now(report.id)
+        report.docx_ready!
 
         DeliveryNotification.send_notifications(
           {
@@ -44,16 +47,14 @@ module Reports
             user_id: user.id
           }
         )
-
-        Reports::DocxPreviewJob.perform_now(report.id)
-        report.docx_ready!
       ensure
         I18n.backend.date_format = nil
         report_odt_file.close
         report_odt_file.unlink
         File.delete(report_docx_file.path) if report_docx_file && File.file?(report_docx_file.path)
       end
-    rescue StandardError => e
+    # SystemStackError is not a StandardError: without it a crashed report stays "Generating" for good (seen in the agent trial)
+    rescue StandardError, SystemStackError => e
       raise e if report.blank?
 
       ActiveRecord::Base.no_touching do

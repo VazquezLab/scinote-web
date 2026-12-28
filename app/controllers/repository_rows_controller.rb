@@ -62,7 +62,8 @@ class RepositoryRowsController < ApplicationController
   def show
     respond_to do |format|
       format.html do
-        redirect_to repository_path(@repository)
+        # open this item's card (fork: the plain inventory page lost which item the link was for)
+        redirect_to repository_path(@repository, landing_page: true, row_id: @repository_row.id)
       end
 
       format.json do

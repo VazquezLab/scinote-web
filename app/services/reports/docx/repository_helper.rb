@@ -30,10 +30,8 @@ module Reports::Docx::RepositoryHelper
             consumed_stock = record.repository_stock_consumption_cell&.value&.formatted || 0
             cell_values[cell.repository_column_id] = consumed_stock
           else
-            consumption = number_with_precision(
-              record.my_module_repository_rows.find_by(my_module: my_module)&.stock_consumption || 0,
-              precision: (record.repository.repository_stock_column.metadata['decimals'].to_i || 0),
-              strip_insignificant_zeros: true
+            consumption = RepositoryStockValue.format_amount(
+              record.my_module_repository_rows.find_by(my_module: my_module)&.stock_consumption || 0
             )
             unit = cell.value.repository_stock_unit_item&.data
             cell_values[cell.repository_column_id] = "#{consumption} #{unit}"

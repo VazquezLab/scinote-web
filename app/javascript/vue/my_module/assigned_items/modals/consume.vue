@@ -132,8 +132,9 @@ export default {
       axios.get(this.row.consumed_stock.update_stock_consumption_url)
         .then((response) => {
           this.consumeData = response.data;
-          if (this.consumeData.formatted_stock_consumption) {
-            this.newConsume.consume = new Decimal(this.consumeData.formatted_stock_consumption);
+          // the exact total, not the formatted one: a save that only adds a comment must not change it
+          if (this.consumeData.stock_consumption) {
+            this.newConsume.consume = new Decimal(this.consumeData.stock_consumption);
           }
           this.newConsume.unit = this.consumeData.unit;
           this.newConsume.url = this.consumeData.update_url;
@@ -143,7 +144,7 @@ export default {
     },
     changeConsume(e) {
       const { value } = e.target;
-      this.newConsume.consume = formatDecimalValue(String(value), this.consumeData.decimals);
+      this.newConsume.consume = formatDecimalValue(String(value), this.consumeData.input_decimals ?? this.consumeData.decimals);
       this.finalStock = this.initialValue.minus(new Decimal(this.newConsume.consume || 0)).plus(this.initialStock);
       if (e.target.value.length === 0) {
         e.target.parentNode.dataset.errorText = this.i18n.t('repository_stock_values.manage_modal.amount_error');

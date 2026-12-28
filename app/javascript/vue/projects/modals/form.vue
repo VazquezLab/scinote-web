@@ -54,10 +54,10 @@
             <div v-if="createUrl">
               <div class="flex gap-2 text-xs items-center">
                 <div class="sci-checkbox-container">
-                  <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-projects-newProjectModal-access"/>
+                  <input type="checkbox" class="sci-checkbox" v-model="visible" value="visible" data-e2e="e2e-CB-projects-newProjectModal-access" id="project_grant_access"/>
                   <span class="sci-checkbox-label"></span>
                 </div>
-                <span v-html="i18n.t('projects.index.modal_new_project.visibility_html')"></span>
+                <label for="project_grant_access" class="font-normal mb-0 cursor-pointer" v-html="i18n.t('projects.index.modal_new_project.visibility_html')"></label>
               </div>
               <div class="mt-6" :class="{'hidden': !visible}">
                 <label class="sci-label">{{ i18n.t("user_assignment.select_default_user_role") }}</label>
@@ -82,7 +82,7 @@
             <button
               class="btn btn-primary"
               type="submit"
-              :disabled="submitting || !validName"
+              :disabled="submitting || !validName || (createUrl && !accessReady)"
               data-e2e="e2e-BT-projects-newProjectModal-create"
             >
               {{ submitButtonLabel }}
