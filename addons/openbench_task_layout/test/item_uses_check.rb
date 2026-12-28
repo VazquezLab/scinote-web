@@ -222,6 +222,14 @@ section 'Undo' do
   check 'undo form', form['places'] == 2 && form['freed'].map { |f| f.values_at('label', 'free') } == [["#{bx.name} A1", true]] && form['boxes'].any? { |b| b['id'] == bx.id }, form
   free = json(WEB.call(:get, "/obt/tasks/#{t.id}/free_slots?box=#{bx.id}"))['free']
   check 'free slots of a box', free.size == 99 && free.none? { |f| f['position'] == [9, 9] }, free.size
+  # a member whose team role may not see boxes (review finding I3): no free slots, no box names, none in the box list
+  blind_role = UserRole.create!(name: uniq('Role no boxes'), permissions: [::TeamPermissions::READ], created_by: U, last_modified_by: U)
+  blind = member('QA No boxes', role: blind_role)
+  [PROJECT, EXPERIMENT, t].each { |x| UserAssignment.create!(assignable: x, user: blind, team: TEAM, assigned: :manually, assigned_by: U, user_role: UserRole.find_predefined_owner_role) }
+  blind_web = Client.new.sign_in(blind.email, PASSWORD)
+  res = blind_web.call(:get, "/obt/tasks/#{t.id}/free_slots?box=#{bx.id}")
+  check 'a member who may not see boxes gets no free slots', res.code == '200' && json(res)['free'] == [], [res.code, res.body[0, 120]]
+  check '... and no box in the box list (an allowed user still sees it)', S.boxes(blind, TEAM).none? { |b| b[:id] == bx.id } && S.boxes(U, TEAM).any? { |b| b[:id] == bx.id }
   full = [{ location_id: bx.id, position: [1, 1] }]
   refuses('no reason', row) { undo(use, reason: '', slots: full, outside: 1) }
   refuses('quantity does not add up', row) { undo(use, slots: full) }

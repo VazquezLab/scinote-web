@@ -170,7 +170,7 @@ module OpenbenchTaskLayout
       amount = before - total
       if places.nil? && returned_containers(item, amount).positive?
         raise StockGate::Question.new("Say for each returned container of #{item.name} where it is now (REST: stock_return with slots, outside, " \
-                                      'kept, freed). Nothing was saved.', obt_return: return_form(assignment.my_module, item, amount))
+                                      'kept, freed). Nothing was saved.', obt_return: return_form(user, assignment.my_module, item, amount))
       end
       raise Refused, "Say in the comment why #{item.name} comes back. Nothing was saved." if comment.blank?
 
@@ -186,16 +186,18 @@ module OpenbenchTaskLayout
       placements(item).any? ? 0 : 1
     end
 
-    def return_form(task, item, amount)
+    # only boxes this user may see (as #form): with an inventory shared from another team, its boxes stay hidden
+    def return_form(user, task, item, amount)
       unit = stock(item)&.unit
+      shown = placements(item).select { |place| box_readable?(user, task.team, place.storage_location) }
       { task: task.id, name: item.name, text: amount_text(amount, unit), places: returned_containers(item, amount),
-        shown: placements(item).map { |place| { id: slot_key(place), label: label(place.storage_location, place.metadata['position']) } }, boxes: boxes(task.team) }
+        shown: shown.map { |place| { id: slot_key(place), label: label(place.storage_location, place.metadata['position']) } }, boxes: boxes(user, task.team) }
     end
 
-    # Every box with a grid of the team: [{ id:, name: }]
-    def boxes(team)
+    # Every box with a grid of the team that the user may see: [{ id:, name: }]
+    def boxes(user, team)
       ::StorageLocation.kept.where(team: team, container: true).where("metadata->>'display_type' = 'grid'").order(:name, :id)
-                       .pluck(:id, :name).map { |id, name| { id: id, name: name } }
+                       .select { |box| box_readable?(user, team, box) }.map { |box| { id: box.id, name: box.name } }
     end
 
     def places_param(value)
@@ -375,6 +377,8 @@ module OpenbenchTaskLayout
 
     # Core's can_read_storage_location? for a given team: a shared inventory does not share the boxes.
     def box_readable?(user, team, box)
+      return false unless user
+
       root = box.root_storage_location
       read = root.container? ? ::TeamPermissions::STORAGE_LOCATION_CONTAINERS_READ : ::TeamPermissions::STORAGE_LOCATIONS_READ
       root.shared_with?(team) || (root.team_id == team.id && team.permission_granted?(user, read))

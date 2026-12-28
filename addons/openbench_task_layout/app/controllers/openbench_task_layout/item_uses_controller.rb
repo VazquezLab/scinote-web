@@ -37,6 +37,7 @@ module OpenbenchTaskLayout
     # Free slots of one box of the team (Undo, and containers returned through Consume).
     def slots
       box = ::StorageLocation.kept.find_by(id: params[:box], team: @task.team, container: true)
+      box = nil if box && !ItemUses.box_readable?(current_user, @task.team, box) # as undo_form: a box the user may not see has no free slots
       render json: { free: box ? free_slots(box) : [] }
     end
 
@@ -47,7 +48,7 @@ module OpenbenchTaskLayout
         slot.slice('location_id', 'position', 'label').merge(free: home && ItemUses.box_readable?(current_user, @task.team, home) ? free_slots(home).any? { |free| free[:position] == slot['position'] } : false)
       end
       render json: { text: ItemUses.text(@use), item: @use.item_name, places: ItemUses.places_to_fill(@use), freed: freed, unknown: @use.unknown_quantity,
-                     task: @task.id, boxes: ItemUses.boxes(@task.team) }
+                     task: @task.id, boxes: ItemUses.boxes(current_user, @task.team) }
     end
 
     def undo
