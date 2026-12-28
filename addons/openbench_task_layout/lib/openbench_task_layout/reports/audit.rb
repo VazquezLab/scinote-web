@@ -4,6 +4,8 @@
 module OpenbenchTaskLayout
   module Reports
     # The weekly inventory check, for one team. Read-only: the lab manager works through it.
+    # Owner 2026-12-28: only "Cells too long at -80 C" and "Boxes and stock disagree" are real notices (they count in the Monday
+    # notice); "Open bottles" is information; the rest is housekeeping, never counted. "New list options" was noise (dropped).
     class Audit
       # what everyone in the lab must be able to do in every project, experiment and task
       TASK_RIGHTS = [::PermissionExtends::MyModulePermissions::UPDATE_DESCRIPTION, ::PermissionExtends::MyModulePermissions::REPOSITORY_ROWS_ASSIGN, ::PermissionExtends::MyModulePermissions::STOCK_CONSUMPTION_UPDATE].freeze
@@ -13,8 +15,12 @@ module OpenbenchTaskLayout
 
       def title = "Weekly inventory check: #{@team.name}"
       def notes = []
-      def points = sections.sum { |part| part[:rows].size }
-      def sections = @sections ||= [boxes, cold, duplicates, orphans, expired, options, closed]
+      def points = [cold, boxes].sum { |part| part[:rows].size }
+      def sections
+        @sections ||= [cold, boxes, open_bottles,
+                       duplicates.merge(heading: 'Housekeeping', intro: 'Not counted in the Monday notice: tidy up when there is time.'),
+                       orphans, expired, closed]
+      end
 
       private
 
@@ -30,21 +36,38 @@ module OpenbenchTaskLayout
                                                  .group(:repository_row_id).count
       end
 
+      # Stock follows the box slots (stock_from_slots.rb), so what is left for a person: vials used with "slot not known" whose slot
+      # still looks filled, items in boxes without stock, and older data with fewer in stock than in the boxes. Whatever "Monitor
+      # stock" says (a box that disagrees with the stock is a real problem either way).
       def boxes
-        managed = inventories.where('LOWER(name) IN (?)', ItemUses.grid_inventories.presence || ['']).pluck(:id)
-        off = ItemMonitoring.where(monitored: false).pluck(:item_id)
-        unknown = ItemUse.live.where('unknown_quantity > 0').group(:item_id).sum(:unknown_quantity)
-        cells = ::RepositoryCell.where(value_type: 'RepositoryStockValue').joins(:repository_row).merge(rows.unscope(:includes, :order))
-                                .where('repository_rows.repository_id IN (?) OR repository_rows.id IN (?)', managed.presence || [0], slots.keys.presence || [0])
-                                .includes({ repository_row: :repository }, value: :repository_stock_unit_item)
-        list = cells.filter_map do |cell|
-          unit = cell.value.repository_stock_unit_item&.data
-          count = slots[cell.repository_row_id].to_i
-          next if off.include?(cell.repository_row_id) || !ItemUses.counted?(unit) || count == cell.value.amount
+        items = ::RepositoryRow.where(id: slots.keys, archived: false, repository_id: inventories.select(:id)).includes(:repository).order(:repository_id, :id)
+        list = items.filter_map do |row|
+          count = slots[row.id].to_i
+          unknown = StockFromSlots.open_unknown(row.id)
+          snap = StockGuards.snapshot(StockGuards.stock_value_id(row.id))
+          todo = if unknown.positive? then "#{unknown} used with slot not known: free #{unknown == 1 ? 'its slot' : 'their slots'} in the box"
+                 elsif snap.nil? then 'in boxes but no stock: set the stock and its unit'
+                 elsif ItemUses.counted?(snap.unit) && snap.amount < count then 'fewer in stock than in the boxes: check the box'
+                 end
+          next unless todo
 
-          [item(cell.repository_row), cell.repository_row.repository.name, ItemUses.amount_text(cell.value.amount, unit), count, unknown[cell.repository_row_id].to_i]
+          [item(row), row.repository.name, snap ? ItemUses.amount_text(snap.amount, snap.unit) : 'none', count, todo]
         end
-        section('Boxes and stock disagree', ['Item', 'Inventory', 'Stock', 'Slots filled', 'Used with slot not known'], list)
+        section('Boxes and stock disagree', ['Item', 'Inventory', 'Stock', 'Slots filled', 'What to do'], list)
+      end
+
+      # Information (owner 2026-12-28: a view of open bottles): every item marked in use, since when and by whom.
+      def open_bottles
+        list = inventories.flat_map do |repository|
+          column = InUse.since_column(repository)
+          next [] unless column
+
+          by = InUse.by_column(repository)
+          ::RepositoryRow.where(repository_id: repository.id, archived: false)
+                         .where(id: ::RepositoryCell.where(repository_column_id: column.id).select(:repository_row_id)).order(:id)
+                         .map { |row| [item(row), repository.name, InUse.since(row, column)&.iso8601, (by && InUse.person(row, by)) || ''] }
+        end
+        section('Open bottles', ['Item', 'Inventory', 'In use since', 'In use by'], list.sort_by { |r| r[2].to_s })
       end
 
       def cold
@@ -86,15 +109,6 @@ module OpenbenchTaskLayout
         section('Expired but Available', ['Item', 'Inventory', 'Expires'], list.map { |cell| [item(cell.repository_row), cell.repository_row.repository.name, cell.value.data.to_date.iso8601] })
       end
 
-      def options
-        list = [[::RepositoryListItem, :data], [::RepositoryStatusItem, :status]].flat_map do |model, name|
-          model.joins(repository_column: :repository).where(repositories: { id: inventories.select(:id) }).where(created_at: 7.days.ago..)
-               .includes(:created_by, repository_column: :repository).order(:id)
-               .map { |option| [option.repository_column.repository.name, option.repository_column.name, option.public_send(name), option.created_by&.full_name, option.created_at] }
-        end
-        section('New list options (last 7 days)', ['Inventory', 'Column', 'Option', 'By', 'When'], list)
-      end
-
       # Everything must be open to everyone: the team's role on it, and any personal role, include the rights above.
       def closed
         projects = ::Project.where(team_id: @team.id, archived: false)
@@ -126,7 +140,8 @@ module OpenbenchTaskLayout
             next if points.zero?
 
             url = Rails.application.routes.url_helpers.obt_audit_path(team: team.id)
-            InventoryReminderNotification.to_owners(team, title: 'Weekly inventory check', message: "<a href=\"#{url}\">#{points} #{'point'.pluralize(points)} to look at</a>")
+            InventoryReminderNotification.to_owners(team, title: 'Weekly inventory check',
+                                                          message: "<a href=\"#{url}\">#{points} #{'point'.pluralize(points)} to look at</a> (cells at -80 C, boxes and stock)")
           rescue StandardError => e
             Rails.logger.error("[obt] weekly inventory check of team #{team.id} failed: #{e.class}: #{e.message}")
           end

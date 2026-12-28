@@ -213,15 +213,26 @@ end
 section 'Weekly check' do
   Repository.where('LOWER(TRIM(name)) = ?', 'cell_lots').find_each { |r| r.update_columns(name: uniq('old')) }   # names are unique in any case (another check may have made "cell_lots")
   inv, _date, status, opt = lots; inv.repo.update!(name: 'Cell_Lots'); exp = RepositoryColumn.create!(repository: inv.repo, name: 'Expires', data_type: 'RepositoryDateValue', created_by: U); bx = shelf(uniq('Audit box'))
-  off = item(inv, 3, name: 'QA lot off'); put(off, bx, 1); same = item(inv, 1, name: 'QA lot fine'); put(same, bx, 2); quiet = item(inv, 3, name: 'QA lot unmonitored'); switch(quiet, false); item(inv, 0, name: 'qa LOT fine')
+  # stock follows the slots (owner 2026-12-28): fewer slots than stock is fine (on the bench); a vial taken with "slot not known"
+  # whose slot still looks filled is what a person must fix
+  off = item(inv, 2, name: 'QA lot off'); put(off, bx, 1); put(off, bx, 3)
+  OpenbenchTaskLayout::ItemUses.record!(user: U, task: task, item: off, uuid: SecureRandom.uuid, params: { amount: '1', outside: 0, unknown: 1 })
+  same = item(inv, 1, name: 'QA lot fine'); put(same, bx, 2); bench = item(inv, 3, name: 'QA lot on the bench'); put(bench, bx, 4); item(inv, 0, name: 'qa LOT fine')
+  since = RepositoryColumn.create!(repository: inv.repo, name: 'In use since', data_type: 'RepositoryDateValue', created_by: U); list_column(inv, 'In use by')
+  opened = item(inv, 1, name: 'QA lot open'); OpenbenchTaskLayout::InUse.mark!(opened, U)
   old = item(inv, 0, name: 'QA lot expired'); move_by!(old, exp, M80.today - 1); status!(old, status, opt['Available'])
   hidden = Project.create!(name: uniq('Hidden'), team: TEAM, created_by: U, visibility: :hidden)
   viewer = open_task; UserAssignment.where(assignable: viewer, user: U).update_all(user_role_id: UserRole.find_predefined_viewer_role.id)
   audit = OpenbenchTaskLayout::Reports::Audit.new(TEAM); out = audit.sections.to_h { |s| [s[:title], s[:rows].map { |r| r.map { |c| c.is_a?(Hash) ? c[:text] : c } }] }
   has = ->(title, text) { out.find { |k, _| k.start_with?(title) }.last.any? { |r| r.any? { |c| c.to_s.include?(text) } } }
-  check 'boxes against stock', has.('Boxes', off.name) && !has.('Boxes', 'QA lot fine') && !has.('Boxes', quiet.name), out.values[0]
+  check 'boxes and stock: the "slot not known" vial, not a lot with more on the bench', has.('Boxes', off.name) && !has.('Boxes', 'QA lot fine') && !has.('Boxes', bench.name),
+        out['Boxes and stock disagree']
+  check 'open bottles listed with since and by', has.('Open bottles', opened.name) && has.('Open bottles', U.full_name)
+  check 'new list options are no longer listed (noise)', out.keys.none? { |k| k.start_with?('New list') }
+  check 'the Monday notice counts only -80 C and boxes', audit.points == out['Cells too long at -80 °C'].size + out['Boxes and stock disagree'].size, [audit.points, out.transform_values(&:size)]
+  check 'housekeeping after the real notices', audit.sections.index { |p| p[:heading] == 'Housekeeping' } == 3
   check 'too long at -80', has.('Cells', $late.name); check 'same name, spaces and case ignored', has.('Same name', 'qa LOT fine') && has.('Same name', 'QA lot fine')
-  check 'no parent', has.('No parent', off.name); check 'expired but Available', has.('Expired', old.name); check 'new options', has.('New list', 'Closed')
+  check 'no parent', has.('No parent', off.name); check 'expired but Available', has.('Expired', old.name)
   check 'not open to everyone', has.('Not open', hidden.name) && has.('Not open', viewer.name), out.values.last.first(5)
   weekly = Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryReminderNotification')
   before = weekly.count
