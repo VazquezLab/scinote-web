@@ -107,11 +107,23 @@ module OpenbenchTaskLayout
       def duplicate_row(id)
         ::RepositoryRow.transaction do # joins core's own: the copy and its Owner commit together
           rows = ItemOwner.capture { super }
+          original = ::RepositoryRow.find_by(id: id)
           rows.each do |row|
             ItemOwner.assign!(row, @user, replace: true)
             InUse.clear_copy!(row) if defined?(InUse) # an open bottle's copy is not open
+            ItemOwner.copy_parents!(original, row, @user) if original
           end
         end
+      end
+    end
+
+    # A copy is another container of the same thing (owner 2026-12-28: Duplicate copies parents): the original's parent links, not
+    # its children. Inside the duplicate's transaction (the connection's counter caches keep both counts).
+    def copy_parents!(original, copy, user)
+      ::RepositoryRowConnection.where(child_id: original.id).find_each do |link|
+        next if ::RepositoryRowConnection.exists?(parent_id: link.parent_id, child_id: copy.id)
+
+        ::RepositoryRowConnection.create!(parent_id: link.parent_id, child_id: copy.id, created_by: user, last_modified_by: user)
       end
     end
 

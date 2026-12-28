@@ -55,6 +55,15 @@ section '2. Duplicate' do
   check 'a copy of an item without Owner also gets one', copy2 && owner_of(copy2, col) == mate.full_name
   check 'the copy keeps its stock', copy2 && amount(copy2) == 4
   check 'one cell per column on the copy', RepositoryCell.where(repository_row_id: copy.id, repository_column_id: col.id).count == 1
+  # owner 2026-12-28: a copy keeps the original's parents (another container of the same thing), not its children
+  line = item(inv, nil, name: 'QA dup line'); lot = item(inv, 2, name: 'QA dup lot'); vial = item(inv, 1, name: 'QA dup child')
+  RepositoryRowConnection.create!(parent: line, child: lot, created_by: U, last_modified_by: U)
+  RepositoryRowConnection.create!(parent: lot, child: vial, created_by: U, last_modified_by: U)
+  res = MATE.call(:post, "/repositories/#{inv.repo.id}/copy_records", { selected_rows: [lot.id] })
+  dup = newest(inv, 'QA dup lot (1)')
+  check 'the copy keeps the parent', res.code == '200' && dup && RepositoryRowConnection.where(child_id: dup.id).pluck(:parent_id) == [line.id], dup && RepositoryRowConnection.where(child_id: dup.id).pluck(:parent_id)
+  check 'not the children', dup && RepositoryRowConnection.where(parent_id: dup.id).none?
+  check 'counts in step', dup && RepositoryRow.find(dup.id).parent_connections_count == 1 && RepositoryRow.find(line.id).child_connections_count == 2
 end
 
 section '3. API, import, text column, no Owner column' do
