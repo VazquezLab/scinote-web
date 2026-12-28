@@ -158,11 +158,67 @@
       return box;
     }
 
+    // Containers by size (owner 2026-12-28: "8 x 1 L bottles, 10 x 100 mL, 100 x 10 mL - it should not collapse them") and
+    // "Make aliquots": containers of the source become aliquots of one size in that size's own row (aliquots.rb).
+    function aliquots(id, a) {
+      var box = el('div', null, 'margin:24px 0 0');
+      function paint(state, message) {
+        a = state;
+        box.replaceChildren(el('div', 'Containers', 'font-weight:600'));
+        var ul = el('ul', null, 'margin:4px 0 8px;padding-left:16px');
+        a.lines.forEach(function (l) {
+          var li = el('li', null, l.this ? 'font-weight:600' : '');
+          li.appendChild(el('span', l.stock + ' '));
+          li.appendChild(l.this ? el('span', l.name) : link(l.url, l.name));
+          ul.appendChild(li);
+        });
+        box.appendChild(ul);
+        if (a.can_make) box.appendChild(button('Make aliquots', form));
+        var note = el('div', message || '', 'color:#667085;font-size:12px;margin:4px 0 0'); note.setAttribute('role', 'status'); box.appendChild(note);
+      }
+      function field(type, value, width, label) {
+        var i = el('input'); i.type = type; i.value = value; i.style.width = width; i.className = 'sci-input-field'; i.setAttribute('aria-label', label); return i;
+      }
+      function pick(options, chosen, label) {
+        var s = el('select'); s.className = 'sci-input-field'; s.setAttribute('aria-label', label);
+        options.forEach(function (o) { var opt = el('option', o[1]); opt.value = o[0]; if (String(o[0]) === String(chosen)) opt.selected = true; s.appendChild(opt); });
+        return s;
+      }
+      function form() {
+        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid #d0d5dd;border-radius:4px;display:flex;flex-direction:column;gap:6px');
+        var used = field('number', '1', '72px', 'Source containers used'), count = field('number', '10', '80px', 'Number of aliquots');
+        var size = field('text', '', '80px', 'Size of one aliquot'), unit = pick(a.size_units.map(function (u) { return [u, u]; }), 'mL', 'Size unit');
+        var container = pick(a.units, a.default_unit, 'Container of the aliquots');
+        var r1 = el('div', null, 'display:flex;gap:6px;align-items:center;flex-wrap:wrap');
+        r1.append(el('span', 'Use'), used, el('span', 'of ' + a.source + ' (now ' + a.source_stock + ')'));
+        var r2 = el('div', null, 'display:flex;gap:6px;align-items:center;flex-wrap:wrap');
+        r2.append(el('span', 'to make'), count, el('span', 'x'), size, unit, el('span', 'aliquots, in'), container);
+        var go = button('Make aliquots', function () {
+          go.disabled = true;
+          post('/obt/items/' + a.source_id + '/aliquots', { used: used.value, count: count.value, size: size.value, size_unit: unit.value, unit_id: container.value, stock_revision: a.source_revision })
+            .then(function (j) {
+              paint(j.aliquots, j.message);
+              var card = window.repositoryItemSidebarComponent; if (card && card.reload) card.reload();
+              if (window.repositoryTable && window.repositoryTable.reloadTable) window.repositoryTable.reloadTable();
+            }, function (e) { go.disabled = false; msg.textContent = e.message; });
+        });
+        go.className = 'btn btn-primary';
+        var no = button('Cancel', function () { paint(a); });
+        var msg = el('div', '', 'color:' + RED + ';font-size:12px'); msg.setAttribute('role', 'alert');
+        var r3 = el('div', null, 'display:flex;gap:8px'); r3.append(go, no);
+        area.append(r1, r2, r3, msg);
+        box.replaceChildren(el('div', 'Containers', 'font-weight:600'), area); size.focus();
+      }
+      paint(a);
+      return box;
+    }
+
     function draw(panel, data) {
       panel.replaceChildren();
       if (data.vials && window.obtVials) panel.appendChild(window.obtVials.section(data.vials));
       if (data.monitoring) panel.appendChild(monitor(data.item_id, data.monitoring));
       if (data.in_use) panel.appendChild(inUse(data.item_id, data.in_use));
+      if (data.aliquots) panel.appendChild(aliquots(data.item_id, data.aliquots));
       panel.appendChild(el('div', 'Where used', 'font-size:18px;font-weight:600;margin:24px 0 12px'));
       var recall = link('/obt/items/' + data.item_id + '/recall', 'Recall report'); recall.target = '_blank'; recall.rel = 'noopener'; panel.appendChild(recall);
       var weekly = link('/obt/audit', 'Weekly inventory check'); weekly.target = '_blank'; weekly.rel = 'noopener'; weekly.style.marginLeft = '16px'; panel.appendChild(weekly);

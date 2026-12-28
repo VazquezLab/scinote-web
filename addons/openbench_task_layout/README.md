@@ -150,6 +150,11 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   the weekly check - have their own group "Inventory reminders" (`repository_reminders`, subtype `obt_inventory_reminder`): in the
   app only by default. Core leaves these settings unset (= hidden and not mailed); migrations 20261228020000 and 20261228030000 set
   them for existing users. Each user can change them under Settings > Preferences. Email needs the production mail relay.
+- **Aliquots** (owner 2026-12-28: container sizes are never collapsed). Each size is its own row, a child of the source, named
+  "<source> - <size> aliquot", counted in a counted unit. The item card's *Containers* section lists the source and its aliquot rows
+  (largest first, e.g. 8 bottle, 10 x 100 mL, 100 x 10 mL) and offers *Make aliquots*: "use N <source containers> to make M x
+  <size> aliquots in <unit>" takes N off the source and adds M to that size's row (a copy of the source with the source as its only
+  parent, created once and reused), in one transaction with ledger entries naming each other. Needs stock rights. `aliquots.rb`.
 - **Stock follows the box slots** (owner 2026-12-28: stock is descriptive). For an item counted in containers (`OBT_CONTAINER_UNITS`,
   default vial, tube, bottle, aliquot): after a placement is created or moved (Assign, replace, move, box import, the add-on's own
   writes) its stock is raised to its filled grid slots minus its open "slot not known" vials, with a ledger entry "Raised to N ... to

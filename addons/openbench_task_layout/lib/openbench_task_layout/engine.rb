@@ -64,7 +64,7 @@ module OpenbenchTaskLayout
 
     # "Monitor stock" and the low-stock alert, the daily -80 C check, the recall report and the weekly check.
     config.to_prepare do
-      %w(monitoring minus80 in_use reports/recall reports/audit).each { |file| require_relative file }
+      %w(monitoring minus80 in_use aliquots reports/recall reports/audit).each { |file| require_relative file }
       OpenbenchTaskLayout::Monitoring.install!
     end
 
@@ -187,6 +187,7 @@ module OpenbenchTaskLayout
           patch 'items/:id/monitoring', to: 'openbench_task_layout/items#monitoring', format: false, constraints: { id: /\d+/ }
           get 'items/:id/in_use', to: 'openbench_task_layout/items#in_use_card', format: false, constraints: { id: /\d+/ }
           post 'items/:id/in_use', to: 'openbench_task_layout/items#in_use', format: false, constraints: { id: /\d+/ }
+          post 'items/:id/aliquots', to: 'openbench_task_layout/items#aliquots', format: false, constraints: { id: /\d+/ }
           get 'items/:id/recall', to: 'openbench_task_layout/reports#recall', format: false, as: :obt_item_recall, constraints: { id: /\d+/ }
           get 'audit', to: 'openbench_task_layout/reports#audit', format: false, as: :obt_audit
           # recorded uses of inventory items (item_uses.rb)

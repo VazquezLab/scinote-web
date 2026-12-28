@@ -66,6 +66,19 @@ module OpenbenchTaskLayout
       end
     end
 
+    # Make aliquots (owner 2026-12-28): containers of this item become aliquots of one size in that size's own row.
+    def aliquots
+      item = ::RepositoryRow.find_by(id: params[:id])
+      return head :not_found unless item && readable?(item) && item.repository.is_a?(::Repository)
+      return head :forbidden unless InUse.permitted?(current_user, item, stock: true)
+
+      StockGate.request(self) do
+        out = Aliquots.make!(item, current_user, used: params[:used], size_amount: params[:size], size_unit: params[:size_unit], count: params[:count],
+                                                 unit_id: params[:unit_id], revision: params[:stock_revision])
+        render json: { message: out[:text], row_id: out[:row].id, aliquots: Aliquots.card(::RepositoryRow.find(item.id), current_user) }
+      end
+    end
+
     private
 
     # The inventory table's row, as core's own create answers it, so the open table shows the new In use / Owner / Stock at once.
