@@ -48,4 +48,20 @@ section '2. Mention notifications: escaped title, one failure does not block the
   check 'the task name is escaped in the title (shown as HTML)', title.include?('&lt;b&gt;bold&lt;/b&gt;') && !title.include?('<b>'), title
 end
 
+section '3. Scheduler: the start delay is never longer than one interval' do
+  fake = Class.new do
+    attr_reader :delays
+
+    def initialize = @delays = []
+    def in(delay) = @delays << Rufus::Scheduler.parse_duration(delay)
+  end
+  require 'rufus-scheduler'
+  s = fake.new
+  20.times { schedule_task(s, '1m') {} }
+  check 'a 1-minute job starts within a minute (was up to 59 minutes)', s.delays.max < 60, s.delays.max
+  s = fake.new
+  20.times { schedule_task(s, '1h') {} }
+  check 'an hourly job within an hour', s.delays.max < 3600, s.delays.max
+end
+
 finish!

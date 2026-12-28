@@ -20,6 +20,10 @@ module Reports
         Reports::Docx.new(report, docx, user: user, scinote_url: root_url).draw
         docx.save
         report.docx_file.attach(io: file, filename: 'report.docx')
+        # ready (and previewed) before "completed" goes out: the notification used to open a report still processing, and a failure
+        # in docx_ready! sent both "completed" and "error" (the preview job discards its own errors)
+        Reports::DocxPreviewJob.perform_now(report.id)
+        report.docx_ready!
 
         DeliveryNotification.send_notifications(
           {
@@ -31,9 +35,6 @@ module Reports
             user_id: user.id
           }
         )
-
-        Reports::DocxPreviewJob.perform_now(report.id)
-        report.docx_ready!
       ensure
         I18n.backend.date_format = nil
         file.close

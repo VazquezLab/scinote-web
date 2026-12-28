@@ -33,6 +33,9 @@ module Reports
 
         report_docx_file = Reports::ConvertFileFormatService.convert(report_odt_file, 'docx')
         report.docx_file.attach(io: report_docx_file, filename: 'report.docx')
+        # ready (and previewed) before "completed" goes out (as docx_job.rb)
+        Reports::DocxPreviewJob.perform_now(report.id)
+        report.docx_ready!
 
         DeliveryNotification.send_notifications(
           {
@@ -44,9 +47,6 @@ module Reports
             user_id: user.id
           }
         )
-
-        Reports::DocxPreviewJob.perform_now(report.id)
-        report.docx_ready!
       ensure
         I18n.backend.date_format = nil
         report_odt_file.close

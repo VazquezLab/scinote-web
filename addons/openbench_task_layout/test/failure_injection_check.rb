@@ -10,6 +10,22 @@ def crash_in(job_class, method)
   job_class.prepend(Module.new { define_method(method) { |*| raise SystemStackError, 'stack level too deep (injected)' } })
 end
 
+# (first: the crash sections below patch the DOCX writer for the rest of this script)
+section 'DOCX report: "completed" is sent only once the report is ready' do
+  report = Report.create!(name: uniq('Ready DOCX'), project: project, user: U, team: TEAM, last_modified_by: U, settings: Report::DEFAULT_SETTINGS,
+                          docx_file_status: :docx_processing)
+  seen = []
+  DeliveryNotification.singleton_class.prepend(Module.new do
+    define_method(:send_notifications) do |params, **kw|
+      seen << Report.find_by(id: params[:subject_id])&.docx_file_status if params[:subject_class] == 'Report'
+      super(params, **kw)
+    end
+  end)
+  Reports::DocxJob.perform_now(report.id, user_id: U.id, root_url: 'https://example.invalid')
+  check 'the report was ready when "completed" went out', seen == ['docx_ready'], seen
+  check 'and it ends ready', report.reload.docx_ready?, report.docx_file_status
+end
+
 section 'report jobs crashing with a stack overflow are marked failed' do
   proj = project
   pdf = Report.create!(name: uniq('Crash PDF'), project: proj, user: U, team: TEAM, last_modified_by: U, settings: Report::DEFAULT_SETTINGS, pdf_file_status: :pdf_processing)

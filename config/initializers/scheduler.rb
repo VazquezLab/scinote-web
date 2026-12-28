@@ -3,8 +3,10 @@
 require 'rufus-scheduler'
 
 def schedule_task(scheduler, interval, &block)
-  # Introduce a special time jitter for better load distribution
-  schedule_jitter = %w(12h 24h 1d).include?(interval) ? "#{rand(3)}h#{rand(60)}m" : "#{rand(60)}m"
+  # Introduce a special time jitter for better load distribution; never longer than one interval (a 1-minute job such as
+  # EditingFlagCleanupJob used to wait up to 59 minutes after every worker restart)
+  seconds = Rufus::Scheduler.parse_duration(interval)
+  schedule_jitter = seconds >= 12.hours ? "#{rand(3)}h#{rand(60)}m" : "#{rand([seconds, 1.hour].min.to_i)}s"
   scheduler.in schedule_jitter do
     scheduler.every interval do
       ActiveRecord::Base.connection_pool.with_connection(&block)
