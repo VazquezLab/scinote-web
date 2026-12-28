@@ -69,6 +69,19 @@ class RepositoriesController < ApplicationController
     } }
   end
 
+  # Fork: the search matches ANY typed word, so the item asked for could sit far down an alphabetical list (or on a later page).
+  # Best matches first: the exact name or item ID, then the whole phrase, then all the words, then any word.
+  def rows_list_rank(query)
+    text = query.to_s.strip
+    words = text.split.map { |w| "%#{ActiveRecord::Base.sanitize_sql_like(w)}%" }
+    all_words = words.map { 'repository_rows.name ILIKE ?' }.join(' AND ').presence || 'FALSE'
+    ActiveRecord::Base.sanitize_sql_array(
+      ["CASE WHEN LOWER(repository_rows.name) = LOWER(?) OR #{RepositoryRow::PREFIXED_ID_SQL} = UPPER(?) THEN 0 " \
+       "WHEN repository_rows.name ILIKE ? THEN 1 WHEN #{all_words} THEN 2 ELSE 3 END",
+       text, text, "%#{ActiveRecord::Base.sanitize_sql_like(text)}%", *words]
+    )
+  end
+
   def rows_list
     results = @repository.repository_rows
     if params[:query].present?
@@ -89,6 +102,7 @@ class RepositoriesController < ApplicationController
       results = results.where.not(id: protocol.repository_rows.select(:id)) if protocol
     end
 
+    results = results.order(Arel.sql(rows_list_rank(params[:query]))) if params[:query].present?
     results = results.order('LOWER(repository_rows.name) asc').page(params[:page])
 
     results_extended = nil

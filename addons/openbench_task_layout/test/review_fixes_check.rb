@@ -128,4 +128,17 @@ section '6. Inventory notices are shown in the app by default (low stock, in-use
   check 'a user who turned them off keeps that choice', Notification.where(recipient: chose).order(:id).last&.params&.dig(:hide_in_app) == true
 end
 
+section '7. Row links open the card; the item picker ranks best matches first (core)' do
+  inv = inventory
+  target = item(inv, 1, name: 'DMEM high glucose')
+  item(inv, 1, name: 'DMEM/F-12'); item(inv, 1, name: 'High-Capacity cDNA RT Kit'); item(inv, 1, name: 'DMEM high glucose lot EX-1')
+  res = WEB.call(:get, "/repositories/#{inv.repo.id}/repository_rows/#{target.id}", form: true)
+  check 'a row URL redirects to the inventory with this item\'s card open', res.is_a?(Net::HTTPRedirection) &&
+        res['location'].to_s.include?('landing_page=true') && res['location'].to_s.include?("row_id=#{target.id}"), [res.code, res['location']]
+  names = ->(q) { json(WEB.call(:post, "/teams/#{TEAM.id}/repositories/rows_list", { query: q, repository_id: inv.repo.id }))['data'].to_a.map { |r| r[1] } }
+  first = names.('DMEM high glucose')
+  check 'the exact name first, then the names with all the words', first.first(2) == ['DMEM high glucose', 'DMEM high glucose lot EX-1'], first
+  check 'the item ID finds exactly that item', names.(target.code) == ['DMEM high glucose'], names.(target.code)
+end
+
 finish!

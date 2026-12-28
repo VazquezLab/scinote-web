@@ -390,9 +390,10 @@ describe RepositoryRowsController, type: :controller do
     describe 'GET #show with my_module' do
       before { allow_any_instance_of(ActionView::Helpers::AssetUrlHelper).to receive(:asset_path) }
 
-      it 'redirects html requests to repository' do
+      # Fork: the link opens this item's card (the plain inventory page lost which item it was for)
+      it 'redirects html requests to the repository with the item card open' do
         get :show, params: { repository_id: repository.id, id: repository_row.id }
-        expect(response).to redirect_to(repository_path(repository))
+        expect(response).to redirect_to(repository_path(repository, landing_page: true, row_id: repository_row.id))
       end
 
       it 'renders json for an assignable module' do
