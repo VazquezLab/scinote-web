@@ -64,4 +64,27 @@ section '3. Scheduler: the start delay is never longer than one interval' do
   check 'an hourly job within an hour', s.delays.max < 3600, s.delays.max
 end
 
+section '4. A box without a grid holds an item once, also when two requests race (review finding S7)' do
+  shelf_box = StorageLocation.create!(name: uniq('Shelf box'), team: TEAM, created_by: U, container: true, metadata: { display_type: 'no_grid' })
+  inv = inventory; row = item(inv, 3)
+  gate = Concurrent::CyclicBarrier.new(2)
+  # both requests pass core's app-level "already in this box" check before either saves (the race the index must stop)
+  StorageLocationRepositoryRow.prepend(Module.new do
+    define_method(:unique_repository_row) do
+      super()
+      gate.wait(10) if repository_row_id == row.id && Thread.current[:obt_race]
+    end
+  end)
+  results = pair(*Array.new(2) do
+    lambda do
+      Thread.current[:obt_race] = true
+      r = StorageLocationRepositoryRow.new(repository_row: row, storage_location: shelf_box, metadata: {}, created_by: U)
+      r.save ? :saved : r.errors.full_messages.join
+    end
+  end)
+  kept = StorageLocationRepositoryRow.kept.where(storage_location_id: shelf_box.id, repository_row_id: row.id).count
+  check 'one placement kept, the other refused with core\'s message', kept == 1 && results.count(:saved) == 1 &&
+        results.any? { |x| x.is_a?(String) && x.include?(I18n.t('activerecord.errors.models.storage_location.not_uniq_repository_row')) }, [kept, results]
+end
+
 finish!
