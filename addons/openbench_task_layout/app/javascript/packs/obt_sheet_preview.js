@@ -19,6 +19,19 @@ function compare(a, b) {
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
+// A first row is a header when it is all distinct text and, below it, some column holds mostly numbers (a column title over
+// values). A sheet of label/value pairs ("Instrument | QuantStudio") has no such column, so its first row stays a row.
+function guessHeader(rows) {
+  if (rows.length < 2) return false;
+  const first = rows[0].map((v) => String(v ?? '').trim());
+  if (!first.length || first.some((v) => !v || asNumber(v) !== null) || new Set(first).size !== first.length) return false;
+  const below = rows.slice(1, 51);
+  return first.some((_, col) => {
+    const values = below.map((r) => String(r[col] ?? '').trim()).filter(Boolean);
+    return values.length > 0 && values.filter((v) => asNumber(v) !== null).length / values.length > 0.5;
+  });
+}
+
 const letters = (i) => { let s = ''; let n = i + 1; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
@@ -35,14 +48,14 @@ function notice(data) {
 function mount(container, url, first) {
   let grid = null;
   let request = 0;
-  let header = true;
   let current = first;
+  let header = guessHeader(first.rows || []);
   const root = el('div', null, 'obt-sheet');
   const bar = el('div', null, 'obt-sheet__bar');
   const tabs = el('div', null, 'obt-sheet__tabs');
   tabs.setAttribute('role', 'tablist');
   const toggleLabel = el('label', null, 'obt-sheet__toggle');
-  const toggle = el('input'); toggle.type = 'checkbox'; toggle.checked = true;
+  const toggle = el('input'); toggle.type = 'checkbox'; toggle.checked = header;
   toggleLabel.append(toggle, el('span', 'First row is a header'));
   const info = el('div', null, 'obt-sheet__info'); info.setAttribute('role', 'status');
   const gridBox = el('div', null, 'obt-sheet__grid ag-theme-alpine');
@@ -59,7 +72,9 @@ function mount(container, url, first) {
     const columnDefs = [{ headerName: '#', field: 'n', width: 70, pinned: 'left', sortable: false, filter: false, suppressMovable: true, cellClass: 'obt-sheet__n' }];
     for (let i = 0; i < width; i += 1) {
       const name = head && head[i] ? head[i] : letters(i);
-      columnDefs.push({ headerName: name, headerTooltip: name, field: `c${i}`, comparator: compare, filter: 'agTextColumnFilter', minWidth: 80 });
+      // full text of a long cell on hover; columns are sized to their content (up to a limit) and can be dragged wider
+      columnDefs.push({ headerName: name, headerTooltip: name, field: `c${i}`, comparator: compare, filter: 'agTextColumnFilter', minWidth: 80,
+        maxWidth: 1200, tooltipValueGetter: (p) => (p.value && String(p.value).length > 20 ? String(p.value) : undefined) });
     }
     const rowData = body.map((r, k) => { const o = { n: k + (head ? 2 : 1) }; for (let i = 0; i < width; i += 1) o[`c${i}`] = r[i] ?? ''; return o; });
     if (grid) grid.destroy();
@@ -68,6 +83,7 @@ function mount(container, url, first) {
       columnDefs, rowData,
       defaultColDef: { sortable: true, resizable: true, filter: true, flex: 0, width: 140 },
       enableCellTextSelection: true, ensureDomOrder: true, suppressFieldDotNotation: true,
+      autoSizeStrategy: { type: 'fitCellContents' },
       tooltipShowDelay: 400,
       overlayNoRowsTemplate: '<span>This sheet is empty.</span>'
     });
@@ -94,7 +110,7 @@ function mount(container, url, first) {
       .then(({ ok, j }) => {
         if (mine !== request) return; // a newer choice won
         if (!ok) { info.textContent = j.error || 'Could not read this file as a table.'; return; }
-        current = j; paintTabs(); render();
+        current = j; header = guessHeader(j.rows || []); toggle.checked = header; paintTabs(); render();
       })
       .catch(() => { if (mine === request) info.textContent = 'Could not load the table. Try again.'; });
   }

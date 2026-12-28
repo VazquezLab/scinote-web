@@ -17,6 +17,8 @@ csv = "Sample,Conc (ng/uL),A260/A280\n" + [['D0101 A-PIC r1', 101.0, 2.1], ['D01
 pkg = Axlsx::Package.new
 pkg.workbook.add_worksheet(name: 'Qubit') { |ws| ws.add_row(%w(Sample Conc)); ws.add_row(['A1', 12.5]) }
 pkg.workbook.add_worksheet(name: 'UV-vis') { |ws| ws.add_row(%w(Well A260)); ws.add_row(['B7', 0.75]) }
+# label/value pairs: no header row (QA 7 found the first pair hidden as column titles)
+pkg.workbook.add_worksheet(name: 'Run info') { |ws| ws.add_row(['Instrument', 'QuantStudio QA (synthetic) with a long model name']); ws.add_row(['Run date', '2027-03-09']) }
 png = Base64.decode64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
 c = add.('qubit-qa.csv', csv, 'text/csv')
 x = add.('plates-qa.xlsx', pkg.to_stream.read, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

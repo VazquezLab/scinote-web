@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Spreadsheet preview in the file viewer, in a real browser. Playwright MCP: browser_run_code_unsafe with this file as `filename`,
 // after .trial/bin/guards-browser.sh start addons/openbench_task_layout/test/sheet_preview_browser_fixtures.rb (disposable copy).
-// Cases: a CSV opens as a grid with its header row and values; numeric sort; header toggle; XLSX sheet tabs; a PNG keeps core's image
+// Cases: a CSV opens as a grid with its header row and values; numeric sort; header toggle; XLSX sheet tabs (a label/value sheet gets
+// no header row, long values shown whole); a PNG keeps core's image
 // preview; the gallery arrow moves to another file and the grid follows; closing the modal leaves no grid behind.
 // Returns { failures, info }: `failures` must be empty.
 async (page) => {
@@ -61,11 +62,17 @@ async (page) => {
       await p.keyboard.press('Escape'); await p.waitForTimeout(800);
       await open(d.xlsx);
       const tabs = await modal.locator('.obt-sheet__tab').allInnerTexts();
-      check('two sheet tabs', tabs.join('|') === 'Qubit|UV-vis', tabs.join('|'));
+      check('three sheet tabs', tabs.join('|') === 'Qubit|UV-vis|Run info', tabs.join('|'));
       check('first sheet values', (await column(1)).join('|') === '12.5', (await column(1)).join('|'));
       await modal.locator('.obt-sheet__tab', { hasText: 'UV-vis' }).click(); await p.waitForTimeout(2000);
       const h = await headers();
       check('second sheet shown', h.includes('Well') && (await column(0)).join('|') === 'B7' && (await column(1)).join('|') === '0.75', `${h.join('|')} / ${(await column(1)).join('|')}`);
+      // a sheet of label/value pairs: its first row stays a row, and a long value is shown whole (QA 7)
+      await modal.locator('.obt-sheet__tab', { hasText: 'Run info' }).click(); await p.waitForTimeout(2000);
+      check('label/value sheet: no header row guessed', !(await modal.locator('.obt-sheet__toggle input').isChecked()) && (await column(0)).join('|') === 'Instrument|Run date',
+            (await column(0)).join('|'));
+      const cut = await modal.evaluate((m) => { const c = [...m.querySelectorAll('.ag-cell')].find((x) => x.textContent.includes('long model name')); return c ? c.scrollWidth > c.clientWidth + 1 : 'no cell'; });
+      check('a long value is not cut off', cut === false, cut);
     });
 
     await step('PNG keeps core\'s image preview', async () => {
