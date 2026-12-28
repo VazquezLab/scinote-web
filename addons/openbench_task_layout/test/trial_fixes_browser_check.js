@@ -5,7 +5,7 @@
 // served by route.fulfill from the local secret file and never printed. Returns { failures, info }: `failures` must be empty.
 // Cases: typed dates (date-time saved, unfinished date not applied); grant-access default role; Notes @ picker "Searching…" while the
 // answer is delayed; relationship search answered out of order; Owner shown on a new row at once; in-use mark / still using / finished;
-// upload to a Result; stock with 8 decimals in a 0-decimal column; Navigator closed from the keyboard returns focus to its opener.
+// in-use panel after a date edit; upload to a Result; stock with 8 decimals in a 0-decimal column; Navigator closed from the keyboard returns focus to its opener.
 async (page) => {
   const BASE = 'http://100.73.224.36:3000'   /* the app under test (this MCP script cannot read env vars) */;
   const DATA = '/home/mvazquez/projects/scinote/tmp/obt-trial-fixes.json'   /* written by the fixture */;
@@ -100,6 +100,19 @@ async (page) => {
       const done = (await p.locator('#obt-in-use').innerText()).replace(/\s+/g, ' ');
       check('finished: stock 2, mark cleared, message kept', done.includes('Not marked in use') && done.includes('Stock is now 2 bottle'), done);
       check('history lists marked, still using, finished', /History \(3\)/.test(done), done);
+    });
+
+    await step('in-use panel follows an edit of "In use since" on the card', async () => {
+      await p.goto(`${BASE}/repositories/${d.inventory}?landing_page=true&row_id=${d.bottle}`, { waitUntil: 'load' }); await p.waitForTimeout(5000);
+      const box = p.locator('#obt-in-use'); await box.waitFor({ timeout: 15000 });
+      await box.getByRole('button', { name: 'Mark in use' }).click(); await p.waitForTimeout(300);
+      await box.getByRole('button', { name: 'Mark in use' }).click(); await p.waitForTimeout(3500);
+      const side = p.locator('#repository-item-sidebar-wrapper');
+      const input = side.locator('div.flex.flex-col.gap-2', { has: p.locator('div[title="In use since"]') }).first().locator('input[aria-label="Datepicker input"]');
+      await input.click(); await input.fill('03/05/2027'); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+      await side.locator('div[title="In use since"]').click(); await p.waitForTimeout(3000);
+      const text = (await p.locator('#obt-in-use').innerText()).replace(/\s+/g, ' ');
+      check('the panel shows the edited date without reopening the card (QA 5)', text.includes('In use since 2027-03-05'), text.slice(0, 120));
     });
 
     await step('Owner on a new row', async () => {

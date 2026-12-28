@@ -195,6 +195,8 @@ export default {
         const updatedRow = { id: this.repositoryRowId, [`col_${this.colId}`]: cell };
         if (activeRemindersCount !== undefined) updatedRow.active_reminders_count = activeRemindersCount;
         window.repositoryTable?.updateRowData(updatedRow);
+        // the add-on's panels that depend on the item's columns (e.g. "In use since") refresh, as after the card's other edits
+        document.dispatchEvent(new CustomEvent('obt:item-card', { detail: 'changed' }));
       }).catch(() => {
         HelperModule.flashAlertMsg(this.i18n.t('errors.general'), 'danger');
       });
