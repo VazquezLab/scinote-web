@@ -118,7 +118,8 @@ section 'Cells at -80 C' do
   inv, date, status, opt = lots
   lot = lambda { |day, place = cold, word = 'Available', qty = 3| r = item(inv, qty); move_by!(r, date, day); status!(r, status, opt[word]) if word; put(r, place, n += 1) if place; r }
   past = lot.(today - 1); on_day = lot.(today); later = lot.(today + 1); missing = lot.(nil); held = lot.(today - 3, cold2, 'Hold'); closed = lot.(today - 1, cold, 'Closed'); n = 0
-  outside = lot.(today - 1, warm); empty = lot.(today - 1, cold2, 'Available', 0); put(empty, cold2, 9); gone = lot.(today - 1, nil); put(gone, cold2, 8); gone.archive!(U); blank = lot.(today - 1, nil, nil); put(blank, cold2, 7)
+  # the empty lot is boxed, then emptied by hand (stock is descriptive: placing it raised the stock, a hand edit sets it back)
+  outside = lot.(today - 1, warm); empty = lot.(today - 1, cold2, 'Available', 0); put(empty, cold2, 9); value(empty).update_columns(amount: 0); gone = lot.(today - 1, nil); put(gone, cold2, 8); gone.archive!(U); blank = lot.(today - 1, nil, nil); put(blank, cold2, 7)
   inform = OpenbenchTaskLayout::InventoryNotification; told = inform.method(:to_owners)
   inform.define_singleton_method(:to_owners) { |*a, **k| told.call(*a, **k); raise 'worker stopped' }
   M80.run; inform.define_singleton_method(:to_owners, told); drain

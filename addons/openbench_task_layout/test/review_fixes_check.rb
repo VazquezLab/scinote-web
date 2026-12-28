@@ -114,8 +114,9 @@ end
 section '6. Inventory notices are shown in the app by default (low stock, in-use reminders)' do
   fresh = member('QA Notice default')
   settings = fresh.reload.notifications_settings
-  check 'a new user has the repository stock notices shown in the app, email off', settings.dig('repository_stock', 'in_app') == true &&
-        settings.dig('repository_stock', 'email') == false, settings['repository_stock']
+  check 'a new user: low stock / -80 shown in the app and mailed (owner 2026-12-28), reminders in the app only',
+        settings.dig('repository_stock', 'in_app') == true && settings.dig('repository_stock', 'email') == true &&
+        settings['repository_reminders'] == { 'email' => false, 'in_app' => true }, settings.slice('repository_stock', 'repository_reminders')
   OpenbenchTaskLayout::InventoryNotification.with(title: 'QA notice', message: 'QA in-use reminder').deliver(fresh)
   shown = Notification.where(recipient: fresh).order(:id).last
   check 'an in-use / inventory notice reaches the panel (not hidden)', shown && !shown.params[:hide_in_app] && fresh.notifications.in_app.exists?(shown.id),

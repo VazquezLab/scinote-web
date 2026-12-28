@@ -150,6 +150,12 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   the weekly check - have their own group "Inventory reminders" (`repository_reminders`, subtype `obt_inventory_reminder`): in the
   app only by default. Core leaves these settings unset (= hidden and not mailed); migrations 20261228020000 and 20261228030000 set
   them for existing users. Each user can change them under Settings > Preferences. Email needs the production mail relay.
+- **Stock follows the box slots** (owner 2026-12-28: stock is descriptive). For an item counted in containers (`OBT_CONTAINER_UNITS`,
+  default vial, tube, bottle, aliquot): after a placement is created or moved (Assign, replace, move, box import, the add-on's own
+  writes) its stock is raised to its filled grid slots minus its open "slot not known" vials, with a ledger entry "Raised to N ... to
+  match the filled box slots". An item without stock gets one in its inventory's most used counted unit. Taking a container out of
+  a slot never lowers the stock (it may be on the bench or moving; a discard is a Record use or a stock edit); a removal by hand
+  resolves one open "slot not known" vial. Measured units are untouched. `stock_from_slots.rb`, migration 20261228050000.
 - **Spreadsheet preview** (add-on only): opening a CSV, TSV, TXT or XLSX attachment in the file viewer shows its cells in a read-only
   AG Grid (sort - numbers as numbers -, filter, resize, select text; "First row is a header" toggle; sheet tabs for XLSX). The server
   reads the file (`GET /obt/files/:id/sheet_preview`, same permission as core's viewer) with limits: 10 MB, 2,000 rows, 100 columns,

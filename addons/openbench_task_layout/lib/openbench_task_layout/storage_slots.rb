@@ -96,7 +96,7 @@ module OpenbenchTaskLayout
           @original_storage_location = @storage_location_repository_row.storage_location
           @original_position = @storage_location_repository_row.human_readable_position
 
-          @storage_location_repository_row.discard || StorageSlots.raise_stale!
+          StockFromSlots.internal(@storage_location_repository_row).discard || StorageSlots.raise_stale!
 
           metadata = if @storage_location.with_grid?
                        { position: params[:positions][0][0..1] } # For now, we only support moving one row at a time
@@ -104,8 +104,9 @@ module OpenbenchTaskLayout
                        {}
                      end
 
+          moved_item = @storage_location_repository_row.repository_row # the placement's own item, never the one a request names
           @storage_location_repository_row = ::StorageLocationRepositoryRow.create!(
-            repository_row: @repository_row,
+            repository_row: moved_item,
             storage_location: @storage_location,
             metadata: metadata,
             created_by: current_user

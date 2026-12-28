@@ -31,7 +31,7 @@ module OpenbenchTaskLayout
 
     # --- reading -----------------------------------------------------------------------------------------------------------------
 
-    def counted?(unit) = unit.present? && words('OBT_CONTAINER_UNITS', 'vial,tube,bottle').include?(unit.strip.downcase.delete_suffix('s'))
+    def counted?(unit) = unit.present? && words('OBT_CONTAINER_UNITS', 'vial,tube,bottle,aliquot').include?(unit.strip.downcase.delete_suffix('s'))
 
     def stock(item) = StockGuards.snapshot(StockGuards.stock_value_id(item.id))
 
@@ -362,7 +362,7 @@ module OpenbenchTaskLayout
       box = place.storage_location
       check_box!(user, task, box)
       slot = { location_id: box.id, box: box.name, position: place.metadata['position'], label: label(box, place.metadata['position']) }
-      place.discard || raise(Refused, 'The slot could not be freed. Nothing was saved.')
+      StockFromSlots.internal(place).discard || raise(Refused, 'The slot could not be freed. Nothing was saved.')
       activity(:storage_location_repository_row_deleted, user, box.team, box, nil,
                storage_location: box.id, user: user.id, repository_row: item.id, position: place.human_readable_position)
       slot
@@ -451,7 +451,9 @@ module OpenbenchTaskLayout
 
       check_box!(user, task, box)
       begin
-        place = ::StorageLocationRepositoryRow.create!(repository_row: item, storage_location: box, metadata: { position: [row, column] }, created_by: user)
+        place = StockFromSlots.internal(::StorageLocationRepositoryRow.new(repository_row: item, storage_location: box, metadata: { position: [row, column] },
+                                                                            created_by: user))
+        place.save!
       rescue ActiveRecord::RecordInvalid
         raise StockGate::StaleStock, "#{label(box, [row, column])} is taken. Nothing was saved. Choose another slot."
       end

@@ -287,11 +287,13 @@ section "Core's Consume" do
   refuses('REST: asked too', boxed) { rest_consume(t, boxed, 0, rev(boxed)) }
   rest = API.call(:patch, "#{task_items_path(t)}/#{boxed.id}", { data: { type: 'inventory_items', id: boxed.id.to_s, attributes: { stock_consumption: 0, stock_revision: rev(boxed), stock_consumption_comment: 'back', stock_return: { kept: 1 } } } })
   check 'REST with stock_return', rest.code == '200' && amount(boxed) == 10.0 && slots(boxed).size == 2, rest.body[0, 300]
-  full = item(INV, 2); assign(t, full); consume!(t, full, 1); put(full, bx2, [7, 1]); put(full, bx2, [7, 2])
+  # legacy state (before stock followed the slots, 2026-12-28): more filled slots than stock - placing them now raises the stock, so
+  # the old state is set back by hand to keep testing the return flow on such data
+  full = item(INV, 2); assign(t, full); consume!(t, full, 1); put(full, bx2, [7, 1]); put(full, bx2, [7, 2]); value(full).update_columns(amount: 1)
   refuses('old slot still shown: no second one', full) { back.(0, row: full, slots: [{ location_id: bx2.id, position: [7, 3] }]) }
   refuses('nor "not in a box" with the old slot still taken', full) { back.(0, row: full, outside: 1) }
   keys = slots(full) && StorageLocationRepositoryRow.where(repository_row_id: full.id).order(:id).pluck(:id)
-  moved = item(INV, 1); assign(t, moved); consume!(t, moved, 1); at = put(moved, bx2, [6, 1])
+  moved = item(INV, 1); assign(t, moved); consume!(t, moved, 1); at = put(moved, bx2, [6, 1]); value(moved).update_columns(amount: 0)
   check 'moved: old slot freed, new one filled, in one save', back.(0, row: moved, freed: [key(at.id)], slots: [{ location_id: bx2.id, position: [6, 2] }]).code == '200' && slots(moved) == [[bx2.id, [6, 2]]] && amount(moved) == 1.0
   refuses('old slot that is no longer there', full, 409) { back.(0, row: full, freed: ["#{keys[0]}-#{bx2.id}-9-9"], outside: 1) }
   wrong = consume_url(t, INV, full).sub("/repositories/#{INV.repo.id}/", "/repositories/#{inventory.repo.id}/")

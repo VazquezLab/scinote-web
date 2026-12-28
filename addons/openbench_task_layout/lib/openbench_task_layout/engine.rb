@@ -80,6 +80,8 @@ module OpenbenchTaskLayout
     config.to_prepare do
       require_relative 'storage_slots'
       OpenbenchTaskLayout::StorageSlots.install!
+      require_relative 'stock_from_slots' # stock follows the box slots (owner 2026-12-28)
+      OpenbenchTaskLayout::StockFromSlots.install!
     end
 
     # Clean installs (OBT_EXAMPLE_PROJECT=false): no "SciNote Examples" project (see no_example_project.rb).
