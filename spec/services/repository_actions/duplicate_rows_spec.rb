@@ -105,16 +105,18 @@ describe RepositoryActions::DuplicateRows do
         .to(change { Activity.count }.by(3))
     end
 
-    it 'do not create new connections in DB' do
+    # Fork (owner 2026-12-28, add-on item_owner.rb): a copy keeps the original's parents, not its children. Of the three rows, the
+    # first has a parent (the last) and the second has a parent (the first): their copies get one parent each.
+    it 'copies the parents of each row, not its children' do
       expect { described_class.new(user, repository, @rows_ids).call }
-        .to(change { RepositoryRowConnection.count }.by(0))
+        .to(change { RepositoryRowConnection.count }.by(2))
     end
 
-    it 'reset connections counters' do
+    it 'counts the copied parent, no children' do
       described_class.new(user, repository, [@rows_ids.first]).call
       duplicated_row = repository.repository_rows.order('created_at ASC').last
 
-      expect(duplicated_row.parent_connections_count).to eq 0
+      expect(duplicated_row.parent_connections_count).to eq 1
       expect(duplicated_row.child_connections_count).to eq 0
     end
   end

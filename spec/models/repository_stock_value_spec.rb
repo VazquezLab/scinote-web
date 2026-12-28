@@ -151,7 +151,9 @@ describe RepositoryStockValue, type: :model do
     end
 
     describe 'low stock notification' do
-      it 'is sent when saved with low status' do
+      # Fork (owner 2026-12-28, add-on monitoring.rb): only items someone switched to "Monitor stock" alert (off by default).
+      it 'is sent when saved with low status, for a monitored item' do
+        OpenbenchTaskLayout::ItemMonitoring.create!(item_id: cell.repository_row_id, monitored: true, changed_at: Time.current)
         expect(LowStockNotification).to receive(:send_notifications)
           .with(hash_including(repository_row_id: cell.repository_row_id))
         value.update!(amount: 1, low_stock_threshold: 5)
