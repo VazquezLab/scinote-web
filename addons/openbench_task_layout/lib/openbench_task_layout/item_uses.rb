@@ -397,7 +397,13 @@ module OpenbenchTaskLayout
       slots = slots.map { |slot| slot_param(slot) }
       StockGate.transaction do
         use = ItemUse.lock.find(use.id)
-        next use if use.undone?
+        if use.undone?
+          # a repeat of the same undo (double click, retried request) gets the saved one; a different one is told, not ignored
+          next use if same_undo?(use, reason, comment, slots, outside, kept)
+
+          raise StockGate::StaleStock, "This use was already undone by #{use.undone_by_name} (#{use.undo_reason}) at " \
+                                       "#{use.undone_at.strftime('%Y-%m-%d %H:%M')}. Your answer was not saved."
+        end
 
         check_places!(use, slots.size + outside, kept)
         task = ::MyModule.find(use.task_id)
@@ -412,6 +418,13 @@ module OpenbenchTaskLayout
                     undo_slots: filled, undo_outside_quantity: outside, undo_kept_quantity: kept, undo_ledger_id: ledger_id)
         use
       end
+    end
+
+    def same_undo?(use, reason, comment, slots, outside, kept)
+      saved = Array(use.undo_slots).map { |slot| [slot['location_id'].to_i, Array(slot['position']).map(&:to_i)] }.sort
+      given = slots.map { |slot| [slot[:location_id].to_i, slot[:position]] }.sort
+      use.undo_reason == reason && use.undo_comment.to_s == comment.to_s && saved == given &&
+        use.undo_outside_quantity.to_i == outside && use.undo_kept_quantity.to_i == kept
     end
 
     # How many containers need a place when this use is undone.

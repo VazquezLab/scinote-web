@@ -244,7 +244,12 @@ section 'Undo' do
   answers = pair(-> { undo(use, slots: full, outside: 1) }, -> { undo(use, slots: full, outside: 1, client: MATE_WEB) })
   check 'undo twice at once: one reversal', answers.map(&:code) == %w(200 200) && [amount(row), used(t, row), slots(row)] == [5.0, nil, [[bx.id, [1, 1]]]], [answers.map(&:body), amount(row), slots(row)]
   before = everything(row)
-  check 'undo again: the first result', undo(use, reason: 'returned', outside: 2).code == '200' && everything(row) == before && Use.find(use).undo_reason == 'mistake'
+  check 'the same undo again (a retry): the saved result, nothing changes', undo(use, slots: full, outside: 1).code == '200' && everything(row) == before
+  # a colleague's different answers are not silently dropped (review finding I4): 409 saying who undid it, nothing changes
+  again = undo(use, reason: 'returned', outside: 2, client: MATE_WEB)
+  check 'a different undo of an undone use: 409 naming who undid it, nothing changes',
+        again.code == '409' && json(again)['obt_message'].to_s.include?('already undone by') && everything(row) == before && Use.find(use).undo_reason == 'mistake',
+        [again.code, json(again)['obt_message']]
   ledger = RepositoryLedgerRecord.find(Use.find(use).undo_ledger_id)
   check 'undo has its own ledger row', ledger.amount.to_f == -2.0 && ledger.comment.include?('Undo'), ledger.attributes
   plain = item(INV, nil); u = id_of(record(t, plain, amount: '', outside: 0)); link(t, plain).destroy!
