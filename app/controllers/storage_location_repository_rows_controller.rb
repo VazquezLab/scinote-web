@@ -168,7 +168,15 @@ class StorageLocationRepositoryRowsController < ApplicationController
   end
 
   def load_repository_row
-    @repository_row = RepositoryRow.find(storage_location_repository_row_params[:repository_row_id])
+    rows = RepositoryRow.all
+    # a new placement: only an active item of an active inventory the user may read (in the box's team or their own, for a box
+    # shared with write access), as the item picker offers (review finding S1); existing placements (also of items archived
+    # since) can still be changed or removed
+    if action_name == 'create'
+      teams = [@storage_location.team, current_user.current_team].compact.uniq
+      rows = rows.active.where(repository: Repository.active.readable_by_user(current_user, teams))
+    end
+    @repository_row = rows.find_by(id: storage_location_repository_row_params[:repository_row_id])
     render_404 unless @repository_row
   end
 

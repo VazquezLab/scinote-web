@@ -87,4 +87,28 @@ section '4. A box without a grid holds an item once, also when two requests race
         results.any? { |x| x.is_a?(String) && x.include?(I18n.t('activerecord.errors.models.storage_location.not_uniq_repository_row')) }, [kept, results]
 end
 
+section '5. New placements: only active items the user may read; a read-only shared box stays read-only (S1, S3)' do
+  grid = StorageLocation.create!(name: uniq('Grid box'), team: TEAM, created_by: U, container: true, metadata: { display_type: 'grid', dimensions: [5, 5] })
+  inv = inventory
+  gone = item(inv, 1); gone.archive!(U)
+  url = "/storage_locations/#{grid.id}/storage_location_repository_rows"
+  res = WEB.call(:post, url, { storage_location_id: grid.id, repository_row_id: gone.id, positions: [[1, 1]] })
+  check 'an archived item is not placed (404), the box stays empty', res.code == '404' && StorageLocationRepositoryRow.kept.where(storage_location_id: grid.id).none?, [res.code, res.body[0, 120]]
+  ok = item(inv, 1)
+  res = WEB.call(:post, url, { storage_location_id: grid.id, repository_row_id: ok.id, positions: [[1, 2]] })
+  check 'an active item is placed as before', res.code == '200' && StorageLocationRepositoryRow.kept.where(storage_location_id: grid.id, repository_row_id: ok.id).count == 1, [res.code, res.body[0, 120]]
+
+  # a box shared read-only with another team: that team's member may not change its items
+  other = Team.create!(name: uniq('Read-only team'), created_by: U)
+  TeamSharedObject.create!(team: other, shared_object: grid, permission_level: :shared_read)
+  reader = member('QA Box reader', role: UserRole.find_predefined_owner_role, team: other)
+  reader_web = Client.new.sign_in(reader.email, PASSWORD)
+  own = inventory(team: other); theirs = item(own, 1)
+  res = reader_web.call(:post, url, { storage_location_id: grid.id, repository_row_id: theirs.id, positions: [[2, 2]] })
+  check 'a read-only shared box: the other team cannot place items in it', res.code.to_i.between?(400, 404) && StorageLocationRepositoryRow.kept.where(storage_location_id: grid.id, repository_row_id: theirs.id).none?, [res.code, res.body[0, 120]]
+  TeamSharedObject.where(team: other, shared_object: grid).update_all(permission_level: TeamSharedObject.permission_levels[:shared_write])
+  res = reader_web.call(:post, url, { storage_location_id: grid.id, repository_row_id: theirs.id, positions: [[2, 3]] })
+  check 'shared with write access: it can', res.code == '200', [res.code, res.body[0, 160]]
+end
+
 finish!

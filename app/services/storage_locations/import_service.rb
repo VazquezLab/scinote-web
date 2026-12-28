@@ -51,7 +51,9 @@ module StorageLocations
             raise ActiveRecord::RecordInvalid
           end
 
-          unless RepositoryRow.exists?(id: row[:repository_row_id], parent_id: nil)
+          # only an active item of an active inventory the importing user may read in the box's team (as the item picker offers):
+          # a mistyped id no longer places an archived item or one from an inventory the user cannot see (review finding S1)
+          unless placeable_rows.exists?(id: row[:repository_row_id])
             @error_message = I18n.t('storage_locations.show.import_modal.errors.invalid_item', row_id: row[:repository_row_id])
             raise ActiveRecord::RecordNotFound
           end
@@ -68,6 +70,11 @@ module StorageLocations
     end
 
     private
+
+    def placeable_rows
+      teams = [@storage_location.team, @user.current_team].compact.uniq # the box's team, or the user's own for a shared box
+      RepositoryRow.active.where(parent_id: nil, repository: Repository.active.readable_by_user(@user, teams))
+    end
 
     def parse_rows!
       # Remove first row

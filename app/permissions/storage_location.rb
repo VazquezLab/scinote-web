@@ -34,8 +34,11 @@ Canaid::Permissions.register_for(StorageLocation) do
   end
 
   can :manage_storage_location_repository_rows do |user, storage_location|
+    root_storage_location = storage_location.root_storage_location
     can_read_storage_location?(user, storage_location) &&
-      user.current_team.permission_granted?(user, TeamPermissions::STORAGE_LOCATION_CONTAINERS_MANAGE)
+      user.current_team.permission_granted?(user, TeamPermissions::STORAGE_LOCATION_CONTAINERS_MANAGE) &&
+      # a box shared read-only does not let the other team change its items (review finding S3), as for the box itself
+      (user.current_team == root_storage_location.team || root_storage_location.shared_with_write?(user.current_team))
   end
 
   can :share_storage_location do |user, storage_location|

@@ -133,15 +133,24 @@ describe StorageLocationRepositoryRowsController, type: :controller do
       expect(plain_box.storage_location_repository_rows.count).to eq 0
     end
 
-    # Current behaviour: the controller never checks read access to the repository row itself,
-    # so a row from an inventory of a different team (not shared) can be assigned.
-    it 'allows assigning an inventory item from a foreign team (no row permission check)' do
+    # Fork (review finding S1): a new placement needs an active item of an inventory the user may read; before, a row from an
+    # inventory of a different team (not shared) could be assigned by id.
+    it 'refuses an inventory item from a foreign team the user cannot read' do
       foreign_row = create :repository_row, repository: create(:repository, team: create(:team))
 
       post :create, params: { storage_location_id: plain_box.id, repository_row_id: foreign_row.id }, as: :json
 
-      expect(response).to have_http_status(:success)
-      expect(plain_box.repository_rows).to eq [foreign_row]
+      expect(response).to have_http_status(:not_found)
+      expect(plain_box.repository_rows).to be_empty
+    end
+
+    it 'refuses an archived item' do
+      row.archive!(user)
+
+      post :create, params: { storage_location_id: plain_box.id, repository_row_id: row.id }, as: :json
+
+      expect(response).to have_http_status(:not_found)
+      expect(plain_box.repository_rows).to be_empty
     end
   end
 

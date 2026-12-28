@@ -108,4 +108,29 @@ describe StorageLocations::ImportService do
     placement = StorageLocationRepositoryRow.new(repository_row: first, storage_location: box, created_by: user, metadata: { position: [4, 1] })
     expect(placement).not_to be_valid
   end
+
+  # review finding S1: a mistyped or stale id must not place an archived item, or one from an inventory the user cannot read
+  it 'refuses an archived item and leaves the box as it was' do
+    kept = place(first, [1, 1])
+    second.archive!(user)
+
+    result = import(["A1,IT#{first.id}", "B3,IT#{second.id}"])
+
+    expect(result).to include(status: :error)
+    expect(box.storage_location_repository_rows.pluck(:id)).to eq([kept.id])
+  end
+
+  it 'refuses an item from an inventory the user cannot read' do
+    stranger = create :user
+    hidden = create :repository, team: team, created_by: stranger
+    hidden.user_assignments.where(user: user).delete_all
+    secret = create :repository_row, repository: hidden, created_by: stranger
+    kept = place(first, [1, 1])
+    expect(Repository.readable_by_user(user, team)).not_to include(hidden)
+
+    result = import(["A1,IT#{first.id}", "B3,IT#{secret.id}"])
+
+    expect(result).to include(status: :error)
+    expect(box.storage_location_repository_rows.pluck(:id)).to eq([kept.id])
+  end
 end
