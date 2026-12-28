@@ -160,6 +160,7 @@ module OpenbenchTaskLayout
       # ---- the daily check ----
       def run
         sent = 0
+        (ensure_open_filters! rescue Rails.logger.warn("[obt] Open bottles filters: #{$!.class}: #{$!.message}"))
         columns = ::RepositoryColumn.joins(:repository).where(data_type: 'RepositoryDateValue')
                                     .where(repositories: { type: 'Repository', archived: false, discarded_at: nil })
                                     .select { |c| c.name.to_s.squish.casecmp?(SINCE) }
@@ -232,6 +233,29 @@ module OpenbenchTaskLayout
         name = ERB::Util.html_escape(item.name)
         InventoryReminderNotification.to_users(people, title: "#{ERB::Util.html_escape(ItemOwner.label(user))} took over #{name}",
                                                        message: "#{ERB::Util.html_escape(ItemOwner.label(user))} is now using <a href=\"#{url}\">#{name}</a>.")
+      end
+
+      OPEN_FILTER = 'Open bottles'
+
+      # A shared saved filter "Open bottles" on every inventory with an "In use since" column (owner 2026-12-28): In use since on or
+      # after 2000-01-01, i.e. marked in use (core filters have no "is not empty"). Idempotent; renamed or deleted by people = theirs.
+      def ensure_open_filters!
+        ::Repository.where(archived: false, discarded_at: nil).find_each { |repository| ensure_open_filter!(repository) }
+      end
+
+      def ensure_open_filter!(repository)
+        column = since_column(repository)
+        return unless column && column.data_type == 'RepositoryDateValue'
+        return if ::RepositoryTableFilter.exists?(repository: repository, name: OPEN_FILTER)
+
+        creator = column.created_by || repository.created_by
+        return unless creator
+
+        filter = ::RepositoryTableFilter.new(repository: repository, name: OPEN_FILTER, created_by: creator, default_columns: [])
+        filter.repository_table_filter_elements.build(repository_column: column, operator: :greater_than_or_equal_to, parameters: { date: '2000-01-01' })
+        filter.save!
+      rescue ActiveRecord::RecordInvalid => e
+        Rails.logger.warn("[obt] Open bottles filter for inventory #{repository.id} not created: #{e.message}")
       end
 
       def lab_manager(team)

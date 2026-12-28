@@ -256,4 +256,16 @@ section '7. Take over (owner 2026-12-28)' do
   check 'taking over my own bottle is refused', refused?(res, 422), res.code
 end
 
+section '8. "Open bottles" saved filter (owner 2026-12-28)' do
+  inv, since, by, own = in_use_inventory
+  IU.ensure_open_filter!(inv.repo); IU.ensure_open_filter!(inv.repo)
+  filters = RepositoryTableFilter.where(repository: inv.repo, name: 'Open bottles')
+  el = filters.first&.repository_table_filter_elements&.first
+  check 'one shared filter per inventory (idempotent)', filters.count == 1, filters.count
+  check 'In use since on or after 2000-01-01 (= marked in use)', el && el.repository_column_id == since.id && el.operator == 'greater_than_or_equal_to' && el.parameters['date'] == '2000-01-01', el&.attributes
+  check 'default_columns is a list (the filter UI reads it as one)', filters.first.default_columns == []
+  plain = inventory; IU.ensure_open_filter!(plain.repo)
+  check 'no "In use since" column: no filter', RepositoryTableFilter.where(repository: plain.repo).none?
+end
+
 finish!
