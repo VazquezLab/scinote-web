@@ -145,6 +145,10 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   shows core's buttons again. Needs CSS `:has()` (as core's own button layout does). Check: `test/ai_import_hidden_check.js`
   (Playwright; admin + a normal member from `test/ai_import_hidden_fixtures.rb`).
 
+- **Inventory notices shown by default**: low stock, -80 C overdue lots, the weekly check and the in-use "still using?" reminders
+  use SciNote's "repository stock" notification setting, which core leaves unset (= hidden in the app, not mailed) for every user.
+  New users get it shown in the app (email off); migration 20261228020000 does the same once for existing users who never chose.
+  Each user can still change it under Settings > Preferences.
 - **Spreadsheet preview** (add-on only): opening a CSV, TSV, TXT or XLSX attachment in the file viewer shows its cells in a read-only
   AG Grid (sort - numbers as numbers -, filter, resize, select text; "First row is a header" toggle; sheet tabs for XLSX). The server
   reads the file (`GET /obt/files/:id/sheet_preview`, same permission as core's viewer) with limits: 10 MB, 2,000 rows, 100 columns,

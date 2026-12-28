@@ -123,6 +123,14 @@ module OpenbenchTaskLayout
       end
     end
 
+    # Inventory notices (low stock, -80 C overdue lots, weekly check, in-use "still using?" reminders and their escalation) use
+    # SciNote's "repository stock" notification setting, which core leaves unset for new users: unset = not shown in the app and not
+    # mailed, so these notices reached nobody (found in the agent trial). New users get it shown in the app (email stays off, as
+    # core's other defaults); existing users get the same once, unless they chose (migration 20261228020000).
+    config.to_prepare do
+      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_stock] ||= { email: false, in_app: true }
+    end
+
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list
     # (Extends::EXTERNAL_CONNECT_SERVICES) in its own to_prepare block, which runs before ours, so also patch the built policy.
     # The source is the exact OBT_SYNC_PUBLIC_URL when set (production, behind the proxy), else OBT_SYNC_ORIGIN (development); see sync_url.rb.

@@ -111,4 +111,20 @@ section '5. New placements: only active items the user may read; a read-only sha
   check 'shared with write access: it can', res.code == '200', [res.code, res.body[0, 160]]
 end
 
+section '6. Inventory notices are shown in the app by default (low stock, in-use reminders)' do
+  fresh = member('QA Notice default')
+  settings = fresh.reload.notifications_settings
+  check 'a new user has the repository stock notices shown in the app, email off', settings.dig('repository_stock', 'in_app') == true &&
+        settings.dig('repository_stock', 'email') == false, settings['repository_stock']
+  OpenbenchTaskLayout::InventoryNotification.with(title: 'QA notice', message: 'QA in-use reminder').deliver(fresh)
+  shown = Notification.where(recipient: fresh).order(:id).last
+  check 'an in-use / inventory notice reaches the panel (not hidden)', shown && !shown.params[:hide_in_app] && fresh.notifications.in_app.exists?(shown.id),
+        shown&.params&.slice(:hide_in_app)
+  chose = member('QA Notice off')
+  setting = UserSetting.find_by(user: chose, key: 'notifications_settings')
+  setting.update!(value: setting.value.merge('repository_stock' => { 'email' => false, 'in_app' => false }))
+  OpenbenchTaskLayout::InventoryNotification.with(title: 'QA notice', message: 'QA in-use reminder').deliver(chose)
+  check 'a user who turned them off keeps that choice', Notification.where(recipient: chose).order(:id).last&.params&.dig(:hide_in_app) == true
+end
+
 finish!
