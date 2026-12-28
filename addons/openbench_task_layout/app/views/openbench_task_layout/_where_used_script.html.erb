@@ -93,6 +93,18 @@
         box.appendChild(el('div', line, 'margin:4px 0 8px'));
         if (s.editable) {
           var row = el('div', null, 'display:flex;gap:8px;flex-wrap:wrap');
+          if (s.on && s.by && !s.by_is_you) {   // someone else's open bottle: take it over (owner 2026-12-28)
+            row.appendChild(button('Take over (I’m using it now)', function () {
+              var take = null, extra = null;
+              if (s.owner_column && !s.owner_is_you) {
+                take = el('input'); take.type = 'checkbox'; take.id = 'obt-in-use-owner-' + id;
+                extra = el('label', null, 'display:flex;gap:8px;align-items:center;margin:6px 0;font-weight:400'); extra.htmlFor = take.id; extra.appendChild(take);
+                extra.appendChild(el('span', 'Make me the Owner (now: ' + (s.owner || 'no Owner') + ')'));
+              }
+              ask('Take over this bottle from ' + s.by + '? It stays in use since ' + s.since + '; ' + s.by + ' is told.', 'Take over',
+                  function () { act({ act: 'take_over', since: s.since, by: s.by, take_owner: !!(take && take.checked) }); }, extra);
+            }));
+          }
           if (s.on) {
             row.appendChild(button('Still using', function () { act({ act: 'still_using', since: s.since }); }));
             row.appendChild(button('Finished', function () { ask(finishQuestion(), 'Finished', function () { act({ act: 'finished', since: s.since, stock_revision: s.stock_revision }); }); }));

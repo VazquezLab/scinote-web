@@ -34,6 +34,8 @@ def about(name) = SENT.select { |s| s[:title].include?(name) }
 
 mate = member('QA Mate')
 MATE = Client.new.sign_in(mate.email, PASSWORD)
+MATE_NAME = OpenbenchTaskLayout::ItemOwner.label(mate)
+MATE_EMAIL = mate.email
 boss = member('QA Lab Manager')
 ENV['OBT_LAB_MANAGER_EMAIL'] = boss.email
 D = OpenbenchTaskLayout::Minus80.today
@@ -224,4 +226,34 @@ section '6. Old cards, duplicates, history' do
 end
 
 IU.fixed_today = nil
+
+section '7. Take over (owner 2026-12-28)' do
+  inv, since, by, own = in_use_inventory
+  row = item(inv, 4, name: 'QA DPBS bottle')
+  OpenbenchTaskLayout::ItemOwner.assign!(row, U)
+  act(MATE, row, { act: 'mark', take_owner: false })   # the mate opened it; U (admin) takes it over
+  c = card(row)
+  check 'the card offers take over to someone else (not the holder)', c['by'] == MATE_NAME && c['by_is_you'] == false, c.slice('by', 'by_is_you')
+  before_since = c['since']
+  SENT.clear
+  res = act(WEB, row, { act: 'take_over', since: c['since'], by: 'someone else', take_owner: false })
+  check 'an outdated card (holder changed) is refused', refused?(res, 409) && owner(row, by) == MATE_NAME, [res.code, res.body[0, 160]]
+  res = act(WEB, row, { act: 'take_over', since: c['since'], by: c['by'], take_owner: true })
+  after = json(res)['card'] || {}
+  check 'take over: In use by is now me, In use since unchanged', res.code == '200' && owner(row, by) == U.full_name && after['since'] == before_since, [res.code, res.body[0, 200]]
+  check 'Make me the Owner applied', owner(row, own) == U.full_name
+  check 'the clock restarts with my confirmation', after['confirmed_by'] == U.full_name
+  check 'history says taken over from the mate', (after['history'] || []).any? { |h| h['what'] == "taken over from #{MATE_NAME}" }
+  # sent by the web process: wait for the delivered notifications (job worker)
+  took = -> { ActiveRecord::Base.uncached { Notification.where("params->>'title' LIKE ?", '%took over QA DPBS bottle%').map { |n| n.recipient&.email } } }
+  wait_for(60) { took.call.any? }
+  sleep 2
+  check 'the previous holder is told (once), not me', took.call == [MATE_EMAIL], took.call
+  reminders = NotificationExtends::NOTIFICATIONS_GROUPS[:repository][:repository_reminders] || []
+  check 'it is a reminder: its own group, in the app only by default', reminders.include?(OpenbenchTaskLayout::InventoryReminderNotification.subtype) &&
+        Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_reminders] == { email: false, in_app: true }
+  res = act(WEB, row, { act: 'take_over', since: after['since'], by: U.full_name })
+  check 'taking over my own bottle is refused', refused?(res, 422), res.code
+end
+
 finish!

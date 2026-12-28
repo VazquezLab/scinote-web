@@ -93,6 +93,7 @@ end
 
 section 'Refused, nothing saved' do
   t = open_task; bx = box; row = item(INV, 5); mine = put(row, bx, [1, 1]); other = put(item(INV, 5), bx, [1, 2])
+  OpenbenchTaskLayout::Monitoring.set!(row, true, U)   # a blank amount is refused only when monitored (off by default)
   shelf = box(grid: nil); flat = put(row, shelf, nil)
   { '0' => 0, '-1' => 0, 'NaN' => 0, 'Infinity' => 0, 'abc' => 0, '1.5' => 1, '6' => 6, '' => 0, '1e30' => 1 }.each { |v, n| refuses("amount #{v.inspect}", row) { record(t, row, amount: v, outside: n) } }
   refuses('places do not add up', row) { record(t, row, amount: '2', outside: 1) }

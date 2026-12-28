@@ -126,7 +126,7 @@ module OpenbenchTaskLayout
             next if points.zero?
 
             url = Rails.application.routes.url_helpers.obt_audit_path(team: team.id)
-            InventoryNotification.to_owners(team, title: 'Weekly inventory check', message: "<a href=\"#{url}\">#{points} #{'point'.pluralize(points)} to look at</a>")
+            InventoryReminderNotification.to_owners(team, title: 'Weekly inventory check', message: "<a href=\"#{url}\">#{points} #{'point'.pluralize(points)} to look at</a>")
           rescue StandardError => e
             Rails.logger.error("[obt] weekly inventory check of team #{team.id} failed: #{e.class}: #{e.message}")
           end

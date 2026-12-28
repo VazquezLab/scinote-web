@@ -145,10 +145,11 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   shows core's buttons again. Needs CSS `:has()` (as core's own button layout does). Check: `test/ai_import_hidden_check.js`
   (Playwright; admin + a normal member from `test/ai_import_hidden_fixtures.rb`).
 
-- **Inventory notices shown by default**: low stock, -80 C overdue lots, the weekly check and the in-use "still using?" reminders
-  use SciNote's "repository stock" notification setting, which core leaves unset (= hidden in the app, not mailed) for every user.
-  New users get it shown in the app (email off); migration 20261228020000 does the same once for existing users who never chose.
-  Each user can still change it under Settings > Preferences.
+- **Inventory notices** (owner 2026-12-28): low-stock alerts and -80 C overdue lots use SciNote's "repository stock" notification
+  setting: shown in the app **and mailed** by default. Reminders - "are you still using?" and its escalation, take-over notices and
+  the weekly check - have their own group "Inventory reminders" (`repository_reminders`, subtype `obt_inventory_reminder`): in the
+  app only by default. Core leaves these settings unset (= hidden and not mailed); migrations 20261228020000 and 20261228030000 set
+  them for existing users. Each user can change them under Settings > Preferences. Email needs the production mail relay.
 - **Spreadsheet preview** (add-on only): opening a CSV, TSV, TXT or XLSX attachment in the file viewer shows its cells in a read-only
   AG Grid (sort - numbers as numbers -, filter, resize, select text; "First row is a header" toggle; sheet tabs for XLSX). The server
   reads the file (`GET /obt/files/:id/sheet_preview`, same permission as core's viewer) with limits: 10 MB, 2,000 rows, 100 columns,
@@ -217,7 +218,7 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   `stock_return: { slots: [{ location_id, position: [row, column] }], outside, kept, freed }` (`freed`: old slots to empty,
   as listed in the refusal) Code: `item_uses.rb`, `item_uses_controller.rb`, `vendor/assets/obt/uses.js`, table
   `obt_item_uses`. Checks: `test/item_uses_check.rb`, `test/item_uses_browser_check.js`.
-- **Monitor stock and the low-stock alert.** Every item card with stock has the switch *Monitor stock* (on by default, anyone in the team may
+- **Monitor stock and the low-stock alert.** Every item card with stock has the switch *Monitor stock* (**off by default**, owner 2026-12-28; only an explicit switch counts; anyone in the team may
   change it, table `obt_item_monitoring`). On: one alert each time the stock falls to its threshold, 0 included, sent after the save
   (core's own repeats at every save and is silent at 0; replaced in `monitoring.rb`). Off: no alert, not in the weekly check, and the amount of a use is optional.
 - **Automatic Owner.** In an inventory with a column named `Owner` (list or text, any case), whoever creates an item (New item, task
@@ -225,7 +226,9 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   the file says. A list gets the person's name as a new option when needed. Owner is a label, not a permission (owner decision
   2026-12-27). Setting it never fails the create. Code: `item_owner.rb`. Check: `test/item_owner_check.rb`.
 - **In use, with a weekly "still using?"** In an inventory with a date column `In use since` (optional person column `In use by`),
-  the item card's panel offers *Mark in use* (asks "Make me the Owner?"), *Still using* (the week starts again) and *Finished* (1 of
+  the item card's panel offers *Mark in use* (asks "Make me the Owner?"), *Take over* on someone else's open bottle (In use by
+  becomes you, In use since stays, offers "Make me the Owner", the previous holder - and the previous Owner if it changes - is told
+  in the app), *Still using* (the week starts again) and *Finished* (1 of
   the item's unit off its stock, never below 0, both columns cleared). Daily at 06:15 a week after the last mark, answer or reminder,
   only the Owner is asked (else `In use by`, else the lab manager); from the third reminder in a row without an answer (two weeks) the
   lab manager (`OBT_LAB_MANAGER_EMAIL`, never the PI) gets a copy. Manual edits of these columns and of Owner wait for the check

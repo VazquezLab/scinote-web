@@ -2,8 +2,9 @@
 # frozen_string_literal: true
 
 module OpenbenchTaskLayout
-  # Notices of the inventory jobs (overdue lots at -80 C, weekly check). Shown and mailed under the same personal setting as SciNote's
-  # own low-stock reminder. params: title, message (HTML, already escaped), user_id.
+  # Warnings of the inventory jobs (overdue lots at -80 C). Shown and mailed under the same personal setting as SciNote's own low-stock
+  # reminder ("repository_stock": in the app and by email by default, owner 2026-12-28). Reminders (in use, weekly check) use
+  # InventoryReminderNotification. params: title, message (HTML, already escaped), user_id.
   class InventoryNotification < ::BaseNotification
     def self.subtype = :item_low_stock_reminder
 

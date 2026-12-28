@@ -58,6 +58,7 @@ module OpenbenchTaskLayout
         said = case params[:act]
                when 'mark' then InUse.mark!(item, current_user, take_owner: params[:take_owner] == true) && nil
                when 'still_using' then InUse.confirm!(item, current_user, shown: params[:since]) && nil
+               when 'take_over' then InUse.take_over!(item, current_user, shown: params[:since], shown_by: params[:by], take_owner: params[:take_owner] == true) && nil
                when 'finished' then InUse.finish!(item, current_user, shown: params[:since], revision: params[:stock_revision])
                else next head(:unprocessable_content)
                end

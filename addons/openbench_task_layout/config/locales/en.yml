@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+en:
+  notifications:
+    sub_groups:
+      repository_reminders: "Inventory reminders: \"are you still using this bottle?\", take-over notices, the weekly inventory check"

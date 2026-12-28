@@ -46,7 +46,9 @@ async (page) => {
     await step('grant access default role', async () => {
       await p.goto(`${BASE}/projects`, { waitUntil: 'load' }); await p.getByText('New project').first().waitFor(); await p.waitForTimeout(800);
       await p.getByText('New project').first().click(); await p.waitForTimeout(600);
-      const m = p.locator('.modal.in'); await m.locator('label[for="project_grant_access"]').click(); await p.waitForTimeout(500);
+      const m = p.locator('.modal.in'); await p.waitForTimeout(800);
+      // lab rule: a new project is open to everyone in the lab unless someone unticks it (owner 2026-12-28)
+      check('grant access starts ticked', await m.locator('#project_grant_access').isChecked());
       const roles = (await m.innerText()).match(/\b(User|Viewer|Owner|Technician)\b/g) || [];
       check('grant access proposes User', roles.includes('User') && !roles.includes('Viewer'), roles.join(','));
       await m.getByRole('button', { name: 'Cancel' }).click();
@@ -165,6 +167,7 @@ async (page) => {
       check('focus returns to the Open navigator control', /sci--layout--navigator-open/.test(focused), focused);
     });
   } catch (e) { fail(`exception: ${e.message.split('\n')[0]}`); } finally { await ctx.close().catch(() => {}); }
-  if (errors.length) info.pageErrors = errors.slice(0, 5);
+  // a script error on any page is a failure (a quote inside a Ruby heredoc once broke the item card's script)
+  if (errors.length) { info.pageErrors = errors.slice(0, 5); fail(`page errors: ${errors.slice(0, 2).join(' | ')}`); }
   return { failures, info };
 }

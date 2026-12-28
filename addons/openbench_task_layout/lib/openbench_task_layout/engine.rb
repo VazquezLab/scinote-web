@@ -123,12 +123,16 @@ module OpenbenchTaskLayout
       end
     end
 
-    # Inventory notices (low stock, -80 C overdue lots, weekly check, in-use "still using?" reminders and their escalation) use
-    # SciNote's "repository stock" notification setting, which core leaves unset for new users: unset = not shown in the app and not
-    # mailed, so these notices reached nobody (found in the agent trial). New users get it shown in the app (email stays off, as
-    # core's other defaults); existing users get the same once, unless they chose (migration 20261228020000).
+    # Inventory notices use SciNote's per-user notification settings, which core leaves unset for these groups: unset = not shown in
+    # the app and not mailed, so they reached nobody (found in the agent trial; migrations 20261228020000 and 20261228030000).
+    # Owner 2026-12-28: low stock and -80 C warnings in the app and by email; reminders (in use, take over, weekly check) in their own
+    # group "repository_reminders", in the app only (migration 20261228030000 updates existing users).
     config.to_prepare do
-      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_stock] ||= { email: false, in_app: true }
+      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_stock] = { email: true, in_app: true }
+      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_reminders] = { email: false, in_app: true }
+      groups = ::NotificationExtends::NOTIFICATIONS_GROUPS[:repository]
+      groups[:repository_reminders] = %i(obt_inventory_reminder) unless groups.key?(:repository_reminders)
+      ::NotificationExtends::NOTIFICATIONS_TYPES[:obt_inventory_reminder] ||= { recipients_module: :RepositoryItemRecipients }
     end
 
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list

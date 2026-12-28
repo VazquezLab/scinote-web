@@ -10,7 +10,8 @@ M80 = OpenbenchTaskLayout::Minus80
 def b62(row) = row.id.base62_encode
 def record(tsk, row, **extra) = WEB.call(:post, "/obt/tasks/#{tsk.id}/uses", { uuid: SecureRandom.uuid, item: b62(row), amount: '1', outside: 1 }.merge(extra))
 def switch(row, on, client: WEB) = client.call(:patch, "/obt/items/#{row.id}/monitoring", { monitored: on })
-def threshold!(row, number) = value(row).update_columns(low_stock_threshold: number)
+# a threshold that should alert: monitoring is off by default (owner 2026-12-28), so the item is switched on as a person would
+def threshold!(row, number) = value(row).update_columns(low_stock_threshold: number) && OpenbenchTaskLayout::Monitoring.set!(row, true, U)
 def open_task(exp = EXPERIMENT)
   t = task(exp)
   UserAssignment.find_or_create_by!(assignable: t, user: U, team: TEAM) { |a| a.user_role = UserRole.find_predefined_owner_role; a.assigned = :manually; a.assigned_by = U }
@@ -74,14 +75,16 @@ end
 section 'Monitor switch' do
   t = open_task; row = item(INV, 10); threshold!(row, 9)
   card = -> { json(WEB.call(:get, "/obt/items/#{row.id}/where_used"))['monitoring'] }
-  check 'on by default', card.call == { 'on' => true, 'at' => nil, 'by' => nil }, card.call
-  check 'on: an amount is required', refused?(record(t, row, amount: '', outside: 0), 422)
+  plain_row = item(INV, 10); plain_card = json(WEB.call(:get, "/obt/items/#{plain_row.id}/where_used"))['monitoring']
+  check 'off by default (owner 2026-12-28)', plain_card == { 'on' => false, 'at' => nil, 'by' => nil }, plain_card
+  check 'off by default: the amount is optional', record(t, plain_row, amount: '', outside: 0).code == '200'
+  check 'switched on (threshold set): an amount is required', card.call['on'] == true && refused?(record(t, row, amount: '', outside: 0), 422)
   res = switch(row, false)
   check 'off, with who and when', res.code == '200' && card.call.values_at('on', 'by') == [false, U.full_name] && card.call['at'], res.body[0, 200]
   form = json(WEB.call(:get, "/obt/tasks/#{t.id}/uses/form?item=#{b62(row)}"))
   check 'off: form says optional', form['amount_required'] == false && form['stock'] == true, form
   check 'off, blank amount: use listed, same stock', record(t, row, amount: '', outside: 0).code == '200' && amount(row) == 10.0 && Use.where(item_id: row.id).count == 1
-  bare = item(INV, 0); check 'nothing left, on: refused', refused?(record(t, bare, amount: '', outside: 0), 422)
+  bare = item(INV, 0); switch(bare, true); check 'nothing left, on: refused', refused?(record(t, bare, amount: '', outside: 0), 422)
   switch(bare, false); check 'nothing left, off: a use without amount is listed, one with an amount refused', record(t, bare, amount: '', outside: 0).code == '200' && refused?(record(t, bare, amount: '1', outside: 1), 422) && amount(bare) == 0.0
   check 'off, with amount: stock drops, no alert', record(t, row, amount: '5', outside: 5).code == '200' && amount(row) == 5.0 && settled(row, 0).zero?, alerts(row)
   switch(row, true); check 'on again', card.call['on'] == true
@@ -219,10 +222,11 @@ section 'Weekly check' do
   check 'too long at -80', has.('Cells', $late.name); check 'same name, spaces and case ignored', has.('Same name', 'qa LOT fine') && has.('Same name', 'QA lot fine')
   check 'no parent', has.('No parent', off.name); check 'expired but Available', has.('Expired', old.name); check 'new options', has.('New list', 'Closed')
   check 'not open to everyone', has.('Not open', hidden.name) && has.('Not open', viewer.name), out.values.last.first(5)
-  before = Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryNotification').count
+  weekly = Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryReminderNotification')
+  before = weekly.count
   OpenbenchTaskLayout::Reports::Audit.weekly; drain
-  note = Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryNotification').order(:id).last
-  check 'one weekly notice with the link', Notification.where(recipient: U, type: 'OpenbenchTaskLayout::InventoryNotification').count >= before + 1 && note.params[:message].include?('/obt/audit?team='), note&.params
+  note = weekly.order(:id).last
+  check 'one weekly notice with the link (a reminder: in the app only)', weekly.count >= before + 1 && note.params[:message].include?('/obt/audit?team='), note&.params
   page = WEB.call(:get, "/obt/audit?team=#{TEAM.id}", form: true); check 'page', page.code == '200' && page.body.include?('QA lot off'), page.code
   check 'the notice list shows both kinds', WEB.call(:get, '/user_notifications').code == '200', WEB.call(:get, '/user_notifications').code
 end

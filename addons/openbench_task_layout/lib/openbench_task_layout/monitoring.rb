@@ -6,15 +6,17 @@ require_relative 'stock_guards'
 
 module OpenbenchTaskLayout
   # The "Monitor stock" switch of an item, and ONE low-stock alert each time the stock falls to its threshold (0 included).
-  #   on (default for every item with a stock value): alert, weekly check, an amount is required when a use is recorded.
-  #   off: no alert, no weekly check, the amount is optional. An amount that is given always lowers the stock.
+  #   off (default; owner 2026-12-28: on for everything would be overwhelming): no alert, no weekly check, the amount is optional.
+  #   on (switched on by someone on the item card): alert, weekly check, an amount is required when a use is recorded.
+  #   Only an explicit switch counts (a row with changed_at): rows the in-use or -80 C jobs create are not an opt-in.
+  #   An amount that is given always lowers the stock.
   # Core alerts from inside the transaction, again at every save while the stock is low, and not at 0: replaced here.
   # The person or job saving the stock never sees an error of the alert.
   module Monitoring
     module_function
 
     def on?(item)
-      item.repository.is_a?(::Repository) && !StockGuards.stock_value_id(item.id).nil? && !ItemMonitoring.exists?(item_id: item.id, monitored: false)
+      item.repository.is_a?(::Repository) && !StockGuards.stock_value_id(item.id).nil? && switched_on.exists?(item_id: item.id)
     end
 
     def set!(item, monitored, user)
@@ -26,12 +28,15 @@ module OpenbenchTaskLayout
       end
     end
 
+    # Items someone switched on (the only ones monitored).
+    def switched_on = ItemMonitoring.where(monitored: true).where.not(changed_at: nil)
+
     # For the item card. nil: nothing to monitor.
     def card(item)
       return unless StockGuards.stock_value_id(item.id)
 
       row = ItemMonitoring.find_by(item_id: item.id)
-      { on: row.nil? || row.monitored, at: row&.changed_at, by: row&.changed_by_name }
+      { on: !row.nil? && row.monitored && !row.changed_at.nil?, at: row&.changed_at, by: row&.changed_by_name }
     end
 
     def low?(amount, threshold) = !threshold.nil? && !amount.nil? && amount <= threshold

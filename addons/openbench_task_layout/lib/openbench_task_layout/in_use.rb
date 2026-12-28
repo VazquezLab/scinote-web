@@ -75,6 +75,7 @@ module OpenbenchTaskLayout
         { on: !day.nil?, history: history.last(HISTORY_SHOWN), stock_revision: stock&.revision || NO_STOCK, since: day&.iso8601, by: person(item, by_column(item.repository)),
           confirmed_on: clock&.in_use_confirmed_on&.iso8601, confirmed_by: clock&.in_use_confirmed_by,
           owner: owner, owner_column: !owner_column.nil?, owner_is_you: !owner.nil? && owner.casecmp?(ItemOwner.label(user).to_s),
+          by_is_you: (holder = person(item, by_column(item.repository))).present? && holder.casecmp?(ItemOwner.label(user).to_s),
           stock: stock && StockGuards.quantity(stock.amount, stock.unit),
           # what Finished will do, decided here on the exact amount (as take_one! does), not on a float in the browser
           finish_takes: if stock.nil? then nil elsif stock.amount >= 1 then 'one' elsif stock.amount.positive? then 'rest' else 'none' end,
@@ -94,6 +95,34 @@ module OpenbenchTaskLayout
           clock!(item, since: today, confirmed_by: ItemOwner.label(user))
           history!(item, 'marked in use', user)
           item.update_columns(last_modified_by_id: user.id, updated_at: Time.current)
+        end
+      end
+
+      # Someone else's open bottle, now used by `user` (owner 2026-12-28): In use by becomes the user, In use since stays (it is the
+      # bottle's age), the weekly clock starts again with the new holder's confirmation, "Make me the Owner" as when marking, a
+      # history line, and the previous holder (and the previous Owner if ownership changes) are told in the app.
+      # shown / shown_by: the mark date and holder the person's card showed (someone else may have taken it over meanwhile)
+      def take_over!(item, user, shown: nil, shown_by: nil, take_owner: false)
+        StockGate.transaction do
+          item, column = usable!(item)
+          day = current!(item, column, shown)
+          by = by_column(item.repository) || raise(StockGate::Refused, 'This inventory has no "In use by" column. Nothing was saved.')
+          holder = person(item, by)
+          me = ItemOwner.label(user).to_s
+          raise StockGate::Refused, "You are already using #{item.name}. Nothing was saved." if holder&.casecmp?(me)
+          if shown_by.to_s != holder.to_s
+            raise StockGate::StaleStock, "#{item.name} is now used by #{holder || 'nobody'} (it changed after you opened it). Nothing was saved. Look again."
+          end
+
+          owner_column = ItemOwner.column(item.repository)
+          old_owner = owner_column && person(item, owner_column)
+          log_field(item, by, user) if ItemOwner.person!(item, by, user, replace: true)
+          owner_changed = take_owner && owner_column && ItemOwner.assign!(item, user, replace: true)
+          log_field(item, owner_column, user) if owner_changed
+          clock!(item, since: day, confirmed_by: me)
+          history!(item, "taken over from #{holder || 'nobody'}", user)
+          item.update_columns(last_modified_by_id: user.id, updated_at: Time.current)
+          tell_taken_over(item, user, [holder, (old_owner if owner_changed)])
         end
       end
 
@@ -180,14 +209,29 @@ module OpenbenchTaskLayout
       end
 
       def recipient(item)
-        members = ::UserAssignment.where(assignable: item.repository.team).includes(:user).map(&:user).compact
         [person(item, ItemOwner.column(item.repository)), person(item, by_column(item.repository))].each do |name|
-          next unless name
-
-          found = members.select { |u| ItemOwner.label(u).to_s.casecmp?(name) }
-          return found.first if found.one?
+          found = member_named(item.repository.team, name)
+          return found if found
         end
         lab_manager(item.repository.team)
+      end
+
+      # The one team member a person column's label stands for (nil if none or ambiguous).
+      def member_named(team, name)
+        return unless name
+
+        found = ::UserAssignment.where(assignable: team).includes(:user).map(&:user).compact.select { |u| ItemOwner.label(u).to_s.casecmp?(name) }
+        found.first if found.one?
+      end
+
+      def tell_taken_over(item, user, names)
+        people = names.compact.uniq.filter_map { |name| member_named(item.repository.team, name) }.uniq - [user]
+        return if people.empty?
+
+        url = Rails.application.routes.url_helpers.repository_path(item.repository_id, landing_page: true, row_id: item.id)
+        name = ERB::Util.html_escape(item.name)
+        InventoryReminderNotification.to_users(people, title: "#{ERB::Util.html_escape(ItemOwner.label(user))} took over #{name}",
+                                                       message: "#{ERB::Util.html_escape(ItemOwner.label(user))} is now using <a href=\"#{url}\">#{name}</a>.")
       end
 
       def lab_manager(team)
@@ -292,7 +336,7 @@ module OpenbenchTaskLayout
           return false
         end
         if owner
-          InventoryNotification.to_users([owner], title: "Are you still using #{name}?",
+          InventoryReminderNotification.to_users([owner], title: "Are you still using #{name}?",
                                                   message: "<a href=\"#{url}\">#{name}</a> has been in use since #{day.iso8601}. Open it and choose " \
                                                            'Still using or Finished.')
         end
@@ -300,7 +344,7 @@ module OpenbenchTaskLayout
         return true unless count >= ESCALATE_AT && manager && manager != owner
 
         weeks = count - 1
-        InventoryNotification.to_users([manager], title: "#{name}: no answer for #{weeks} weeks",
+        InventoryReminderNotification.to_users([manager], title: "#{name}: no answer for #{weeks} weeks",
                                                   message: "<a href=\"#{url}\">#{name}</a> has been in use since #{day.iso8601}; " \
                                                            "#{ERB::Util.html_escape(owner ? ItemOwner.label(owner) : 'nobody')} has not answered " \
                                                            "\"Are you still using it?\" for #{weeks} weeks.")
