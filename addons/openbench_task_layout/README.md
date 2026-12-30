@@ -248,6 +248,16 @@ SciNote add-on (Rails engine) for the task page (`my_modules/protocols`):
   missing or past are set to `Status` Hold, and the team's Owners get one notice. At -80 °C: the box or any location above it has "-80" in its
   name (`OBT_MINUS80_NAME`). Time zone of all jobs and of "today": `OBT_LAB_TIME_ZONE` (default `America/New_York`). Edits of `Status` and
   `Move_By` and moves of a box wait for the check and have the last word. Code: `minus80.rb`.
+- **Mail-in box timer** (owner 2026-12-29; 06:00, same worker). One no-grid box for plasmids that arrive by mail, named by its SciNote code
+  in `OBT_HOLDING_BOX` (e.g. `SL123`; unset = off). Each item placed in it starts its own clock (placement date, lab time zone; an item
+  replaced in place starts again). Days 1, 3, 5, 6, 7: a reminder in the app and by e-mail (notification group "Mail-in box reminders", on by
+  default, each person can switch it off) to whoever placed it and to the item's Owner (members who can read it); if neither, the lab
+  manager's account. A run sends only the latest due reminder (missed days are not replayed). From day 8: one summary e-mail a day to
+  `OBT_LAB_MANAGER_EMAIL` ("Holding box: confirm that this is banked and discard immediately after") listing every overdue item, until each
+  is taken out of the box; without that address the run logs an error and the weekly check shows it. Taking an item out (unassign, move) or
+  archiving it stops its clock; nothing in the inventory is changed. Sends are claimed once (`obt_holding_notices`), together with the queued
+  delivery. Weekly check: section "Mail-in box: bank and discard" (information, not counted). Code: `holding_box.rb`; check
+  `test/holding_box_check.rb`.
 - **Recall report and weekly inventory check** (links on the item card; read-only; CSV). Recall: all descendants, also through removed links, and every task
   they reached (used, consumed, sent, undone, assigned, only mentioned). Weekly check (`/obt/audit`, notice to the Owners on Monday 07:00): boxes and
   stock that disagree, lots too long at -80 °C, double names, no parent (`OBT_PARENT_INVENTORIES`, default `Samples,Cell_Lines,Cell_Lots`,

@@ -130,6 +130,10 @@ write_app_env() {
   [ -z "${OBT_NOTE_IMAGES_TEAM_BYTES:-}" ] || env_add OBT_NOTE_IMAGES_TEAM_BYTES "$OBT_NOTE_IMAGES_TEAM_BYTES"
   # add-on in_use.rb: who is copied when an item's "still using?" goes unanswered for two weeks (unset = nobody)
   [ -z "${OBT_LAB_MANAGER_EMAIL:-}" ] || env_add OBT_LAB_MANAGER_EMAIL "$OBT_LAB_MANAGER_EMAIL"
+  # add-on holding_box.rb: the mail-in box (its SciNote code, e.g. SL123); unset = no mail-in box timer
+  [ -z "${OBT_HOLDING_BOX:-}" ] || env_add OBT_HOLDING_BOX "$OBT_HOLDING_BOX"
+  # add-on day boundaries (-80 C, in use, mail-in box); unset = America/New_York
+  [ -z "${OBT_LAB_TIME_ZONE:-}" ] || env_add OBT_LAB_TIME_ZONE "$OBT_LAB_TIME_ZONE"
   # Deface: on only to precompile the overrides into app/compiled_views during the build; at runtime it must be off, or every
   # override is applied a second time on top of the compiled views.
   if [ "$mode" = build ]; then

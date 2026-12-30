@@ -230,7 +230,9 @@ section 'Weekly check' do
   check 'open bottles listed with since and by', has.('Open bottles', opened.name) && has.('Open bottles', U.full_name)
   check 'new list options are no longer listed (noise)', out.keys.none? { |k| k.start_with?('New list') }
   check 'the Monday notice counts only -80 C and boxes', audit.points == out['Cells too long at -80 °C'].size + out['Boxes and stock disagree'].size, [audit.points, out.transform_values(&:size)]
-  check 'housekeeping after the real notices', audit.sections.index { |p| p[:heading] == 'Housekeeping' } == 3
+  # order: the two notices, then information (Open bottles, Mail-in box), then housekeeping
+  check 'housekeeping after the real notices and the information sections', audit.sections.index { |p| p[:heading] == 'Housekeeping' } == 4 &&
+        audit.sections[2][:title] == 'Open bottles' && audit.sections[3][:title].start_with?('Mail-in box'), audit.sections.map { |p| p[:title] }
   check 'too long at -80', has.('Cells', $late.name); check 'same name, spaces and case ignored', has.('Same name', 'qa LOT fine') && has.('Same name', 'QA lot fine')
   check 'no parent', has.('No parent', off.name); check 'expired but Available', has.('Expired', old.name)
   check 'not open to everyone', has.('Not open', hidden.name) && has.('Not open', viewer.name), out.values.last.first(5)

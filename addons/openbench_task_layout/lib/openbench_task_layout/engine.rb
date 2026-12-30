@@ -72,7 +72,7 @@ module OpenbenchTaskLayout
     config.after_initialize do
       if ENV['SCINOTE_SCHEDULER_ENABLED'] == 'true'
         require 'rufus-scheduler'
-        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::InUse, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
+        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::InUse, OpenbenchTaskLayout::HoldingBox, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
       end
     end
 
@@ -82,6 +82,8 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::StorageSlots.install!
       require_relative 'stock_from_slots' # stock follows the box slots (owner 2026-12-28)
       OpenbenchTaskLayout::StockFromSlots.install!
+      require_relative 'holding_box' # the mail-in box timer (owner 2026-12-29)
+      OpenbenchTaskLayout::HoldingBox.install!
     end
 
     # Clean installs (OBT_EXAMPLE_PROJECT=false): no "SciNote Examples" project (see no_example_project.rb).
@@ -135,6 +137,10 @@ module OpenbenchTaskLayout
       groups = ::NotificationExtends::NOTIFICATIONS_GROUPS[:repository]
       groups[:repository_reminders] = %i(obt_inventory_reminder) unless groups.key?(:repository_reminders)
       ::NotificationExtends::NOTIFICATIONS_TYPES[:obt_inventory_reminder] ||= { recipients_module: :RepositoryItemRecipients }
+      # Mail-in box reminders (holding_box.rb; owner 2026-12-29): in the app and by e-mail (migration 20261229100000 for existing users).
+      ::Extends::DEFAULT_USER_NOTIFICATION_SETTINGS[:repository_holding_box] = { email: true, in_app: true }
+      groups[:repository_holding_box] = %i(obt_holding_box) unless groups.key?(:repository_holding_box)
+      ::NotificationExtends::NOTIFICATIONS_TYPES[:obt_holding_box] ||= { recipients_module: :RepositoryItemRecipients }
     end
 
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list

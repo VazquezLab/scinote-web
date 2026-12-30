@@ -17,7 +17,7 @@ module OpenbenchTaskLayout
       def notes = []
       def points = [cold, boxes].sum { |part| part[:rows].size }
       def sections
-        @sections ||= [cold, boxes, open_bottles,
+        @sections ||= [cold, boxes, open_bottles, holding,
                        duplicates.merge(heading: 'Housekeeping', intro: 'Not counted in the Monday notice: tidy up when there is time.'),
                        orphans, expired, closed]
       end
@@ -68,6 +68,24 @@ module OpenbenchTaskLayout
                          .map { |row| [item(row), repository.name, InUse.since(row, column)&.iso8601, (by && InUse.person(row, by)) || ''] }
         end
         section('Open bottles', ['Item', 'Inventory', 'In use since', 'In use by'], list.sort_by { |r| r[2].to_s })
+      end
+
+      # Information only (not counted in the Monday notice): the mail-in box timer's overdue items and its configuration problems.
+      def holding
+        rows = []
+        case HoldingBox.status
+        when :not_found then rows << ['OBT_HOLDING_BOX matches no box: set it to the mail-in box code (SL…) and restart the jobs', '', '', '']
+        when :ok
+          box = HoldingBox.box
+          if box.team_id == @team.id
+            late = HoldingBox.overdue(box, HoldingBox.zone.today)
+            rows << ['OBT_LAB_MANAGER_EMAIL is not set: nobody gets the daily summary', '', '', ''] if late.any? && ENV['OBT_LAB_MANAGER_EMAIL'].to_s.strip.empty?
+            late.each do |placement, age|
+              rows << [item(placement.repository_row), placement.repository_row.repository.name, HoldingBox.start_date(placement).iso8601, age]
+            end
+          end
+        end
+        section('Mail-in box: bank and discard', ['Item', 'Inventory', 'Placed on', 'Days in the box'], rows)
       end
 
       def cold
