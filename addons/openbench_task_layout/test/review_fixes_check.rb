@@ -141,4 +141,23 @@ section '7. Row links open the card; the item picker ranks best matches first (c
   check 'the item ID finds exactly that item', names.(target.code) == ['DMEM high glucose'], names.(target.code)
 end
 
+section '8. Box import from a CSV fills a place without a grid (a blank position cell is no position; core)' do
+  shelf = StorageLocation.create!(name: uniq('CSV shelf'), team: TEAM, created_by: U, container: true, metadata: { display_type: 'no_grid' })
+  grid = StorageLocation.create!(name: uniq('CSV grid'), team: TEAM, created_by: U, container: true, metadata: { display_type: 'grid', dimensions: [2, 2] })
+  inv = inventory; a = item(inv, 1); b = item(inv, 1)
+  run = lambda do |box, body|
+    file = Tempfile.new(['box', '.csv']); file.write(body); file.close
+    StorageLocations::ImportService.new(box, File.open(file.path), U).import_items
+  ensure
+    file&.unlink
+  end
+  res = run.(shelf, "Box position,Item ID\n,#{a.code}\n\"\",#{b.code}\n")
+  kept = StorageLocationRepositoryRow.kept.where(storage_location_id: shelf.id).pluck(:repository_row_id).sort
+  check 'CSV with empty and "" positions places both items in the shelf', res[:status] == :ok && kept == [a.id, b.id].sort, [res, kept]
+  bad = run.(grid, "Box position,Item ID\n,#{a.code}\n")
+  check 'a grid box still refuses a row without a position', bad[:status] == :error && StorageLocationRepositoryRow.kept.where(storage_location_id: grid.id).none?, bad
+  ok = run.(grid, "Box position,Item ID\nA1,#{a.code}\nB2,#{b.code}\n")
+  check 'a grid box still takes positions from a CSV', ok[:status] == :ok && StorageLocationRepositoryRow.kept.where(storage_location_id: grid.id).count == 2, ok
+end
+
 finish!

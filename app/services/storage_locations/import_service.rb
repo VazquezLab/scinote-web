@@ -136,7 +136,8 @@ module StorageLocations
     end
 
     def convert_position_letter_to_number(position)
-      return unless position
+      # A blank cell is no position (a CSV gives "" where an xlsx gives nil): needed for places without a grid.
+      return if position.blank?
 
       raise PositionNotValid unless position.to_s.match?(/^[A-Z]\d+$/)
 
