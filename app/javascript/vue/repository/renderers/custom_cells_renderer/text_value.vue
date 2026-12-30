@@ -4,12 +4,12 @@
       <div ref="descripitonBox" class="flex gap-1 w-full items-center text-sm leading-[unset]">
         <template v-if="hasValue">
           <span v-if="sanitizedTextValue"
-                class="cursor-pointer line-clamp-1 leading-[unset] truncate grow"
+                :class="wrapValues ? 'cursor-pointer whitespace-normal break-words grow py-2 !leading-normal' : 'cursor-pointer line-clamp-1 leading-[unset] truncate grow'"
                 @click="showTextCellModal"
                 v-html="sanitizedTextValue">
           </span>
           <span v-else
-                class="cursor-pointer line-clamp-1 leading-[unset] truncate grow"
+                :class="wrapValues ? 'cursor-pointer whitespace-normal break-words grow py-2 !leading-normal' : 'cursor-pointer line-clamp-1 leading-[unset] truncate grow'"
                 @click="showTextCellModal">
             {{ textValue }}
           </span>
@@ -43,6 +43,11 @@ export default {
     window.renderElementSmartAnnotations(this.$refs.descripitonBox, 'span');
   },
   computed: {
+    // column setting "Wrap long values" (repository_columns.metadata.wrap)
+    wrapValues() {
+      const wrap = this.params.metadata?.wrap;
+      return wrap === true || wrap === 'true';
+    },
     textValue() {
       return this.params?.value?.value?.edit || '';
     },

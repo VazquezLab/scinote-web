@@ -34,7 +34,7 @@ module RepositoryColumns
     private
 
     def repository_column_params
-      params.require(:repository_column).permit(:name, metadata: [:decimals])
+      params.require(:repository_column).permit(:name, :description, :wrap, metadata: [:decimals])
     end
   end
 end

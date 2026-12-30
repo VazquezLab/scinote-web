@@ -26,6 +26,21 @@
         :repositoryId="repositoryId"
         :kind="typeKind"
       />
+      <hr />
+      <div class="sci-input-container-v2 !h-auto mb-4">
+        <label class="sci-label" for="obt-column-description">{{ i18n.t('libraries.manange_modal_column.description_label') }}</label>
+        <textarea id="obt-column-description" v-model="description" rows="3" :maxlength="descriptionMax"
+                  class="sci-input-field !h-auto py-2" data-e2e="e2e-IF-manageColumns-description"
+                  :placeholder="i18n.t('libraries.manange_modal_column.description_placeholder')"></textarea>
+        <div v-if="descriptionError" class="text-sn-delete-red text-xs mt-1">{{ descriptionError }}</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="sci-checkbox-container">
+          <input type="checkbox" id="obt-column-wrap" v-model="wrap" class="sci-checkbox" data-e2e="e2e-CB-manageColumns-wrap" />
+          <span class="sci-checkbox-label"></span>
+        </div>
+        <label class="sci-label !mb-0" for="obt-column-wrap">{{ i18n.t('libraries.manange_modal_column.wrap_label') }}</label>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" @click="$emit('back')">
@@ -111,6 +126,10 @@ export default {
       name: this.column?.headerName || '',
       dataType: this.column ? this.column.cellRendererParams.columnDataType.replace('RangeValue', 'Value') : 'RepositoryTextValue',
       nameError: null,
+      description: this.column?.cellRendererParams?.metadata?.description || '',
+      wrap: !!this.column?.cellRendererParams?.metadata?.wrap,
+      descriptionError: null,
+      descriptionMax: 500,
       saving: false
     };
   },
@@ -145,6 +164,12 @@ export default {
   methods: {
     save() {
       this.nameError = null;
+      this.descriptionError = null;
+
+      if (this.description.length > this.descriptionMax) {
+        this.descriptionError = this.i18n.t('libraries.manange_modal_column.description_too_long', { count: this.descriptionMax });
+        return;
+      }
 
       if (!this.name.trim()) {
         this.nameError = this.i18n.t('libraries.manange_modal_column.empty_name_error');
@@ -161,7 +186,8 @@ export default {
         delete extra.range;
       }
 
-      const body = { repository_column: { name: this.name, ...extra } };
+      // description and wrap are top-level (outside the type-specific metadata), merged into the column's metadata by the server
+      const body = { repository_column: { name: this.name, ...extra, description: this.description.trim(), wrap: this.wrap } };
       const routes = ROUTES[this.dataType];
 
       let request;
@@ -179,6 +205,10 @@ export default {
         this.saving = false;
         const errors = error.response?.data || {};
         const columnErrors = errors.repository_column || errors;
+        if (columnErrors.description) {
+          this.descriptionError = Array.isArray(columnErrors.description) ? columnErrors.description[0] : columnErrors.description;
+          return;
+        }
         if (columnErrors.name) {
           this.nameError = Array.isArray(columnErrors.name) ? columnErrors.name[0] : columnErrors.name;
           return;

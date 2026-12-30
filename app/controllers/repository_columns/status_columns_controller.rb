@@ -48,11 +48,11 @@ module RepositoryColumns
     end
 
     def repository_column_params
-      params.require(:repository_column).permit(:name, repository_status_items_attributes: %i(status icon))
+      params.require(:repository_column).permit(:name, :description, :wrap, repository_status_items_attributes: %i(status icon))
     end
 
     def update_repository_column_params
-      params.require(:repository_column).permit(:name, repository_status_items_attributes: %i(id status icon _destroy))
+      params.require(:repository_column).permit(:name, :description, :wrap, repository_status_items_attributes: %i(id status icon _destroy))
     end
   end
 end

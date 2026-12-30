@@ -27,6 +27,12 @@ class RepositoryColumn < ApplicationRecord
   enum :data_type, Extends::REPOSITORY_DATA_TYPES
 
   store_accessor :metadata, %i(reminder_value reminder_unit reminder_message)
+  # Column description (shown when hovering over the column name) and "wrap long values" (fork, owner 2026-12-29).
+  store_accessor :metadata, %i(description wrap)
+  DESCRIPTION_MAX_LENGTH = 500
+
+  validate :description_is_plain_text
+  before_validation :normalize_wrap
 
   validates :data_type, uniqueness: { if: :repository_stock_value?, scope: :repository_id }
   validates :data_type, uniqueness: { if: :repository_stock_consumption_value?, scope: :repository_id }
@@ -47,6 +53,14 @@ class RepositoryColumn < ApplicationRecord
   scope :checkbox_type, -> { where(data_type: 'RepositoryChecklistValue') }
   scope :stock_type, -> { where(data_type: 'RepositoryStockValue') }
   scope :stock_consumption_type, -> { where(data_type: 'RepositoryStockConsumptionValue') }
+
+  # Writers send only the keys they manage (decimals, delimiter, …): MERGE them into the stored metadata so an edit of one setting
+  # never wipes another (description, wrap, reminders, decimals). A key is removed only by sending it as nil.
+  def metadata=(value)
+    incoming = value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : (value || {}).to_h
+    merged = (self[:metadata] || {}).to_h.merge(incoming.stringify_keys)
+    super(merged.compact)
+  end
 
   def self.name_like(query)
     where('repository_columns.name ILIKE ?', "%#{query}%")
@@ -100,6 +114,23 @@ class RepositoryColumn < ApplicationRecord
   end
 
   private
+
+  def description_is_plain_text
+    return if description.nil?
+
+    unless description.is_a?(String)
+      errors.add(:description, :invalid)
+      return
+    end
+    errors.add(:description, :too_long, count: DESCRIPTION_MAX_LENGTH) if description.length > DESCRIPTION_MAX_LENGTH
+  end
+
+  # Stored as a real boolean (forms send "true"/"1"/"false"); absent stays absent.
+  def normalize_wrap
+    return if wrap.nil?
+
+    self.wrap = ActiveModel::Type::Boolean.new.cast(wrap) ? true : false
+  end
 
   def repository_list_value_deep_dup(new_column)
     repository_list_items.each do |item|

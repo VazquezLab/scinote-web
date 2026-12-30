@@ -53,6 +53,7 @@ export default {
         field: 'code',
         headerName: this.i18n.t('repositories.table.id'),
         sortable: true,
+        hide: true, // hidden unless the user shows it (owner 2026-12-29); saved table state wins
         cellRendererParams: {
           legacyId: -3
         }
@@ -152,6 +153,41 @@ export default {
     }
   },
   methods: {
+    // Inventory headers: full names wrap (no cut-off), hover text and an "i" button with the column's description (owner 2026-12-29).
+    // Built-in columns describe themselves via i18n; custom columns use their stored description. Widths stay with the table.
+    withInventoryHeader(column, description) {
+      const params = column.headerComponentParams || {};
+      const min = params.html ? null : this.headerWordMinWidth(column.headerName, !!description);
+      return {
+        ...column,
+        ...(min && min > (column.minWidth || 0) ? { minWidth: min } : {}),
+        wrapHeaderText: true,
+        autoHeaderHeight: true,
+        headerComponentParams: {
+          ...params,
+          wrapHeader: !params.html,
+          description: description || '',
+          infoButtonLabel: this.i18n.t('repositories.table.column_description_button')
+        }
+      };
+    },
+    // A column is never narrower than its longest header WORD (names break only at spaces and after underscores), so no word is cut:
+    // the owner allowed "expanding a column based on its header name". Widths themselves stay with the table (fit, saved state).
+    headerWordMinWidth(name, withInfo) {
+      if (!name) return null;
+      if (!this.headerMeasureCtx) {
+        this.headerMeasureCtx = document.createElement('canvas').getContext('2d');
+        const family = getComputedStyle(document.body).fontFamily || 'sans-serif';
+        this.headerMeasureCtx.font = `700 13px ${family}`;
+      }
+      const words = String(name).split(/\s+|(?<=_)/).filter(Boolean);
+      const widest = Math.max(...words.map((w) => this.headerMeasureCtx.measureText(w).width));
+      // cell padding (2 x 17), sort icon slot (24 + gap 8), info icon (18), safety margin
+      return Math.ceil(widest + 34 + 32 + (withInfo ? 18 : 0) + 8);
+    },
+    builtInDescription(field) {
+      return this.i18n.t(`repositories.table.descriptions.${field}`, { defaultValue: '' });
+    },
     legacyColumnIds() {
       const headerIDs = [];
       const activeConfig = this.$refs.repositoryTable.gridApi?.getColumnState();
@@ -171,15 +207,19 @@ export default {
     loadRepositoryColumns() {
       axios.get(index_new_repository_repository_columns_path(this.repositoryVersion.id))
         .then((response) => {
-          let columns = [...this.defaultRepositoryColumnsDef];
+          let columns = this.defaultRepositoryColumnsDef.map((col) => this.withInventoryHeader(col, this.builtInDescription(col.field)));
           response.data.data.forEach((column) => {
             let field = `col_${column.id}`;
             if (column.attributes.data_type == 'RepositoryStockValue') {
               field = 'stock';
             }
-            columns.push({
+            const metadata = column.attributes.metadata || {};
+            const wrapValues = metadata.wrap === true || metadata.wrap === 'true';
+            columns.push(this.withInventoryHeader({
               field: field,
               headerName: column.attributes.name,
+              wrapText: wrapValues,
+              autoHeight: wrapValues,
               sortable: true,
               cellRenderer: 'cellRenderer',
               hide: !(field == 'stock') && this.columnHidden,
@@ -193,10 +233,10 @@ export default {
                 metadata: column.attributes.metadata
               },
               suppressColumnsToolPanel: true
-            });
+            }, metadata.description));
 
             if (field == 'stock' && this.myModuleId && !this.repositoryVersion.attributes.is_snapshot) {
-              columns.push({
+              columns.push(this.withInventoryHeader({
                 field: 'consumed_stock',
                 headerName: this.i18n.t('repositories.table.row_consumption'),
                 sortable: true,
@@ -205,7 +245,7 @@ export default {
                 cellRendererParams: {
                   repositoryId: this.repositoryVersion.id,
                 }
-              });
+              }, this.builtInDescription('consumed_stock')));
             }
           });
           this.repositoryColumnsDef = columns;
@@ -214,7 +254,7 @@ export default {
           // TODO: Improve this, this is catching errors silently and is difficult to debug.
 
           // For private repositories we can't load the columns
-          this.repositoryColumnsDef = [...this.defaultRepositoryColumnsDef];
+          this.repositoryColumnsDef = this.defaultRepositoryColumnsDef.map((col) => this.withInventoryHeader(col, this.builtInDescription(col.field)));
         });
     }
   }

@@ -14,7 +14,8 @@
         '!border-sn-science-blue': isOpen && !borderless,
         '!border-sn-light-grey': !isOpen && !borderless,
         'bg-sn-super-light-grey': disabled,
-        'pl-0': borderless
+        'pl-0': borderless,
+        '!items-start py-2': wrapLabel
       }]"
       :style="sizeStyle"
     >
@@ -28,8 +29,8 @@
           <component :is="labelRenderer"
                      :option="this.rawOptions.find((i) => i[0] === this.newValue[0])" />
         </div>
-        <div class="truncate" v-else-if="labelRendererType == 'function' && label" v-html="label"></div>
-        <div class="truncate" v-else-if="label">{{ label }}</div>
+        <div :class="wrapLabel ? 'whitespace-normal break-words !leading-normal' : 'truncate'" v-else-if="labelRendererType == 'function' && label" v-html="label"></div>
+        <div :class="wrapLabel ? 'whitespace-normal break-words !leading-normal' : 'truncate'" v-else-if="label">{{ label }}</div>
         <div class="text-sn-grey truncate" v-else>
           {{ placeholder || this.i18n.t('general.select_dropdown.placeholder') }}
         </div>
@@ -64,9 +65,9 @@
           {{ placeholder || this.i18n.t('general.select_dropdown.placeholder') }}
         </div>
       </div>
-      <i v-if="canClear" @click="clear" class="sn-icon ml-auto sn-icon-close"></i>
+      <i v-if="canClear" @click="clear" class="sn-icon ml-auto sn-icon-close" :class="{ 'self-start leading-normal': wrapLabel }"></i>
       <i v-else class="sn-icon ml-auto" @click="handleClickArrow"
-                :class="{ 'sn-icon-down pointer-events-none': !isOpen, 'sn-icon-up': isOpen, 'text-sn-grey': disabled}"></i>
+                :class="{ 'sn-icon-down pointer-events-none': !isOpen, 'sn-icon-up': isOpen, 'text-sn-grey': disabled, 'self-start leading-normal': wrapLabel }"></i>
     </div>
     <template v-if="isOpen">
       <teleport to="body">
@@ -154,7 +155,9 @@ export default {
     e2eValue: { type: String, default: '' },
     ajaxMethod: { type: String, default: 'get' },
     oneLineLabel: { type: Boolean, default: false },
-    hideSelectAll: { type: Boolean, default: false }
+    hideSelectAll: { type: Boolean, default: false },
+    // opt-in: show the whole selected label on several lines (inventory columns with "Wrap long values")
+    wrapLabel: { type: Boolean, default: false }
   },
   directives: {
     'click-outside': vOnClickOutside

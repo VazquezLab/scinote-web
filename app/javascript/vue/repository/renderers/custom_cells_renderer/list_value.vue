@@ -2,7 +2,9 @@
   <div>
     <div v-if="canManage" class="relative">
       <SelectDropdown
-        class="h-10 flex w-full"
+        class="flex w-full"
+        :class="wrapValues ? 'min-h-10' : 'h-10'"
+        :wrapLabel="wrapValues"
         :searchable="true"
         :options="options"
         :borderless="true"
@@ -32,6 +34,11 @@ export default {
     SelectDropdown
   },
   computed: {
+    // column setting "Wrap long values" (repository_columns.metadata.wrap)
+    wrapValues() {
+      const wrap = this.params.metadata?.wrap;
+      return wrap === true || wrap === 'true';
+    },
     options() {
       return this.params.colDef.cellRendererParams.columnItems.map(item => ([
         item.id, item.label
