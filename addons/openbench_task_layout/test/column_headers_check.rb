@@ -122,4 +122,27 @@ section '5. Negative control: without the model merge, a decimals edit would wip
   check 'the replace-style writer loses the description (so section 2 really tests the merge)', wiped, fresh(t).metadata
 end
 
+section '6. Minimum width: create, edit, clear, range, merged both ways' do
+  inv = inventory
+  col!(inv.repo, 'text', { name: 'Notes', column_type: 'RepositoryTextValue', width: '400', description: 'Free text' })
+  c = find_col(inv.repo, 'Notes')
+  check 'created with a width (stored as an Integer)', c.metadata['width'] == 400, c&.metadata
+  upd!(inv.repo, 'text', c, { name: 'Notes', width: '450' })
+  check 'edited, description kept', fresh(c).metadata['width'] == 450 && fresh(c).description == 'Free text', fresh(c).metadata
+  upd!(inv.repo, 'text', c, { name: 'Notes', description: 'Changed' })
+  check 'a description edit keeps the width', fresh(c).metadata['width'] == 450 && fresh(c).description == 'Changed', fresh(c).metadata
+  upd!(inv.repo, 'text', c, { name: 'Notes', width: '' })
+  check 'an empty width clears it', !fresh(c).metadata.key?('width') && fresh(c).description == 'Changed', fresh(c).metadata
+  [['59', 'below 60'], ['1201', 'above 1200'], ['wide', 'not a number'], ['40.5', 'not whole']].each do |value, why|
+    res = upd!(inv.repo, 'text', c, { name: 'Notes', width: value })
+    check "width #{value} refused (#{why}), column unchanged", res.code.to_i >= 400 && !fresh(c).metadata.key?('width'), [res.code, fresh(c).metadata]
+  end
+  col!(inv.repo, 'number', { name: 'Conc', column_type: 'RepositoryNumberValue', metadata: { decimals: 2 }, width: 60 })
+  n = find_col(inv.repo, 'Conc')
+  upd!(inv.repo, 'number', n, { name: 'Conc', metadata: { decimals: 3 } })
+  check 'boundary 60 accepted, and a decimals edit keeps it', fresh(n).metadata['width'] == 60 && fresh(n).metadata['decimals'].to_i == 3, fresh(n).metadata
+  upd!(inv.repo, 'number', n, { name: 'Conc', metadata: { decimals: 3 }, width: '1200' })
+  check 'boundary 1200 accepted', fresh(n).metadata['width'] == 1200, fresh(n).metadata
+end
+
 finish!

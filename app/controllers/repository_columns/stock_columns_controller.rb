@@ -47,7 +47,7 @@ module RepositoryColumns
     def repository_column_params
       params
         .require(:repository_column)
-        .permit(:name, :description, :wrap, metadata: [:decimals], repository_stock_unit_items_attributes: %i(data))
+        .permit(:name, :description, :wrap, :width, metadata: [:decimals], repository_stock_unit_items_attributes: %i(data))
     end
   end
 end

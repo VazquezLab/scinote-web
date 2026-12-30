@@ -41,6 +41,12 @@
         </div>
         <label class="sci-label !mb-0" for="obt-column-wrap">{{ i18n.t('libraries.manange_modal_column.wrap_label') }}</label>
       </div>
+      <div class="sci-input-container-v2 mt-4 w-56">
+        <label class="sci-label" for="obt-column-width">{{ i18n.t('libraries.manange_modal_column.width_label') }}</label>
+        <input id="obt-column-width" v-model="width" type="number" min="60" max="1200" step="10" class="sci-input-field"
+               data-e2e="e2e-IF-manageColumns-width" :placeholder="i18n.t('libraries.manange_modal_column.width_placeholder')" />
+        <div v-if="widthError" class="text-sn-delete-red text-xs mt-1">{{ widthError }}</div>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" @click="$emit('back')">
@@ -129,6 +135,8 @@ export default {
       description: this.column?.cellRendererParams?.metadata?.description || '',
       wrap: !!this.column?.cellRendererParams?.metadata?.wrap,
       descriptionError: null,
+      width: this.column?.cellRendererParams?.metadata?.width ?? '',
+      widthError: null,
       descriptionMax: 500,
       saving: false
     };
@@ -165,6 +173,12 @@ export default {
     save() {
       this.nameError = null;
       this.descriptionError = null;
+      this.widthError = null;
+      const width = String(this.width ?? '').trim();
+      if (width !== '' && !(/^\d+$/.test(width) && Number(width) >= 60 && Number(width) <= 1200)) {
+        this.widthError = this.i18n.t('libraries.manange_modal_column.width_invalid');
+        return;
+      }
 
       if (this.description.length > this.descriptionMax) {
         this.descriptionError = this.i18n.t('libraries.manange_modal_column.description_too_long', { count: this.descriptionMax });
@@ -187,7 +201,7 @@ export default {
       }
 
       // description and wrap are top-level (outside the type-specific metadata), merged into the column's metadata by the server
-      const body = { repository_column: { name: this.name, ...extra, description: this.description.trim(), wrap: this.wrap } };
+      const body = { repository_column: { name: this.name, ...extra, description: this.description.trim(), wrap: this.wrap, width: String(this.width ?? '').trim() } };
       const routes = ROUTES[this.dataType];
 
       let request;
@@ -205,6 +219,10 @@ export default {
         this.saving = false;
         const errors = error.response?.data || {};
         const columnErrors = errors.repository_column || errors;
+        if (columnErrors.width) {
+          this.widthError = Array.isArray(columnErrors.width) ? columnErrors.width[0] : columnErrors.width;
+          return;
+        }
         if (columnErrors.description) {
           this.descriptionError = Array.isArray(columnErrors.description) ? columnErrors.description[0] : columnErrors.description;
           return;

@@ -50,13 +50,13 @@ module RepositoryColumns
     def repository_column_params
       params
         .require(:repository_column)
-        .permit(:name, :description, :wrap, metadata: [:delimiter], repository_checklist_items_attributes: %i(data))
+        .permit(:name, :description, :wrap, :width, metadata: [:delimiter], repository_checklist_items_attributes: %i(data))
     end
 
     def repository_column_update_params
       params
         .require(:repository_column)
-        .permit(:name, :description, :wrap, repository_checklist_items_attributes: %i(data))
+        .permit(:name, :description, :wrap, :width, repository_checklist_items_attributes: %i(data))
     end
 
     def delimiters

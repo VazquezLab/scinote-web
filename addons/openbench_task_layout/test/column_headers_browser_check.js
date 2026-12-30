@@ -119,6 +119,37 @@ async (page) => {
       check('the chevron sits level with the first line of the Species value', spacing.chevronOffset !== null && spacing.chevronOffset <= 6, spacing);
     });
 
+    await step('minimum width: first view, dragging narrower, an older narrower saved width', async () => {
+      const width = async (id) => { await header(`col_${id}`).scrollIntoViewIfNeeded(); return Math.round((await header(`col_${id}`).boundingBox()).width); };
+      const drag = async (id, dx) => {
+        await header(`col_${id}`).scrollIntoViewIfNeeded();
+        const h = await header(`col_${id}`).locator('.ag-header-cell-resize').boundingBox();
+        await p.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await p.mouse.down();
+        await p.mouse.move(h.x + dx, h.y + h.height / 2, { steps: 12 }); await p.mouse.up(); await p.waitForTimeout(1500);
+      };
+      const w0 = await width(d.wide);
+      check('a column with width 400 is at least 400 px on first view (no saved state)', w0 >= 400, w0);
+      const lines = await p.locator(`.ag-row[row-index="0"] .ag-cell[col-id="col_${d.wide}"] span.cursor-pointer`).evaluate((el) => el.classList.contains('truncate'));
+      check('and stays on one line (wrap off)', lines === true, lines);
+      await drag(d.wide, -300);
+      const w1 = await width(d.wide);
+      check('dragging it narrower stops at 400 px', w1 >= 400, w1);
+      await drag(d.later, -200);
+      const narrow = await width(d.later);
+      await open();
+      const w2 = await width(d.wide);
+      check('after a reload (saved state) it is still at least 400 px', w2 >= 400, w2);
+      check('the other column kept its narrower saved width', Math.abs((await width(d.later)) - narrow) <= 3, [narrow]);
+      await p.locator('[data-e2e="e2e-BT-topToolbar-manageColumns"]').click(); await p.waitForTimeout(1200);
+      await p.locator(`[data-e2e="e2e-TX-manageColumnsModal-col_${d.later}-columnName"]`).hover();
+      await p.locator(`[data-e2e="e2e-BT-manageColumnsModal-col_${d.later}-edit"]`).click({ force: true }); await p.waitForTimeout(800);
+      await p.locator('[data-e2e="e2e-IF-manageColumns-width"]').fill('380');
+      await p.locator('[data-e2e="e2e-BT-invItems-manageColumns-save"]').click(); await p.waitForTimeout(2500);
+      await open();
+      const w3 = await width(d.later);
+      check('a minimum width set in the dialog beats an older, narrower saved width', narrow < 380 && w3 >= 380, [narrow, w3]);
+    });
+
     await step('Manage columns: edit a description, then show Item ID', async () => {
       await p.locator('[data-e2e="e2e-BT-topToolbar-manageColumns"]').click(); await p.waitForTimeout(1200);
       // the edit icon shows on hover of its row in the list

@@ -215,6 +215,8 @@ export default {
             }
             const metadata = column.attributes.metadata || {};
             const wrapValues = metadata.wrap === true || metadata.wrap === 'true';
+            // the column's own minimum width (Manage columns / layout file): fitting and narrower saved widths never go below it
+            const ownMin = Number.isInteger(Number(metadata.width)) && Number(metadata.width) >= 60 ? Number(metadata.width) : 0;
             columns.push(this.withInventoryHeader({
               field: field,
               headerName: column.attributes.name,
@@ -223,7 +225,7 @@ export default {
               sortable: true,
               cellRenderer: 'cellRenderer',
               hide: !(field == 'stock') && this.columnHidden,
-              minWidth: this.minWidth[column.attributes.data_type] || 150,
+              minWidth: Math.max(this.minWidth[column.attributes.data_type] || 150, ownMin),
               cellRendererParams: {
                 repositoryId: this.repositoryVersion.id,
                 columnId: column.id,

@@ -14,6 +14,8 @@ long = mk.('Bacterial_Resistance_Marker_For_Selection', 'RepositoryTextValue', d
 species = mk.('Species', 'RepositoryListValue', delimiter: 'auto', description: 'Species as identified in the field.', wrap: true)
 wraptext = mk.('Wrapped_Notes', 'RepositoryTextValue', wrap: true)
 plain = mk.('Plain_Notes', 'RepositoryTextValue')
+wide = mk.('Wide_Notes', 'RepositoryTextValue', width: 400)
+later = mk.('Later_Notes', 'RepositoryTextValue')
 binomial = 'Myotis lucifugus lucifugus (little brown bat, a long synthetic label for wrapping)'
 item_long = RepositoryListItem.create!(repository_column: species, data: binomial, created_by: U, last_modified_by: U)
 text = 'A long synthetic note that should wrap onto several lines when the column asks for it, and stay on one line otherwise.'
@@ -25,9 +27,11 @@ rows.each do |row|
   cell.(row, species, RepositoryListValue, repository_list_item: item_long)
   cell.(row, wraptext, RepositoryTextValue, data: text)
   cell.(row, plain, RepositoryTextValue, data: text)
+  cell.(row, wide, RepositoryTextValue, data: text)
+  cell.(row, later, RepositoryTextValue, data: text)
   cell.(row, long, RepositoryTextValue, data: 'Ampicillin')
 end
 File.write(Rails.root.join('tmp/obt-column-headers.json'),
-           { email: U.email, password: PASSWORD, repo: repo.id, long: long.id, species: species.id, wraptext: wraptext.id, plain: plain.id }.to_json,
+           { email: U.email, password: PASSWORD, repo: repo.id, long: long.id, species: species.id, wraptext: wraptext.id, plain: plain.id, wide: wide.id, later: later.id }.to_json,
            perm: 0o600)
 puts 'fixtures ready'

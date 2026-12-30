@@ -28,11 +28,14 @@ class RepositoryColumn < ApplicationRecord
 
   store_accessor :metadata, %i(reminder_value reminder_unit reminder_message)
   # Column description (shown when hovering over the column name) and "wrap long values" (fork, owner 2026-12-29).
-  store_accessor :metadata, %i(description wrap)
+  store_accessor :metadata, %i(description wrap width)
   DESCRIPTION_MAX_LENGTH = 500
+  WIDTH_RANGE = (60..1200) # minimum column width in px (owner 2026-12-30); nil = none
 
   validate :description_is_plain_text
+  validate :width_in_range
   before_validation :normalize_wrap
+  before_validation :normalize_width
 
   validates :data_type, uniqueness: { if: :repository_stock_value?, scope: :repository_id }
   validates :data_type, uniqueness: { if: :repository_stock_consumption_value?, scope: :repository_id }
@@ -123,6 +126,24 @@ class RepositoryColumn < ApplicationRecord
       return
     end
     errors.add(:description, :too_long, count: DESCRIPTION_MAX_LENGTH) if description.length > DESCRIPTION_MAX_LENGTH
+  end
+
+  def width_in_range
+    return if width.nil?
+
+    errors.add(:width, :inclusion) unless width.is_a?(Integer) && WIDTH_RANGE.cover?(width)
+  end
+
+  # Stored as an Integer (forms send "400"); "" clears it; anything else stays as sent so the validation refuses it.
+  def normalize_width
+    return if width.nil? || width.is_a?(Integer)
+
+    raw = width.to_s.strip
+    if raw.empty?
+      metadata.delete('width')
+    elsif raw.match?(/\A\d+\z/)
+      self.width = raw.to_i
+    end
   end
 
   # Stored as a real boolean (forms send "true"/"1"/"false"); absent stays absent.
