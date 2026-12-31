@@ -163,16 +163,18 @@ module OpenbenchTaskLayout
           column = columns[column_id]
           next unless data
 
-          # a date-only value is read as core shows it; a date and time counts when it falls before the end of the lab's day
-          moment = data.utc.in_time_zone
+          # a date without a time is stored at midnight UTC and never converted (core: skip_time_zone_conversion); a date and time
+          # counts when it falls before the end of the lab's day
           if column.data_type == 'RepositoryDateValue'
-            next if moment.to_date > last
+            date = data.utc.to_date
+            next if date > last
 
-            { row_id: row_id, column: column.name, date: moment.to_date, at: nil, overdue: moment.to_date < today }
+            { row_id: row_id, column: column.name, date: date, at: nil, overdue: date < today }
           else
-            next if moment > day_end
+            next if data > day_end
 
-            { row_id: row_id, column: column.name, date: moment.in_time_zone(zone).to_date, at: moment.in_time_zone(zone), overdue: moment < Time.current }
+            at = data.in_time_zone(zone)
+            { row_id: row_id, column: column.name, date: at.to_date, at: at, overdue: data < Time.current }
           end
         end
         items = ::RepositoryRow.where(id: entries.pluck(:row_id)).pluck(:id, :name, :repository_id).to_h { |id, *rest| [id, rest] }

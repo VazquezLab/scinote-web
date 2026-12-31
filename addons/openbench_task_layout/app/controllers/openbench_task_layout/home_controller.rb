@@ -11,7 +11,8 @@ module OpenbenchTaskLayout
     end
 
     def items
-      render json: MentionAdapter.search_items(current_user, current_team, params[:q])
+      query = params[:q].is_a?(String) ? params[:q].strip[0, 100] : ''
+      render json: MentionAdapter.search_items(current_user, current_team, query)
     end
 
     # One item: what the stock widget and the quick-add form need. :id is the base62 id the search returns.

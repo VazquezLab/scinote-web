@@ -186,6 +186,11 @@ section 'Lab view' do
   check 'due dates: overdue and soon, sorted', dates.index(late.name) && dates.index(soon.name) && dates.index(late.name) < dates.index(soon.name), dates
   check 'due dates: far, closed and time-of-day left out', ([far.name, shut.name, timed.name] & dates).empty?, dates
   check 'a dismissed reminder is still listed', dates.include?(due.name), dates
+  today_item = item(inv, 1, name: uniq('ExpiresToday'))
+  set(today_item, expires, today.iso8601)
+  MATE.update!(settings: MATE.settings.merge('time_zone' => 'America/New_York'))
+  today_row = rows_of(V[:mate].get('/obt/home/lab'), 'dates').find { |r| r[2] == today_item.name }
+  check 'west of UTC: a date keeps its day and is not overdue today', today_row && today_row[0] == today.iso8601, today_row
 
   # the three "needs action" counts follow the reader's inventories
   counts = -> { H::Lab.new(MATE, TEAM).needs_action }
@@ -220,6 +225,7 @@ end
 section 'Quick stock update (core endpoints)' do
   inv = inventory
   row = item(inv, 10)
+  check 'search without or with a malformed query', [V[:mate].call(:get, '/obt/home/items', json: true), V[:mate].call(:get, '/obt/home/items?q[]=x', json: true)].map(&:status) == [200, 200]
   template = V[:mate].json_get("/obt/home/items/#{row.id.base62_encode}")
   check 'template gives core\'s stock form', template['stock'].values_at('column', 'manageable', 'exists') == [true, true, true] && template['stock']['form_url'].include?('repository_stock_value/edit'), template['stock']
   save = lambda do |operator, change, total, url = nil|

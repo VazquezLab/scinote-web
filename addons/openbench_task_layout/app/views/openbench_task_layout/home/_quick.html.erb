@@ -162,7 +162,8 @@
           }).catch(function (error) {
             failed(error);
             save.disabled = false;
-            if (error.status === 409) stockForm(box, item, run);
+            // reload the item too: stock may have been created or removed meanwhile (another form)
+            if (error.status === 409) choose(item.id_key, true);
           });
         });
         box.appendChild(el('div', { className: 'obt-home__grid' }, [field('Change', operator), field('Amount', amount), field('Unit', unit), field('Comment', comment)]));
