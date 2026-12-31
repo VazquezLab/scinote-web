@@ -11,7 +11,15 @@
           <td><%= item.path.join(' > ') %></td>
           <td>
             <% item.placements.each do |place| %>
-              <span class="obt-find__place"><%= @locations.path(place.location_id) %><%= ", #{place.slot}" if place.slot %></span>
+              <span class="obt-find__place"><%= @locations.path(place.location_id) %><%= ", #{place.slot}" if place.slot %>
+                <% if @map && (colour = @map.location_colour(place.location_id)) %>(<%= colour %>)<% end %>
+                <% if @map&.marker_for_location(place.location_id) %>
+                  <a href="<%= main_app.obt_map_path(location_id: place.location_id) %>" data-turbolinks="false">Show on map</a>
+                <% end %>
+              </span>
+            <% end %>
+            <% if @map&.marker_for_row(item.id) %>
+              <span class="obt-find__place"><a href="<%= main_app.obt_map_path(row_id: item.id) %>" data-turbolinks="false">Show on map</a></span>
             <% end %>
           </td>
           <td><% if item.stock&.amount %><%= number_with_precision(item.stock.amount, precision: 6, strip_insignificant_zeros: true) %> <%= item.stock.unit %><% end %></td>

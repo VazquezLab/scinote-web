@@ -164,7 +164,8 @@ module OpenbenchTaskLayout
 
     # "Find an item" across inventories (find/, find_controller.rb).
     config.to_prepare do
-      %w(find/catalog find/locations).each { |file| require_relative file }
+      %w(find/catalog find/locations find/floor_map floor_map_hooks).each { |file| require_relative file }
+      OpenbenchTaskLayout::FloorMapHooks.install!
     end
 
     # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
@@ -273,6 +274,17 @@ module OpenbenchTaskLayout
           get 'items/:id/recall', to: 'openbench_task_layout/reports#recall', format: false, as: :obt_item_recall, constraints: { id: /\d+/ }
           get 'audit', to: 'openbench_task_layout/reports#audit', format: false, as: :obt_audit
           get 'find', to: 'openbench_task_layout/find#show', format: false, as: :obt_find
+          # floor plan of the lab (floor_map_controller.rb)
+          get 'map', to: 'openbench_task_layout/floor_map#show', format: false, as: :obt_map
+          post 'map/plans', to: 'openbench_task_layout/floor_map#create_plan', format: false, as: :obt_map_plans
+          post 'map/plans/:id', to: 'openbench_task_layout/floor_map#update_plan', format: false, as: :obt_map_plan, constraints: { id: /\d+/ }
+          delete 'map/plans/:id', to: 'openbench_task_layout/floor_map#destroy_plan', format: false, constraints: { id: /\d+/ }
+          get 'map/plans/:id/image', to: 'openbench_task_layout/floor_map#image', format: false, as: :obt_map_plan_image,
+                                     constraints: { id: /\d+/ }
+          post 'map/markers', to: 'openbench_task_layout/floor_map#create_marker', format: false, as: :obt_map_markers
+          patch 'map/markers/:id', to: 'openbench_task_layout/floor_map#update_marker', format: false, as: :obt_map_marker,
+                                   constraints: { id: /\d+/ }
+          delete 'map/markers/:id', to: 'openbench_task_layout/floor_map#destroy_marker', format: false, constraints: { id: /\d+/ }
           # recorded uses of inventory items (item_uses.rb)
           get 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#index', format: false, as: :obt_task_uses, constraints: { id: /\d+/ }
           get 'tasks/:id/uses/form', to: 'openbench_task_layout/item_uses#form', format: false, constraints: { id: /\d+/ }

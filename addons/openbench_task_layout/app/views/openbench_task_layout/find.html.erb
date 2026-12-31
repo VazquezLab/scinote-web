@@ -18,7 +18,7 @@
   .obt-find summary { cursor: pointer; margin: 8px 0; font-weight: 600; display: list-item; }
   .obt-find__place { display: block; }
 </style>
-<div class="obt-find" data-e2e="obt-find">
+<div class="obt-find" data-e2e="obt-find" data-turbolinks="false">
   <h1>Find an item</h1>
   <%= form_with url: main_app.obt_find_path, method: :get, local: true, html: { 'data-turbolinks': false } do %>
     <div class="obt-find__bar">
@@ -26,6 +26,7 @@
              placeholder="Name, ID, category or keyword, e.g. cell culture well plates" autofocus>
       <button type="submit" class="btn btn-primary">Search</button>
       <a href="<%= main_app.obt_find_path %>" data-turbolinks="false">Clear</a>
+      <% if @map && @map.plans.any? %><a href="<%= main_app.obt_map_path %>" data-turbolinks="false">Floor plan</a><% end %>
       <a href="<%= storage_locations_path(view: 'table') %>">Locations</a>
     </div>
     <div class="obt-find__bar">
@@ -45,6 +46,12 @@
           </select>
         </label>
         <label><input type="checkbox" name="located" value="1" <%= 'checked' if @located %>>Has a location</label>
+        <label>Sticker colour
+          <select name="colour" class="form-control">
+            <option value="">Any</option>
+            <%= options_for_select(OpenbenchTaskLayout::ItemSearch::Locations::COLOURS, @colour) %>
+          </select>
+        </label>
       <% end %>
       <label><input type="checkbox" name="in_stock" value="1" <%= 'checked' if @in_stock %>>In stock (amount above 0)</label>
       <label><input type="checkbox" name="uncategorised" value="1" <%= 'checked' if @uncategorised %>>Uncategorised only</label>

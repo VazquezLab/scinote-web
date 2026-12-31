@@ -1,0 +1,65 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Edit mode: add / recolour / remove rectangles, hidden targets, rename or replace the picture, add or delete a room. %>
+<% colours = OpenbenchTaskLayout::ItemSearch::Locations::COLOURS %>
+<% if @plan %>
+  <h2>Add a rectangle</h2>
+  <p>Drag on the picture (or type the position in % of the picture), then choose what it is.</p>
+  <%= form_with url: main_app.obt_map_markers_path, method: :post, local: true, html: { class: 'obt-map__form', 'data-turbolinks': false, 'data-obt-map-form': true } do %>
+    <input type="hidden" name="plan" value="<%= @plan.id %>">
+    <% %w(x y w h).zip(['Left %', 'Top %', 'Width %', 'Height %']).each do |key, label| %>
+      <label><%= label %><br><input type="number" name="<%= key %>" min="0" max="100" step="0.1" required class="form-control"></label>
+    <% end %>
+    <label>Storage location or box<br>
+      <select name="location" class="form-control"><option value=""></option><%= options_for_select(@location_options) %></select></label>
+    <label>or equipment item ID<br><input type="text" name="equipment" list="obt-map-equipment" class="form-control" placeholder="IT123"></label>
+    <datalist id="obt-map-equipment"><% @equipment_options.each do |id, name| %><option value="IT<%= id %>"><%= name %></option><% end %></datalist>
+    <label>Sticker colour<br>
+      <select name="color" class="form-control"><option value="">From the name</option><%= options_for_select(colours) %></select></label>
+    <button type="submit" class="btn btn-primary">Add rectangle</button>
+  <% end %>
+
+  <% if markers.any? %>
+    <h2>Rectangles</h2>
+    <ul class="obt-map__list">
+      <% markers.each do |m| %>
+        <li class="obt-map__form">
+          <span><%= @map.name(m) %></span>
+          <%= form_with url: main_app.obt_map_marker_path(m.id), method: :patch, local: true, html: { 'data-turbolinks': false } do %>
+            <select name="color" aria-label="Sticker colour of <%= @map.name(m) %>"><option value="">From the name</option><%= options_for_select(colours, m.color) %></select>
+            <button type="submit" class="btn btn-secondary btn-sm">Set colour</button>
+          <% end %>
+          <%= button_to 'Remove', main_app.obt_map_marker_path(m.id), method: :delete, class: 'btn btn-secondary btn-sm',
+                        form: { 'data-turbolinks': false }, 'aria-label': "Remove the rectangle of #{@map.name(m)}" %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% hidden = @map.hidden.select { |m| m.floor_plan_id == @plan.id } %>
+  <% if hidden.any? %>
+    <h2>Hidden</h2>
+    <p>Their location or item is deleted, archived or not readable by you; they come back when it does.</p>
+    <ul class="obt-map__list">
+      <% hidden.each do |m| %>
+        <li class="obt-map__form"><span><%= m.storage_location_id ? "SL#{m.storage_location_id}" : "IT#{m.repository_row_id}" %></span>
+          <%= button_to 'Remove', main_app.obt_map_marker_path(m.id), method: :delete, class: 'btn btn-secondary btn-sm', form: { 'data-turbolinks': false } %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <h2>This room</h2>
+  <%= form_with url: main_app.obt_map_plan_path(@plan.id), method: :post, local: true, multipart: true, html: { class: 'obt-map__form', 'data-turbolinks': false } do %>
+    <label>Name<br><input type="text" name="name" value="<%= @plan.name %>" maxlength="60" required class="form-control"></label>
+    <label>New picture (optional)<br><input type="file" name="image" accept="image/png,image/jpeg,image/webp" class="form-control"></label>
+    <button type="submit" class="btn btn-secondary">Save</button>
+  <% end %>
+  <%= button_to 'Delete this room', main_app.obt_map_plan_path(@plan.id), method: :delete, class: 'btn btn-danger',
+                form: { 'data-turbolinks': false, 'data-confirm': "Delete the floor plan of #{@plan.name} and its rectangles?" } %>
+<% end %>
+
+<h2>Add a room</h2>
+<%= form_with url: main_app.obt_map_plans_path, method: :post, local: true, multipart: true, html: { class: 'obt-map__form', 'data-turbolinks': false } do %>
+  <label>Name<br><input type="text" name="name" maxlength="60" required class="form-control" data-e2e="obt-map-new-name"></label>
+  <label>Picture (PNG, JPEG or WebP)<br><input type="file" name="image" accept="image/png,image/jpeg,image/webp" required class="form-control"></label>
+  <button type="submit" class="btn btn-primary">Add room</button>
+<% end %>

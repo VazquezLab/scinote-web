@@ -27,6 +27,7 @@ module OpenbenchTaskLayout
       catalog = ItemSearch::Catalog.new(chosen, @locations)
       @inventory_names = catalog.inventories
       by_id = catalog.items.index_by(&:id)
+      @map = load_map(eligible)
       result = ItemSearch::Matcher.search(filtered(catalog.items).map(&:document), @q)
       present(result, by_id)
       render 'openbench_task_layout/find', formats: [:html]
@@ -51,7 +52,22 @@ module OpenbenchTaskLayout
       @location_id = Integer(params[:location].to_s, 10, exception: false)
       @located = params[:located] == '1'
       @in_stock = params[:in_stock] == '1'
+      @colour = params[:colour].to_s.presence_in(ItemSearch::Locations::COLOURS)
     end
+
+    def load_map(repository_ids)
+      ItemSearch::FloorMap.new(@team, @locations, repository_ids) if ItemSearch::FloorMap.readable?(@team, current_user)
+    end
+
+    # the sticker colours of everywhere an item is: its placements and, for marked equipment, its own rectangle
+    def colours(item)
+      return [] unless @map
+
+      marker = @map.marker_for_row(item.id)
+      item.placements.filter_map { |p| @map.location_colour(p.location_id) } + [marker && @map.colour(marker)].compact
+    end
+
+    def located?(item) = item.placements.any? || (@map && @map.marker_for_row(item.id))
 
     def filtered(items)
       items = items.select { |i| i.path.empty? } if @uncategorised
@@ -59,7 +75,8 @@ module OpenbenchTaskLayout
         inside = @locations.subtree(@location_id)
         items = items.select { |i| i.placements.any? { |p| inside.include?(p.location_id) } }
       end
-      items = items.select { |i| i.placements.any? } if @located && @locations.enabled?
+      items = items.select { |i| located?(i) } if @located && @locations.enabled?
+      items = items.select { |i| colours(i).include?(@colour) } if @colour
       items = items.select { |i| i.stock&.amount&.positive? } if @in_stock
       items
     end

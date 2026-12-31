@@ -1,0 +1,128 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Floor plan (floor_map_controller.rb). The rectangles are SVG links placed in percentages over the room's picture; the list beside
+    it offers the same targets to the keyboard and on narrow screens. Colour is never the only cue: names are written. %>
+<% provide(:head_title, 'Floor plan') %>
+<% swatch = { 'red' => '#d92d20', 'orange' => '#f79009', 'yellow' => '#fac515', 'green' => '#16a34a', 'blue' => '#1570ef',
+              'purple' => '#7a5af8', 'pink' => '#ee46bc', 'white' => '#ffffff', 'black' => '#101828', 'grey' => '#98a2b3' } %>
+<style>
+  .obt-map { padding: 24px; overflow: auto; height: 100%; }
+  .obt-map__tabs { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 0 0 12px; border-bottom: 1px solid #d0d5dd; }
+  .obt-map__tabs a { display: block; padding: 6px 14px; }
+  .obt-map__tabs a[aria-current] { border-bottom: 3px solid #1d2939; font-weight: 600; }
+  .obt-map__columns { display: flex; gap: 20px; align-items: flex-start; }
+  .obt-map__drawing { flex: 3 1 0; min-width: 0; }
+  .obt-map__side { flex: 1 1 260px; min-width: 240px; max-width: 420px; }
+  .obt-map__canvas { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+  .obt-map__canvas img { max-width: 100%; height: auto; user-select: none; }
+  .obt-map__canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .obt-map__canvas rect.obt-marker { fill-opacity: .28; stroke-width: 3; }
+  .obt-map__canvas a:hover rect, .obt-map__canvas a:focus rect { fill-opacity: .55; }
+  .obt-map__canvas a[aria-current] rect { fill-opacity: .6; stroke: #101828; stroke-width: 6; stroke-dasharray: 8 4; }
+  .obt-map__canvas text { font: 600 13px/1 sans-serif; fill: #101828; stroke: #fff; stroke-width: 3; paint-order: stroke; pointer-events: none; }
+  .obt-map--edit .obt-map__canvas { cursor: crosshair; touch-action: none; }
+  .obt-map--edit .obt-map__canvas a { pointer-events: none; }
+  .obt-map__list { list-style: none; padding: 0; }
+  .obt-map__list li { margin-bottom: 4px; }
+  .obt-map__list a[aria-current] { font-weight: 700; }
+  .obt-map__swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #475467; margin-right: 6px; vertical-align: -1px; }
+  .obt-map__panel { border: 1px solid #d0d5dd; border-radius: 8px; background: #fff; padding: 12px 16px; margin-bottom: 16px; }
+  .obt-map__form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0 16px; }
+  .obt-map__form label { margin: 0; font-weight: 400; }
+  .obt-map__form input[type=number] { width: 80px; }
+  @media (max-width: 900px) { .obt-map__columns { flex-direction: column; } .obt-map__side { max-width: none; width: 100%; } }
+</style>
+<div class="obt-map <%= 'obt-map--edit' if @edit %>" data-e2e="obt-map" data-turbolinks="false">
+  <h1>Floor plan</h1>
+  <p>
+    <a class="btn btn-secondary" data-turbolinks="false" href="<%= main_app.obt_find_path %>">Find an item</a>
+    <a class="btn btn-secondary" data-turbolinks="false" href="<%= storage_locations_path(view: 'table') %>">Table view</a>
+    <% if @can_edit %>
+      <a class="btn btn-secondary" data-turbolinks="false" href="<%= main_app.obt_map_path(plan: @plan&.id, edit: (@edit ? nil : 1)) %>">
+        <%= @edit ? 'Done editing' : 'Edit floor plan' %></a>
+    <% end %>
+  </p>
+  <% if flash[:error] %><p role="alert" class="alert alert-danger"><%= flash[:error] %></p><% end %>
+
+  <% if @map.plans.any? %>
+    <ul class="obt-map__tabs" aria-label="Rooms">
+      <% @map.plans.each do |plan| %>
+        <li><a data-turbolinks="false" href="<%= main_app.obt_map_path(plan: plan.id, edit: (@edit ? 1 : nil)) %>" <%= 'aria-current=page'.html_safe if plan.id == @plan&.id %>><%= plan.name %></a></li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p>No floor plan yet.<%= ' Add one below: a top-down photo or sketch of a room.' if @edit %></p>
+  <% end %>
+
+  <% if @selected_location && !@highlight %>
+    <p role="status"><%= @locations.path(@selected_location) %> is not marked on a floor plan.</p>
+  <% end %>
+
+  <% markers = @plan ? @map.markers.select { |m| m.floor_plan_id == @plan.id }.sort_by { |m| [@map.name(m).to_s.downcase, m.id] } : [] %>
+  <div class="obt-map__columns">
+    <div class="obt-map__drawing">
+      <% if @plan %>
+        <div class="obt-map__canvas" <%= 'data-obt-map-draw'.html_safe if @edit %>>
+          <img src="<%= main_app.obt_map_plan_image_path(@plan.id, v: @plan.image.blob&.id) %>" alt="Floor plan of <%= @plan.name %>" draggable="false">
+          <svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Marked places">
+            <% markers.each do |m| %>
+              <% colour = @map.colour(m) %>
+              <a href="<%= main_app.obt_map_path(plan: @plan.id, marker: m.id) %>" data-turbolinks="false" data-marker="<%= m.id %>" tabindex="-1"
+                 <%= 'aria-current=true'.html_safe if @highlight&.id == m.id %>>
+                <title><%= @map.name(m) %><%= " (#{colour})" if colour %></title>
+                <rect class="obt-marker" x="<%= (m.x * 100).round(3) %>%" y="<%= (m.y * 100).round(3) %>%" width="<%= (m.w * 100).round(3) %>%"
+                      height="<%= (m.h * 100).round(3) %>%" fill="<%= swatch.fetch(colour, '#667085') %>" stroke="<%= swatch.fetch(colour, '#475467') %>"/>
+                <text x="<%= ((m.x + (m.w / 2)) * 100).round(3) %>%" y="<%= ((m.y + (m.h / 2)) * 100).round(3) %>%" text-anchor="middle" dominant-baseline="middle"><%= @map.name(m) %></text>
+              </a>
+            <% end %>
+            <rect data-obt-map-preview width="0" height="0" fill="none" stroke="#101828" stroke-width="2" stroke-dasharray="6 4"/>
+          </svg>
+        </div>
+      <% end %>
+      <% if @edit %><%= render 'openbench_task_layout/floor_map_editor', markers: markers, swatch: swatch %><% end %>
+    </div>
+
+    <div class="obt-map__side">
+      <% if @selected_location %>
+        <% node = @locations.node(@selected_location) %>
+        <section class="obt-map__panel" data-e2e="obt-map-panel" aria-label="Selected place">
+          <h2><%= node.name %></h2>
+          <p><%= @locations.path(node.id) %><% if (colour = @map.location_colour(node.id)) %> (<%= colour %>)<% end %></p>
+          <% if @sub_locations.any? %>
+            <h3>Inside</h3>
+            <ul><% @sub_locations.each do |sub| %><li><a data-turbolinks="false" href="<%= main_app.obt_map_path(location_id: sub.id) %>"><%= sub.name %></a></li><% end %></ul>
+          <% end %>
+          <h3><%= pluralize(@panel_total, 'item') %></h3>
+          <ul><% @panel_items.each do |item| %>
+            <li><a data-turbolinks="false" href="<%= repository_path(item.repository_id, landing_page: true, row_id: item.id) %>"><%= item.name %></a></li>
+          <% end %></ul>
+          <p>
+            <a data-turbolinks="false" href="<%= main_app.obt_find_path(location: node.id) %>">All in Find</a> ·
+            <a data-turbolinks="false" href="<%= node.container ? storage_location_path(node.id) : storage_locations_path(parent_id: node.id) %>">Open <%= node.container ? 'box' : 'location' %></a>
+          </p>
+        </section>
+      <% elsif @selected_row && (item = @map.equipment(@selected_row)) %>
+        <section class="obt-map__panel" data-e2e="obt-map-panel" aria-label="Selected equipment">
+          <h2><%= item.name %></h2>
+          <p><a data-turbolinks="false" href="<%= repository_path(item.repository_id, landing_page: true, row_id: item.id) %>">Open item</a> ·
+             <a data-turbolinks="false" href="<%= main_app.obt_find_path(q: "IT#{item.id}") %>">Show in Find</a></p>
+        </section>
+      <% end %>
+
+      <h2>Marked here</h2>
+      <% if markers.empty? %>
+        <p>Nothing is marked on this plan.</p>
+      <% else %>
+        <ul class="obt-map__list" data-e2e="obt-map-list">
+          <% markers.each do |m| %>
+            <% colour = @map.colour(m) %>
+            <li><a data-turbolinks="false" href="<%= main_app.obt_map_path(plan: @plan.id, marker: m.id) %>" <%= 'aria-current=true'.html_safe if @highlight&.id == m.id %>>
+              <span class="obt-map__swatch" style="background:<%= swatch.fetch(colour, 'transparent') %>" aria-hidden="true"></span><%= @map.name(m) %><%= " (#{colour})" if colour %></a></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+  </div>
+</div>
+<% if @edit %>
+  <script src="<%= main_app.obt_asset_path('floor-map.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/floor-map.js')).hexdigest[0, 12] %>"></script>
+<% end %>

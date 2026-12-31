@@ -10,6 +10,7 @@
                @create_location="openCreateLocationModal"
                @create_container="openCreateContainerModal"
                @find_row="openFindPage"
+               @floor_plan="openFloorPlan"
                @edit="edit"
                @duplicate="duplicate"
                @tableReloaded="reloadingTable = false"
@@ -196,6 +197,14 @@ export default {
         buttonStyle: 'btn btn-secondary'
       });
 
+      // the add-on's floor plan (/obt/map): also where the first room is added
+      left.push({
+        name: 'floor_plan',
+        label: 'Floor plan',
+        type: 'emit',
+        buttonStyle: 'btn btn-secondary'
+      });
+
       return {
         left,
         right: []
@@ -224,6 +233,9 @@ export default {
     openFindPage() {
       // the add-on's search page across inventories (/obt/find)
       window.location.assign('/obt/find');
+    },
+    openFloorPlan() {
+      window.location.assign('/obt/map');
     },
     openCreateLocationModal() {
       this.openEditModal = true;
