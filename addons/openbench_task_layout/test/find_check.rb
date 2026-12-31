@@ -105,6 +105,9 @@ section '4. Category chips and filters' do
   check 'chips with counts', chips.any? { |c| c.start_with?('Well plates > PCR plates (2)') }, chips
   r = find('plate', category: 'Well plates > PCR plates')
   check 'a chip filters', r[:main].sort == PCR.sort && r[:other].empty?, [r[:main], r[:other]]
+  r = find('plate', script_name: '//evil.example')
+  links = r[:doc].css('.obt-find a').map { |a| a['href'].to_s }
+  check 'URL options in the query do not reach the links', r[:code] == '200' && links.none? { |h| h.include?('evil') }, links.grep(/evil/)
   r = find('', uncategorised: '1')
   check 'uncategorised only', r[:main].include?('Mystery plate from the cold room') && !r[:main].include?('PBS 10x') && !r[:main].include?('Lot 2041 of flasks'), r[:main]
   r = find('', in_stock: '1')

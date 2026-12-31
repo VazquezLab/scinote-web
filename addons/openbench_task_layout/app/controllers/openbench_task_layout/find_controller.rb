@@ -98,9 +98,12 @@ module OpenbenchTaskLayout
       @other = other.first(OTHER_LIMIT)
     end
 
+    # Built from the parsed filters only: a raw request parameter such as script_name would change the URL itself.
     def find_url(changes = {})
-      query = request.query_parameters.symbolize_keys.merge(changes).compact_blank
-      main_app.obt_find_path(query)
+      flag = ->(on) { on ? '1' : nil }
+      filters = { q: @q, inventory: @inventory_ids, category: @category, uncategorised: flag.(@uncategorised), location: @location_id,
+                  located: flag.(@located), in_stock: flag.(@in_stock), colour: @colour }
+      main_app.obt_find_path(filters.merge(changes).compact_blank)
     end
   end
 end
