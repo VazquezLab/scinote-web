@@ -207,6 +207,17 @@ module OpenbenchTaskLayout
       ::NotificationExtends::NOTIFICATIONS_TYPES[:obt_holding_box] ||= { recipients_module: :RepositoryItemRecipients }
     end
 
+    # Home "Lab activity" heatmap: recorded Notes edits (note_activity.rb), the query (activity_heatmap.rb) and one dashboard
+    # widget appended to core's list (to_prepare runs again on reload: append once).
+    config.to_prepare do
+      require_relative 'note_activity'
+      require_relative 'activity_heatmap'
+      partial = 'openbench_task_layout/activity_heatmap_widget'
+      unless ::Extends::DEFAULT_DASHBOARD_CONFIGURATION.any? { |w| w[:partial] == partial }
+        ::Extends::DEFAULT_DASHBOARD_CONFIGURATION << { partial: partial, visible: true, size: 'obt-heatmap-widget', position: 4 }
+      end
+    end
+
     # Allow the browser to open a websocket to the sync server. Core builds its CSP from a mutable list
     # (Extends::EXTERNAL_CONNECT_SERVICES) in its own to_prepare block, which runs before ours, so also patch the built policy.
     # The source is the exact OBT_SYNC_PUBLIC_URL when set (production, behind the proxy), else OBT_SYNC_ORIGIN (development); see sync_url.rb.
@@ -266,6 +277,10 @@ module OpenbenchTaskLayout
             get 'inventories/:repository_id/lookup', to: 'openbench_task_layout/inserts#lookup', format: false
             get 'inventories/:repository_id/filters', to: 'openbench_task_layout/inserts#filters', format: false
           end
+          # Home "Lab activity" heatmap (activity_heatmap_controller.rb)
+          get 'activity_heatmap', to: 'openbench_task_layout/activity_heatmap#index', format: false, as: :obt_activity_heatmap
+          get 'activity_heatmap/day', to: 'openbench_task_layout/activity_heatmap#day', format: false,
+                                      as: :obt_activity_heatmap_day
           get 'vials', to: 'openbench_task_layout/items#vials', format: false, as: :obt_vials
           # UBERON / CL terms for ontology-bound columns (ontology.rb)
           get 'ontology/children', to: 'openbench_task_layout/ontology#children', format: false, as: :obt_ontology_children

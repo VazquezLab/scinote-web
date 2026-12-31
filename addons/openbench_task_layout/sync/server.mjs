@@ -127,7 +127,7 @@ const rooms = new Map();
 const room = (name) => {
   if (!rooms.has(name)) rooms.set(name, { gen: 0, dirty: false, inflight: null, timer: null, backoff: 0, waiters: new Map(), stored: 0, pending: 0, refused: null, doc: null,
     seedDigest: null, roomId: null, seedHtml: null, locked: null, replaced: false, committedSnap: null, seedLossy: false, lockInfo: null, drift: false,
-    loadToken: null, restoring: false, admitting: 0, editor: null });
+    loadToken: null, restoring: false, admitting: 0, editor: null, editors: new Set() });
   return rooms.get(name);
 };
 function schedule(name, delay = 0) {
@@ -154,9 +154,25 @@ class Drift extends Error {}
 class NeedsApproval extends Error {}
 // the load gate's fingerprint rule, shared with conflict merges: a state last written by another, unlisted schema is never adopted
 const foreignSchema = (fp) => !!fp && fp !== SCHEMA_FP && !COMPATIBLE_SCHEMA_FPS.includes(fp);
+// `editors`: everyone who changed the document since the last successful save (SciNote records their activity). Each capture
+// takes them over from the room, so an edit made while the request is in flight goes with the next save; a failed save puts
+// them back.
 async function commit(name, r) {
+  const taken = new Set();
+  try {
+    return await store(name, r, taken);
+  } catch (e) {
+    for (const u of taken) r.editors.add(u);
+    throw e;
+  }
+}
+async function store(name, r, taken) {
   const id = taskIdOf(name);
-  const capture = () => ({ bytes: Y.encodeStateAsUpdate(r.doc), snap: Y.snapshot(r.doc), editor: r.editor });
+  const capture = () => {
+    for (const u of r.editors) taken.add(u);
+    r.editors.clear();
+    return { bytes: Y.encodeStateAsUpdate(r.doc), snap: Y.snapshot(r.doc), editor: r.editor };
+  };
   let cap = capture();
   for (let attempt = 0; attempt < 6; attempt++) {
     if (cap.bytes.length > MAX_DOC_BYTES) throw new TooLarge(TOO_LARGE, cap.snap);
@@ -174,7 +190,7 @@ async function commit(name, r) {
     } finally { d.destroy(); }
     const chars = codePoints(html);                  // the effective limit, before any request is built
     if (chars > MAX_HTML_CHARS) throw new TooLarge(tooLargeHtml('rendered', chars, MAX_HTML_CHARS), cap.snap);
-    const body = { base_generation: r.gen, room_id: r.roomId, schema_fp: SCHEMA_FP, ydoc: b64(cap.bytes), html, mentioned_users: mentioned };
+    const body = { base_generation: r.gen, room_id: r.roomId, schema_fp: SCHEMA_FP, ydoc: b64(cap.bytes), html, mentioned_users: mentioned, editor_ids: [...taken] };
     if (cap.editor) body.last_editor_id = cap.editor;      // the last person who changed this state (SciNote's item record names them)
     if (r.gen === 0) { body.seed_digest = r.seedDigest; if (r.seedHtml !== null) body.seed_html = r.seedHtml; if (r.seedLossy) body.lossy_seed = true; }
     if (Buffer.byteLength(JSON.stringify(body)) > MAX_STORE_BODY) throw new TooLarge(TOO_LARGE, cap.snap);
@@ -510,7 +526,7 @@ const server = new Server({
     const res = await rails(`/obt/internal/docs/${taskIdOf(documentName)}?load=1`, null, 'GET');
     if (res.status !== 200) throw new Error(`load failed: HTTP ${res.status}`);
     r.loadToken = res.json.load_token || null; r.restoring = false; r.admitting = 0;
-    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null; r.replaced = false; r.seedLossy = false; r.drift = false; r.editor = null;
+    r.gen = res.json.generation; r.doc = document; r.pending = 0; r.locked = null; r.seedHtml = null; r.replaced = false; r.seedLossy = false; r.drift = false; r.editor = null; r.editors.clear();
     if (res.json.ydoc) {
       Y.applyUpdate(document, fromB64(res.json.ydoc));
       r.seedDigest = res.json.seed_digest || null; r.roomId = res.json.room_id || null;
@@ -594,7 +610,11 @@ const server = new Server({
 
   // Runs only when the document really changed. Loads and conflict merges have no connection: they keep the last person.
   async onChange({ documentName, connection, context }) {
-    if (connection && context?.userId) room(documentName).editor = context.userId;
+    if (connection && context?.userId) {
+      const r = room(documentName);
+      r.editor = context.userId;
+      r.editors.add(context.userId);
+    }
   },
 
   async onStoreDocument({ documentName }) {              // debounced autosave -> the same path as flushes; a change re-arms a too-large note

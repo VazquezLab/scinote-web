@@ -1,0 +1,50 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Home widget "Lab activity" (heatmap.js). Self-contained: also renders without a `widget` local. %>
+<% widget = local_assigns[:widget] %>
+<style>
+  .dashboard-container .basic-widget.obt-heatmap-widget { grid-column: 1 / -1; }
+  .obt-heatmap-widget {
+    --obt-heat-0: #ebedf0; --obt-heat-1: #9be9a8; --obt-heat-2: #40c463; --obt-heat-3: #30a14e; --obt-heat-4: #216e39;
+    --obt-heat-text: #6b7280;
+    min-width: 0;
+  }
+  .obt-heatmap-widget .widget-header { justify-content: space-between; padding-right: 16px; gap: .5rem; }
+  .obt-heatmap-widget .widget-body { overflow-y: auto; padding: .75rem 1rem; }
+  .obt-heatmap-scroll { overflow-x: auto; padding-bottom: .25rem; }
+  .obt-heatmap-grid { display: grid; grid-auto-flow: column; grid-auto-columns: 13px; grid-template-rows: 1rem repeat(7, 13px);
+                      grid-template-columns: 2rem; gap: 3px; width: max-content; margin: 0 auto; }
+  .obt-heatmap-label { color: var(--obt-heat-text); font-size: .7rem; line-height: 13px; white-space: nowrap; }
+  .obt-heatmap-cell { display: block; width: 13px; height: 13px; padding: 0; border: 0; border-radius: 2px; background: var(--obt-heat-0); }
+  button.obt-heatmap-cell { cursor: pointer; }
+  .obt-heatmap-cell[data-level="1"] { background: var(--obt-heat-1); }
+  .obt-heatmap-cell[data-level="2"] { background: var(--obt-heat-2); }
+  .obt-heatmap-cell[data-level="3"] { background: var(--obt-heat-3); }
+  .obt-heatmap-cell[data-level="4"] { background: var(--obt-heat-4); }
+  .obt-heatmap-cell[aria-pressed="true"] { outline: 2px solid #111827; outline-offset: 1px; }
+  .obt-heatmap-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: .5rem;
+                        color: var(--obt-heat-text); font-size: .8rem; }
+  .obt-heatmap-legend { display: flex; align-items: center; gap: 3px; }
+  .obt-heatmap-day { margin-top: .75rem; }
+  .obt-heatmap-day ul { margin: .25rem 0 0; padding-left: 1.25rem; columns: 18rem; }
+</style>
+<div class="basic-widget obt-heatmap-widget" style="order: <%= widget ? widget[:position] : 4 %>"
+     data-url="<%= main_app.obt_activity_heatmap_path %>" data-day-url="<%= main_app.obt_activity_heatmap_day_path %>">
+  <div class="widget-header">
+    <span class="widget-title">Lab activity</span>
+    <div class="btn-group" role="group" aria-label="Whose activity">
+      <button type="button" class="btn btn-secondary btn-sm" data-scope="lab" aria-pressed="true">Lab</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-scope="me" aria-pressed="false">Me</button>
+    </div>
+  </div>
+  <div class="widget-body">
+    <div class="obt-heatmap-scroll"><div class="obt-heatmap-grid"></div></div>
+    <div class="obt-heatmap-footer">
+      <span>Task notebook work: one contribution per person per task per day. Notes writing from before this widget was added does not show.</span>
+      <span class="obt-heatmap-legend">Less
+        <% 5.times do |level| %><span class="obt-heatmap-cell" data-level="<%= level %>"></span><% end %>
+        More</span>
+    </div>
+    <div class="obt-heatmap-day" aria-live="polite"></div>
+  </div>
+</div>
+<script src="<%= main_app.obt_asset_path('heatmap.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/heatmap.js')).hexdigest[0, 12] %>"></script>

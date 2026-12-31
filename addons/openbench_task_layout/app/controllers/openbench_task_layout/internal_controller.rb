@@ -123,6 +123,7 @@ module OpenbenchTaskLayout
 
       # delivery AFTER the commit (a rolled-back save never notifies); pending intents of earlier commits are drained too
       DeliverNoteNotificationsJob.perform_later(@notify_task) if result&.first == :ok && @notify_task
+      NoteActivity.record(params[:id], note_editor_ids) if result&.first == :ok   # after the commit; never raises
       case result&.first
       when :ok then render json: { generation: result[1], load_token: result[2] }
       when :conflict then render_conflict(result[1])
@@ -239,6 +240,7 @@ module OpenbenchTaskLayout
       end
 
       DeliverNoteNotificationsJob.perform_later(@notify_task) if result&.first == :ok && @notify_task
+      NoteActivity.record(params[:id], [actor.id]) if result&.first == :ok
       case result&.first
       when :ok then render json: { generation: result[1], load_token: result[2] }
       when :not_found then head :not_found
@@ -262,6 +264,13 @@ module OpenbenchTaskLayout
 
     def without_computed(html)
       html.to_s.gsub(%r{(<span class="obt-calc">)[^<]*(</span>)}, '\\1\\2')
+    end
+
+    # Everyone who changed the note since the sync server's previous save. A server that sends no list: the last editor.
+    # An empty list (nothing edited, e.g. an initial conversion) names nobody.
+    def note_editor_ids
+      given = params.key?(:editor_ids) ? Array(params[:editor_ids]) : [params[:last_editor_id]]
+      given.map(&:to_s).grep(/\A[1-9]\d{0,18}\z/).map(&:to_i).uniq
     end
 
     # Who may restore: task read + the existing description-write check, evaluated in the TASK's team context (in memory only), with
