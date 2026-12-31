@@ -10,10 +10,10 @@
   .obt-find label { margin: 0; font-weight: 400; display: inline-flex; gap: 4px; align-items: center; }
   .obt-find label input { margin: 0; }
   .obt-find__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; padding: 0; list-style: none; }
-  .obt-find__chips a { display: inline-block; border: 1px solid #d0d5dd; border-radius: 16px; padding: 3px 12px; background: #fff; }
-  .obt-find__chips a[aria-current] { background: #1d2939; color: #fff; border-color: #1d2939; }
-  .obt-find table { width: 100%; border-collapse: collapse; background: #fff; margin: 0 0 24px; }
-  .obt-find th, .obt-find td { border: 1px solid #eaecf0; padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .obt-find__chips a { display: inline-block; border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 16px; padding: 3px 12px; background: #fff; background: light-dark(#fff, #1b212b); }
+  .obt-find__chips a[aria-current] { background: #1d2939; color: #fff; border-color: #1d2939; border-color: light-dark(#1d2939, #8a94a6); }
+  .obt-find table { width: 100%; border-collapse: collapse; background: #fff; background: light-dark(#fff, #1b212b); margin: 0 0 24px; }
+  .obt-find th, .obt-find td { border: 1px solid #eaecf0; border: 1px solid light-dark(#eaecf0, #343c49); padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   .obt-find__scroll { overflow-x: auto; }
   .obt-find summary { cursor: pointer; margin: 8px 0; font-weight: 600; display: list-item; }
   .obt-find__place { display: block; }

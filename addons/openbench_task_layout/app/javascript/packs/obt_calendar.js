@@ -15,14 +15,24 @@ import ICAL from '../../../vendor/assets/obt/ical/ical.js';
 // steps of one recurrence rule: enough for a daily event that began decades ago
 const MAX_STEPS = 20000;
 const STORE = 'obt-calendar-hidden';
-const COLORS = {
-  task: ['#3b6fd8', '#dbe6fb', '#10295c'],
-  experiment: ['#6f2dc1', '#efdfff', '#2b004a'],
-  booking: ['#b7791f', '#fff0d2', '#4a2b00'],
-  university_holiday: ['#c4314b', '#ffe0e8', '#4d0017'],
-  lab: ['#1f7a5c', '#d6f2e8', '#06331f'],
-  federal: ['#667085', '#eaecf0', '#1d2939']
+// [main, container, onContainer] for light pages, then for dark ones (dark mode: theme.js sets <html data-obt-dark>)
+const COLORS = { // obt-dark-ok: each layer has its own dark set below, passed to schedule-x as darkColors
+  task: ['#3b6fd8', '#dbe6fb', '#10295c'], // obt-dark-ok
+  experiment: ['#6f2dc1', '#efdfff', '#2b004a'], // obt-dark-ok
+  booking: ['#b7791f', '#fff0d2', '#4a2b00'], // obt-dark-ok
+  university_holiday: ['#c4314b', '#ffe0e8', '#4d0017'], // obt-dark-ok
+  lab: ['#1f7a5c', '#d6f2e8', '#06331f'], // obt-dark-ok
+  federal: ['#667085', '#eaecf0', '#1d2939'] // obt-dark-ok
 };
+const DARK_COLORS = {
+  task: ['#8ab4f8', '#1d2f52', '#dbe6fb'], // obt-dark-ok: dark set
+  experiment: ['#c4a3f5', '#33204f', '#efdfff'], // obt-dark-ok: dark set
+  booking: ['#f0b75e', '#3d2b0c', '#fff0d2'], // obt-dark-ok: dark set
+  university_holiday: ['#f28da0', '#4a1a25', '#ffe0e8'], // obt-dark-ok: dark set
+  lab: ['#6fcfa6', '#12382b', '#d6f2e8'], // obt-dark-ok: dark set
+  federal: ['#a9b4c2', '#2a313d', '#eaecf0'] // obt-dark-ok: dark set
+};
+const isDarkPage = () => document.documentElement.hasAttribute('data-obt-dark');
 const layerOf = (kind) => {
   if (kind === 'closure') return 'university_holiday';
   if (kind === 'conference' || kind === 'field_trip') return 'lab';
@@ -178,9 +188,11 @@ async function mount(element) {
   element.obtMount = token;
   let calendar = null;
   let feeds = [];
+  let themeWatch = null;
 
   // registered before the first request: leaving the page while it is still loading must not cache a "mounted" empty grid
   document.addEventListener('turbolinks:before-cache', () => {
+    themeWatch?.disconnect();
     calendar?.destroy();
     element.replaceChildren();
     delete element.dataset.mounted;
@@ -199,10 +211,14 @@ async function mount(element) {
   if (stale.length) status.textContent = stale.join('. ');
 
   const calendars = {};
-  Object.entries(COLORS).forEach(([name, set]) => { calendars[name] = { colorName: name, lightColors: colorSet(set) }; });
+  Object.entries(COLORS).forEach(([name, set]) => {
+    calendars[name] = { colorName: name, lightColors: colorSet(set), darkColors: colorSet(DARK_COLORS[name]) };
+  });
   feeds.forEach((feed) => {
     const name = `feed-${feed.id}`;
-    calendars[name] = { colorName: name, lightColors: colorSet([feed.color, `${feed.color}26`, '#101828']) };
+    // a feed's own color stays its main color; the tint and the text follow the page
+    calendars[name] = { colorName: name, lightColors: colorSet([feed.color, `${feed.color}26`, '#101828']), // obt-dark-ok: darkColors next
+                        darkColors: colorSet([feed.color, `${feed.color}40`, '#e5e7eb']) }; // obt-dark-ok: dark set
     const label = document.createElement('label');
     const box = document.createElement('input');
     box.type = 'checkbox';
@@ -289,6 +305,7 @@ async function mount(element) {
 
   calendar = createCalendar({
     calendars,
+    isDark: isDarkPage(),
     timezone: zone,
     selectedDate: Temporal.Now.plainDateISO(zone),
     firstDayOfWeek: 7, // Sunday, as SciNote's bookings page
@@ -304,6 +321,9 @@ async function mount(element) {
   }, [createEventRecurrencePlugin(), events, controls, createScrollControllerPlugin({ initialScroll: '07:50' })]);
   calendar.render(element);
   load(controls.getRange());
+  // follow a theme change made while the page is open (gear menu, or the OS switching under "Match System Default")
+  themeWatch = new MutationObserver(() => { calendar.setTheme(isDarkPage() ? 'dark' : 'light'); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-obt-dark'] });
 
   layers.querySelectorAll('input[data-layer]').forEach((box) => {
     box.checked = !hidden.has(box.dataset.layer);

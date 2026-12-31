@@ -105,31 +105,31 @@
   });
 
   const CSS = `
-    :host { all: initial; }
+    :host { all: initial; color-scheme: inherit; } /* all: initial also resets color-scheme: keep the page's, so light-dark() follows it */
     * { box-sizing: border-box; font-family: system-ui, sans-serif; font-size: 13px; line-height: 1.4; }
     .panel { position: fixed; right: 16px; bottom: 16px; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 100px);
-      overflow: auto; background: #fff; color: #1d2939; border: 1px solid #98a2b3; border-radius: 8px;
+      overflow: auto; background: #fff; background: light-dark(#fff, #1b212b); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #343c49); border-radius: 8px;
       box-shadow: 0 8px 30px rgba(0,0,0,.25); padding: 12px; }
     header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
     header b { flex: 1; font-size: 15px; }
     label { display: block; margin: 6px 0 2px; font-weight: 600; }
-    input[type=text], textarea { width: 100%; border: 1px solid #98a2b3; border-radius: 4px; padding: 6px; background: #fff; color: #1d2939; }
+    input[type=text], textarea { width: 100%; border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #343c49); border-radius: 4px; padding: 6px; background: #fff; background: light-dark(#fff, #1b212b); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); }
     textarea { resize: vertical; min-height: 54px; }
-    button { border: 1px solid #98a2b3; border-radius: 4px; background: #f2f4f7; color: #1d2939; padding: 5px 9px; cursor: pointer; }
+    button { border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #343c49); border-radius: 4px; background: #f2f4f7; background: light-dark(#f2f4f7, #14181f); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); padding: 5px 9px; cursor: pointer; }
     button.primary { background: #104da9; border-color: #104da9; color: #fff; }
     button:disabled { opacity: .5; cursor: default; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
     .media { display: flex; flex-wrap: wrap; gap: 6px; }
     .shot { position: relative; }
-    .shot img { width: 76px; height: 50px; object-fit: cover; border: 1px solid #98a2b3; border-radius: 4px; display: block; }
+    .shot img { width: 76px; height: 50px; object-fit: cover; border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #343c49); border-radius: 4px; display: block; }
     .shot button, .clip button { position: absolute; top: 0; right: 0; padding: 0 5px; }
     .clip { position: relative; width: 100%; }
     .clip video { width: 100%; max-height: 180px; background: #000; }
-    .note { color: #475467; margin: 4px 0; }
-    .warn { background: #fffaeb; border: 1px solid #f79009; border-radius: 4px; padding: 6px; margin: 6px 0; }
+    .note { color: #475467; color: light-dark(#475467, #e5e7eb); margin: 4px 0; }
+    .warn { background: #fffaeb; background: light-dark(#fffaeb, #14181f); border: 1px solid #f79009; border: 1px solid light-dark(#f79009, #7c4607); border-radius: 4px; padding: 6px; margin: 6px 0; }
     .status { margin: 6px 0; font-weight: 600; white-space: pre-wrap; }
-    .status.error { color: #b42318; }
-    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f4f7; border-radius: 4px; padding: 6px; margin: 4px 0;
+    .status.error { color: #b42318; color: light-dark(#b42318, #f99080); }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f4f7; background: light-dark(#f2f4f7, #14181f); border-radius: 4px; padding: 6px; margin: 4px 0;
       max-height: 160px; overflow: auto; font-family: ui-monospace, monospace; font-size: 12px; }
     .pill { position: fixed; right: 16px; bottom: 16px; background: #b42318; border-color: #b42318; color: #fff; }
     [hidden] { display: none !important; }

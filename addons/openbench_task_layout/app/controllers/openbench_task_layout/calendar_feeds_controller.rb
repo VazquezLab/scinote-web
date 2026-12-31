@@ -9,7 +9,7 @@ module OpenbenchTaskLayout
 
     def create
       feed = CalendarFeed.new(feed_params.merge(team_id: current_team.id))
-      feed.color = '#1f7a5c' if feed.color.blank?
+      feed.color = '#1f7a5c' if feed.color.blank? # obt-dark-ok: a feed's own color (the calendar derives dark tints)
       url = params[:ics_url].to_s.strip
       file = params[:ics_file]
       return back('obt-feeds', alert: t_cal('feeds.url_or_file')) if url.present? == file.respond_to?(:read)

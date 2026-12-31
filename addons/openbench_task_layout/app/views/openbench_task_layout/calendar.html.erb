@@ -6,17 +6,19 @@
   .obt-cal__layers { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0 0 8px; }
   .obt-cal__layers label { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-weight: normal; }
   .obt-cal__swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-  .obt-cal__grid { height: 720px; min-height: 480px; background: #fff; }
+  .obt-cal__grid { height: 720px; min-height: 480px; background: #fff; background: light-dark(#fff, #1b212b); }
   .obt-cal__grid .sx__calendar-wrapper, .obt-cal__grid .sx__calendar { height: 100%; }
-  .obt-cal__stale { color: #b54708; }
-  .obt-cal__detail { border: 1px solid #d0d5dd; border-radius: 4px; background: #fff; padding: 8px 12px; margin: 0 0 8px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  /* schedule-x's dark theme draws the weekday names at 4.1:1; the lab's muted dark text instead */
+  html[data-obt-dark] .obt-cal__grid :is(.sx__month-grid-day__header-day-name, .sx__week-grid__day-name) { color: #a9b4c2; } /* obt-dark-ok: dark only */
+  .obt-cal__stale { color: #b54708; color: light-dark(#b54708, #f6946c); }
+  .obt-cal__detail { border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 4px; background: #fff; background: light-dark(#fff, #1b212b); padding: 8px 12px; margin: 0 0 8px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .obt-cal__detail[hidden] { display: none; }
-  .obt-cal section { background: #fff; border: 1px solid #eaecf0; border-radius: 4px; padding: 16px; margin: 16px 0 0; }
+  .obt-cal section { background: #fff; background: light-dark(#fff, #1b212b); border: 1px solid #eaecf0; border: 1px solid light-dark(#eaecf0, #343c49); border-radius: 4px; padding: 16px; margin: 16px 0 0; }
   .obt-cal section h2 { margin-top: 0; font-size: 18px; }
   .obt-cal__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 0 0 8px; }
   .obt-cal__row label { display: flex; flex-direction: column; font-weight: normal; margin: 0; font-size: 12px; }
   .obt-cal__row .form-control { width: auto; min-width: 140px; }
-  .obt-cal__feed { border-top: 1px solid #eaecf0; padding-top: 12px; margin-top: 12px; }
+  .obt-cal__feed { border-top: 1px solid #eaecf0; border-top: 1px solid light-dark(#eaecf0, #343c49); padding-top: 12px; margin-top: 12px; }
 </style>
 <div class="obt-cal">
   <h1><%= t('obt_calendar.title') %></h1>

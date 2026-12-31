@@ -2,13 +2,14 @@
 <%# Floor plan (floor_map_controller.rb). The rectangles are SVG links placed in percentages over the room's picture; the list beside
     it offers the same targets to the keyboard and on narrow screens. Colour is never the only cue: names are written. %>
 <% provide(:head_title, 'Floor plan') %>
-<% swatch = { 'red' => '#d92d20', 'orange' => '#f79009', 'yellow' => '#fac515', 'green' => '#16a34a', 'blue' => '#1570ef',
-              'purple' => '#7a5af8', 'pink' => '#ee46bc', 'white' => '#ffffff', 'black' => '#101828', 'grey' => '#98a2b3' } %>
+<%# obt-dark-ok: sticker colours are the physical label colours and stay the same in dark %>
+<% swatch = { 'red' => '#d92d20', 'orange' => '#f79009', 'yellow' => '#fac515', 'green' => '#16a34a', 'blue' => '#1570ef', # obt-dark-ok
+              'purple' => '#7a5af8', 'pink' => '#ee46bc', 'white' => '#ffffff', 'black' => '#101828', 'grey' => '#98a2b3' } %><%# obt-dark-ok %>
 <style>
   .obt-map { padding: 24px; overflow: auto; height: 100%; }
-  .obt-map__tabs { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 0 0 12px; border-bottom: 1px solid #d0d5dd; }
+  .obt-map__tabs { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 0 0 12px; border-bottom: 1px solid #d0d5dd; border-bottom: 1px solid light-dark(#d0d5dd, #343c49); }
   .obt-map__tabs a { display: block; padding: 6px 14px; }
-  .obt-map__tabs a[aria-current] { border-bottom: 3px solid #1d2939; font-weight: 600; }
+  .obt-map__tabs a[aria-current] { border-bottom: 3px solid #1d2939; border-bottom: 3px solid light-dark(#1d2939, #8a94a6); font-weight: 600; }
   .obt-map__columns { display: flex; gap: 20px; align-items: flex-start; }
   .obt-map__drawing { flex: 3 1 0; min-width: 0; }
   .obt-map__side { flex: 1 1 260px; min-width: 240px; max-width: 420px; }
@@ -17,15 +18,15 @@
   .obt-map__canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .obt-map__canvas rect.obt-marker { fill-opacity: .28; stroke-width: 3; }
   .obt-map__canvas a:hover rect, .obt-map__canvas a:focus rect { fill-opacity: .55; }
-  .obt-map__canvas a[aria-current] rect { fill-opacity: .6; stroke: #101828; stroke-width: 6; stroke-dasharray: 8 4; }
-  .obt-map__canvas text { font: 600 13px/1 sans-serif; fill: #101828; stroke: #fff; stroke-width: 3; paint-order: stroke; pointer-events: none; }
+  .obt-map__canvas a[aria-current] rect { fill-opacity: .6; stroke: #101828; stroke: light-dark(#101828, #e5e7eb); stroke-width: 6; stroke-dasharray: 8 4; }
+  .obt-map__canvas text { font: 600 13px/1 sans-serif; fill: #101828; fill: light-dark(#101828, #e5e7eb); stroke: #fff; stroke-width: 3; paint-order: stroke; pointer-events: none; }
   .obt-map--edit .obt-map__canvas { cursor: crosshair; touch-action: none; }
   .obt-map--edit .obt-map__canvas a { pointer-events: none; }
   .obt-map__list { list-style: none; padding: 0; }
   .obt-map__list li { margin-bottom: 4px; }
   .obt-map__list a[aria-current] { font-weight: 700; }
-  .obt-map__swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #475467; margin-right: 6px; vertical-align: -1px; }
-  .obt-map__panel { border: 1px solid #d0d5dd; border-radius: 8px; background: #fff; padding: 12px 16px; margin-bottom: 16px; }
+  .obt-map__swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #475467; border: 1px solid light-dark(#475467, #8a94a6); margin-right: 6px; vertical-align: -1px; }
+  .obt-map__panel { border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 8px; background: #fff; background: light-dark(#fff, #1b212b); padding: 12px 16px; margin-bottom: 16px; }
   .obt-map__form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0 16px; }
   .obt-map__form label { margin: 0; font-weight: 400; }
   .obt-map__form input[type=number] { width: 80px; }
@@ -70,11 +71,11 @@
                  <%= 'aria-current=true'.html_safe if @highlight&.id == m.id %>>
                 <title><%= @map.name(m) %><%= " (#{colour})" if colour %></title>
                 <rect class="obt-marker" x="<%= (m.x * 100).round(3) %>%" y="<%= (m.y * 100).round(3) %>%" width="<%= (m.w * 100).round(3) %>%"
-                      height="<%= (m.h * 100).round(3) %>%" fill="<%= swatch.fetch(colour, '#667085') %>" stroke="<%= swatch.fetch(colour, '#475467') %>"/>
+                      height="<%= (m.h * 100).round(3) %>%" fill="<%= swatch.fetch(colour, '#667085') %>" stroke="<%= swatch.fetch(colour, '#475467') %>"/><%# obt-dark-ok: sticker colour %>
                 <text x="<%= ((m.x + (m.w / 2)) * 100).round(3) %>%" y="<%= ((m.y + (m.h / 2)) * 100).round(3) %>%" text-anchor="middle" dominant-baseline="middle"><%= @map.name(m) %></text>
               </a>
             <% end %>
-            <rect data-obt-map-preview width="0" height="0" fill="none" stroke="#101828" stroke-width="2" stroke-dasharray="6 4"/>
+            <rect data-obt-map-preview width="0" height="0" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/>
           </svg>
         </div>
       <% end %>

@@ -11,7 +11,7 @@ const fs = require('fs');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 
 const BASE = process.env.BASE;
-const GRAPHICS = '.obt-sb__canvas, .obt-net, .obt-msa, .obt-msa__plain, .label-preview__image, .label-preview-image-container, .pdf-canvas, .veCircularView, .veLinearView, .veRowView';
+const GRAPHICS = '.obt-sb__canvas, .obt-net, .obt-msa, .obt-msa__plain, .label-preview__image, .label-preview-image-container, .pdf-canvas, .veCircularView, .veLinearView, .veRowView, .obt-heatmap-cell'; // heatmap cells: a data scale with its own dark values
 const PAGES = process.env.PAGES ? JSON.parse(fs.readFileSync(process.env.PAGES, 'utf8')) : [
   ['dashboard', '/dashboard'],
   ['projects', '/projects'],
@@ -44,7 +44,15 @@ const PAGES = process.env.PAGES ? JSON.parse(fs.readFileSync(process.env.PAGES, 
   ['automations', '/teams/1/automations'],
   ['addons', '/users/settings/account/addons'],
   ['webhooks', '/users/settings/webhooks'],
-  ['audit', '/obt/audit']
+  ['audit', '/obt/audit'],
+  // add-on screens of the QoL features (Home views need OBT_PI_USER_IDS for the PI page; the rest is team data)
+  ['home-heatmap', '/?home=all'],
+  ['home-lab', '/obt/home/lab'],
+  ['home-pi', '/obt/home/pi'],
+  ['find', '/obt/find?q=plate'],
+  ['floor-map', '/obt/map'],
+  ['calendar', '/obt/calendar'],
+  ['protocol-import', '/obt/protocol_imports/new']
 ];
 const EXPECTED_MENU = ['Light', 'Dark', 'Match System Default'];
 

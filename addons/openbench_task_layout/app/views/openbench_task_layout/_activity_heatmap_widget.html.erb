@@ -4,7 +4,8 @@
 <style>
   .dashboard-container .basic-widget.obt-heatmap-widget { grid-column: 1 / -1; }
   .obt-heatmap-widget {
-    --obt-heat-0: #ebedf0; --obt-heat-1: #9be9a8; --obt-heat-2: #40c463; --obt-heat-3: #30a14e; --obt-heat-4: #216e39;
+    /* obt-dark-ok: the dark scale is the html[data-obt-dark] rule below */
+    --obt-heat-0: #ebedf0; --obt-heat-1: #9be9a8; --obt-heat-2: #40c463; --obt-heat-3: #30a14e; --obt-heat-4: #216e39; /* obt-dark-ok */
     --obt-heat-text: #6b7280;
     min-width: 0;
   }
@@ -20,11 +21,15 @@
   .obt-heatmap-cell[data-level="2"] { background: var(--obt-heat-2); }
   .obt-heatmap-cell[data-level="3"] { background: var(--obt-heat-3); }
   .obt-heatmap-cell[data-level="4"] { background: var(--obt-heat-4); }
-  .obt-heatmap-cell[aria-pressed="true"] { outline: 2px solid #111827; outline-offset: 1px; }
+  .obt-heatmap-cell[aria-pressed="true"] { outline: 2px solid #111827; outline: 2px solid light-dark(#111827, #8a94a6); outline-offset: 1px; }
   .obt-heatmap-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: .5rem;
                         color: var(--obt-heat-text); font-size: .8rem; }
   .obt-heatmap-legend { display: flex; align-items: center; gap: 3px; }
   .obt-heatmap-day { margin-top: .75rem; }
+  html[data-obt-dark] .obt-heatmap-widget {
+    --obt-heat-0: #262c36; --obt-heat-1: #0e4429; --obt-heat-2: #006d32; --obt-heat-3: #26a641; --obt-heat-4: #39d353; /* obt-dark-ok: dark scale */
+    --obt-heat-text: #a9b4c2; /* obt-dark-ok: dark scale */
+  }
   .obt-heatmap-day ul { margin: .25rem 0 0; padding-left: 1.25rem; columns: 18rem; }
 </style>
 <div class="basic-widget obt-heatmap-widget" style="order: <%= widget ? widget[:position] : 4 %>"
