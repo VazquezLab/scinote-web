@@ -7,21 +7,29 @@ module OpenbenchTaskLayout
   module StepLinks
     HREF = '#obt-step-'
 
-    # Step#duplicate: the copy keeps the uid, unless an active step of the destination already has it (then it gets its own, on demand)
+    # Step#duplicate: the copy keeps the uid, unless an active step of the destination already has it (then it gets its own, on
+    # demand). Wrapped by alias rather than prepend: core specs stub duplicate with any_instance, which prepend does not allow.
     module Duplicate
-      def duplicate(protocol, *args, **options)
-        ::ActiveRecord::Base.transaction do
-          copy = super
-          uid = OpenbenchTaskLayout::StepAnchor.uid_for(self)
-          taken = OpenbenchTaskLayout::StepAnchor.where(uid: uid, step_id: protocol.steps.active.select(:id)).where.not(step_id: copy.id)
-          OpenbenchTaskLayout::StepAnchor.uid_for(copy, uid) unless taken.exists?
-          copy
+      def self.included(step_class)
+        step_class.alias_method :duplicate_without_obt_anchor, :duplicate
+        step_class.define_method(:duplicate) do |protocol, *args, **options|
+          ::ActiveRecord::Base.transaction do
+            copy = duplicate_without_obt_anchor(protocol, *args, **options)
+            StepLinks.keep_uid(self, copy, protocol)
+            copy
+          end
         end
       end
     end
 
+    def self.keep_uid(step, copy, protocol)
+      uid = StepAnchor.uid_for(step)
+      taken = StepAnchor.where(uid: uid, step_id: protocol.steps.active.select(:id)).where.not(step_id: copy.id)
+      StepAnchor.uid_for(copy, uid) unless taken.exists?
+    end
+
     def self.install!
-      ::Step.prepend(Duplicate) unless ::Step < Duplicate
+      ::Step.include(Duplicate) unless ::Step < Duplicate
     end
 
     # uid => names of the headings above the Notes links to it, from the saved Notes ('' = above the first heading)
