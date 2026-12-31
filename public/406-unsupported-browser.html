@@ -51,6 +51,14 @@
     color: #666;
     box-shadow: 0 3px 8px rgba(50, 50, 50, 0.17);
   }
+
+  @media screen and (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; }
+    .rails-default-error-page { background-color: #14181f; color: #e5e7eb; }
+    .rails-default-error-page div.dialog > div { background-color: #1b212b; border-color: #343c49; border-top-color: #b00100; }
+    .rails-default-error-page h1 { color: #f98f84; }
+    .rails-default-error-page div.dialog > p { background-color: #242b36; border-color: #343c49; color: #a9b4c2; }
+  }
   </style>
 </head>
 

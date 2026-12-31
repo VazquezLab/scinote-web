@@ -96,6 +96,15 @@
 
         color: #000000;
       }
+
+      @media screen and (prefers-color-scheme: dark) {
+        :root { color-scheme: dark; }
+        body { background: #14181f; }
+        div.navbar { background: #1b212b; }
+        div.navbar img { filter: invert(1) hue-rotate(180deg) brightness(1.15); }
+        .maintenance-title, .maintenance-message-body { color: #e5e7eb; }
+        .maintenance-message-head { color: #79b4f3; }
+      }
     </style>
   </head>
 

@@ -95,6 +95,14 @@
     .illustration {
       margin-top: 64px !important;
     }
+
+    @media screen and (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background-color: #14181f; color: #e5e7eb; }
+      div.navbar { background: #1b212b; }
+      div.navbar img { filter: invert(1) hue-rotate(180deg) brightness(1.15); }
+      div.dialog > h1, div.dialog > p { color: #e5e7eb; }
+    }
   </style>
 </head>
 
