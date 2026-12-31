@@ -18,8 +18,8 @@
   .obt-map__canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .obt-map__canvas rect.obt-marker { fill-opacity: .28; stroke-width: 3; }
   .obt-map__canvas a:hover rect, .obt-map__canvas a:focus rect { fill-opacity: .55; }
-  .obt-map__canvas a[aria-current] rect { fill-opacity: .6; stroke: #101828; stroke: light-dark(#101828, #e5e7eb); stroke-width: 6; stroke-dasharray: 8 4; }
-  .obt-map__canvas text { font: 600 13px/1 sans-serif; fill: #101828; fill: light-dark(#101828, #e5e7eb); stroke: #fff; stroke-width: 3; paint-order: stroke; pointer-events: none; }
+  .obt-map__canvas a[aria-current] rect { fill-opacity: .6; stroke: #101828; stroke-width: 6; stroke-dasharray: 8 4; } /* obt-dark-ok: drawn over the plan picture, which stays light */
+  .obt-map__canvas text { font: 600 13px/1 sans-serif; fill: #101828; stroke: #fff; /* obt-dark-ok: drawn over the plan picture, which stays light */ stroke-width: 3; paint-order: stroke; pointer-events: none; }
   .obt-map--edit .obt-map__canvas { cursor: crosshair; touch-action: none; }
   .obt-map--edit .obt-map__canvas a { pointer-events: none; }
   .obt-map__list { list-style: none; padding: 0; }
@@ -75,7 +75,7 @@
                 <text x="<%= ((m.x + (m.w / 2)) * 100).round(3) %>%" y="<%= ((m.y + (m.h / 2)) * 100).round(3) %>%" text-anchor="middle" dominant-baseline="middle"><%= @map.name(m) %></text>
               </a>
             <% end %>
-            <rect data-obt-map-preview width="0" height="0" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/>
+            <rect data-obt-map-preview width="0" height="0" fill="none" stroke="#101828" stroke-width="2" stroke-dasharray="6 4"/><%# obt-dark-ok: drawn over the plan picture, which stays light %>
           </svg>
         </div>
       <% end %>

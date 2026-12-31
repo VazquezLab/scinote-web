@@ -68,17 +68,17 @@ const STYLES = `
 .obt-fx-tip { padding: 8px 12px; pointer-events: none; max-width: min(520px, 92vw); }
 .obt-fx-pop { padding: 12px; width: 360px; max-width: 94vw; display: flex; flex-direction: column; gap: 8px; }
 .obt-fx-pop label { font-weight: 600; margin: 0; }
-.obt-fx-pop input, .obt-fx-pop textarea { width: 100%; border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 4px; padding: 4px 8px;
+.obt-fx-pop input, .obt-fx-pop textarea { width: 100%; border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #6b7486); border-radius: 4px; padding: 4px 8px;
   font-family: ${FONT}; font-size: 13px; background: #fff; background: light-dark(#fff, #1b212b); color: inherit; }
 .obt-fx-chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 96px; overflow: auto; }
-.obt-fx-chips button { border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 10px; background: #f2f4f7; background: light-dark(#f2f4f7, #14181f); padding: 0 8px; font-size: 12px; color: inherit; }
+.obt-fx-chips button { border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #6b7486); border-radius: 10px; background: #f2f4f7; background: light-dark(#f2f4f7, #14181f); padding: 0 8px; font-size: 12px; color: inherit; }
 .obt-fx-preview { min-height: 28px; overflow: auto; }
 .obt-fx-error { color: #b42318; color: light-dark(#b42318, #f99080); font-size: 12px; min-height: 16px; }
 .obt-fx-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.obt-fx-actions button { border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 4px; background: #fff; background: light-dark(#fff, #1b212b); padding: 4px 12px; color: inherit; }
+.obt-fx-actions button { border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #6b7486); border-radius: 4px; background: #fff; background: light-dark(#fff, #1b212b); padding: 4px 12px; color: inherit; }
 .obt-fx-actions button[data-primary] { background: #2563eb; border-color: #2563eb; color: #fff; }
 .obt-fx-actions button[data-remove] { margin-right: auto; }
-.obt-fx-button { position: fixed; z-index: 10040; border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 4px; background: #fff; background: light-dark(#fff, #1b212b); color: #1d2939; color: light-dark(#1d2939, #e5e7eb);
+.obt-fx-button { position: fixed; z-index: 10040; border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #6b7486); border-radius: 4px; background: #fff; background: light-dark(#fff, #1b212b); color: #1d2939; color: light-dark(#1d2939, #e5e7eb);
   font-family: ${FONT}; font-size: 16px; line-height: 1; padding: 4px 6px; cursor: pointer; }
 .obt-fx-head::after { content: ' ${ICON}'; font-family: ${FONT}; font-weight: normal; }
 `;

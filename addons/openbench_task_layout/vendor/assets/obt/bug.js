@@ -113,9 +113,9 @@
     header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
     header b { flex: 1; font-size: 15px; }
     label { display: block; margin: 6px 0 2px; font-weight: 600; }
-    input[type=text], textarea { width: 100%; border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #343c49); border-radius: 4px; padding: 6px; background: #fff; background: light-dark(#fff, #1b212b); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); }
+    input[type=text], textarea { width: 100%; border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #6b7486); border-radius: 4px; padding: 6px; background: #fff; background: light-dark(#fff, #1b212b); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); }
     textarea { resize: vertical; min-height: 54px; }
-    button { border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #343c49); border-radius: 4px; background: #f2f4f7; background: light-dark(#f2f4f7, #14181f); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); padding: 5px 9px; cursor: pointer; }
+    button { border: 1px solid #98a2b3; border: 1px solid light-dark(#98a2b3, #6b7486); border-radius: 4px; background: #f2f4f7; background: light-dark(#f2f4f7, #14181f); color: #1d2939; color: light-dark(#1d2939, #e5e7eb); padding: 5px 9px; cursor: pointer; }
     button.primary { background: #104da9; border-color: #104da9; color: #fff; }
     button:disabled { opacity: .5; cursor: default; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
