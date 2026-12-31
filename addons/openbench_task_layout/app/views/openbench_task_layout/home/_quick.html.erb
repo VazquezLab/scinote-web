@@ -1,0 +1,323 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Quick stock update and quick add (home_controller.rb). The stock is saved through SciNote's own stock form endpoints. %>
+<section data-obt="quick" id="obt-quick"
+         data-items="<%= obt_home_items_path %>" data-quick-add="<%= obt_home_quick_add_path %>"
+         data-item="<%= obt_home_items_path %>/" data-inventory="<%= obt_home_quick_add_path.delete_suffix('quick_add') %>inventories/"
+         data-inventories="<%= repositories.map { |r| [r.id, r.name] }.to_json %>">
+  <h2>Quick update and quick add</h2>
+  <label for="obt-q">Find an item (name or item ID)</label>
+  <input type="text" id="obt-q" autocomplete="off" maxlength="100">
+  <ul class="obt-home__results" id="obt-results" hidden></ul>
+  <p id="obt-said" role="status" aria-live="polite"></p>
+  <div id="obt-panel"></div>
+</section>
+<%= javascript_tag(<<~'JS', nonce: true)
+  (function () {
+    var root = document.getElementById('obt-quick');
+    if (!root) return;
+    var input = root.querySelector('#obt-q'), results = root.querySelector('#obt-results');
+    var panel = root.querySelector('#obt-panel'), said = root.querySelector('#obt-said');
+    var inventories = JSON.parse(root.dataset.inventories);
+    var searchRun = 0, panelRun = 0, timer = null;
+
+    function el(tag, props, children) {
+      var node = document.createElement(tag);
+      Object.keys(props || {}).forEach(function (key) {
+        if (key === 'text') node.textContent = props[key];
+        else if (key.indexOf('-') > 0) node.setAttribute(key, props[key]);
+        else node[key] = props[key];
+      });
+      (children || []).forEach(function (child) { if (child) node.appendChild(child); });
+      return node;
+    }
+    function field(label, control) {
+      control.id = control.id || 'obt-f-' + Math.random().toString(36).slice(2);
+      return el('div', {}, [el('label', { htmlFor: control.id, text: label }), control]);
+    }
+    function select(options, value) {
+      var node = el('select', {}, options.map(function (o) { return el('option', { value: String(o[0]), text: o[1] }); }));
+      node.value = value === undefined || value === null ? '' : String(value);
+      if (node.selectedIndex < 0 && node.options.length) node.selectedIndex = 0;
+      return node;
+    }
+    function button(text, kind, action) {
+      var node = el('button', { type: 'button', className: 'btn ' + kind, text: text });
+      if (action) node.addEventListener('click', action);
+      return node;
+    }
+    function say(text, warn, url) {
+      said.textContent = text || '';
+      said.className = warn ? 'obt-home__warn' : '';
+      if (url) { said.appendChild(document.createTextNode(' ')); said.appendChild(el('a', { href: url, text: 'Open the item' })); }
+    }
+    function request(url, body) {
+      var options = { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } };
+      if (body) {
+        options.method = 'POST';
+        options.body = JSON.stringify(body);
+        options.headers['Content-Type'] = 'application/json';
+        options.headers['X-CSRF-Token'] = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+      }
+      return fetch(url, options).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (response.ok) return data;
+          var error = new Error(data.obt_message || (typeof data.message === 'string' && data.message) ||
+                                (response.status === 403 ? 'You are not allowed to do this.' : 'This could not be done (HTTP ' + response.status + ').'));
+          error.status = response.status;
+          throw error;
+        });
+      });
+    }
+    function failed(error) { say(error.message, true); }
+
+    // --- lookup ---------------------------------------------------------------------------------------------------------------
+    function search() {
+      var text = input.value.trim(), run = ++searchRun;
+      if (!text) { results.hidden = true; return; }
+      request(root.dataset.items + '?q=' + encodeURIComponent(text)).then(function (items) {
+        if (run !== searchRun) return;
+        results.textContent = '';
+        items.forEach(function (item) {
+          results.appendChild(el('li', {}, [button(item.name + ' · ' + item.code + ' · ' + item.inventory, 'obt-match', function () { choose(item.id); })]));
+        });
+        if (inventories.length) {
+          results.appendChild(el('li', {}, [button('Add new item "' + text + '"', 'obt-new', function () { results.hidden = true; say(''); addForm(null, text); })]));
+        }
+        results.hidden = false;
+      }).catch(failed);
+    }
+    input.addEventListener('input', function () { clearTimeout(timer); searchRun++; timer = setTimeout(search, 250); });
+
+    function choose(id, keep) {
+      var run = ++panelRun;
+      results.hidden = true;
+      if (!keep) say('');
+      request(root.dataset.item + id).then(function (item) {
+        if (run !== panelRun) return;
+        panel.textContent = '';
+        var stock = el('div', { id: 'obt-stock' });
+        panel.appendChild(el('h3', {}, [el('a', { href: item.url, text: item.name + ' (' + item.code + ')' }), el('span', { text: ' in ' + item.inventory })]));
+        panel.appendChild(stock);
+        var allowed = inventories.some(function (i) { return i[0] === item.repository_id; });
+        if (inventories.length) {
+          panel.appendChild(el('p', {}, [button(allowed ? 'Use as template for a new item' : 'Add a new item elsewhere', 'btn-secondary', function () {
+            say(''); addForm(item, item.name);
+          })]));
+        }
+        stockForm(stock, item, run);
+      }).catch(failed);
+    }
+
+    // --- quick stock update ---------------------------------------------------------------------------------------------------
+    // exact decimals (8 places): amounts as integers of 1e-8
+    function units(text) {
+      var m = /^(-?)(\d+)(?:\.(\d{0,8}))?$/.exec(text);
+      return m ? (m[1] ? -1n : 1n) * (BigInt(m[2]) * 100000000n + BigInt((m[3] || '').padEnd(8, '0') || '0')) : null;
+    }
+    function decimal(n) {
+      var sign = n < 0n ? '-' : '';
+      if (n < 0n) n = -n;
+      var fraction = String(n % 100000000n).padStart(8, '0').replace(/0+$/, '');
+      return sign + String(n / 100000000n) + (fraction ? '.' + fraction : '');
+    }
+    function stockForm(box, item, run) {
+      box.textContent = '';
+      var note = function (text) { box.appendChild(el('p', { className: 'obt-home__muted', text: text })); };
+      if (!item.stock.column) return note('This inventory has no Stock column.');
+      if (!item.stock.manageable) return note('You cannot change the stock of this item.');
+      request(item.stock.form_url).then(function (form) {
+        if (run !== panelRun) return;
+        var value = form.stock_value, exists = value.amount !== undefined && value.amount !== null;
+        var list = value.units.map(function (u) { return [u[0], u[1]]; });
+        var current = exists ? (list.filter(function (u) { return u[0] === value.unit; })[0] || [null, ''])[1] : '';
+        box.textContent = '';
+        box.appendChild(el('p', { id: 'obt-current', text: exists ? 'Current stock: ' + value.amount + ' ' + current : 'No stock yet.' }));
+        if (item.in_slots) note('This item is in box slots. Slots are not freed here: free the slot in the box, or use "Record use" on a task.');
+        var operator = select(exists ? [['add', 'Add'], ['remove', 'Remove'], ['set', 'Set']] : [['set', 'Set']]);
+        var amount = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+        var unit = select([['', 'Choose a unit']].concat(list), exists ? value.unit : '');
+        var comment = el('input', { type: 'text', maxLength: 255 });
+        var lockUnit = function () {
+          var locked = exists && !!value.unit && operator.value !== 'set';
+          if (locked) unit.value = String(value.unit);
+          unit.disabled = locked;
+        };
+        operator.addEventListener('change', lockUnit);
+        lockUnit();
+        var save = button('Save stock', 'btn-primary', function () {
+          var change = units(amount.value.trim());
+          if (change === null || change < 0n) return say('Enter a number, 0 or more, with at most 8 decimals.', true);
+          if (!unit.value) return say('Choose a unit.', true);
+          var now = exists ? units(String(value.amount)) : 0n;
+          if (operator.value === 'remove' && change > now) return say('You cannot remove more than the current stock.', true);
+          var next = operator.value === 'add' ? now + change : operator.value === 'remove' ? now - change : change;
+          var target = new URL(form.stock_url, window.location.origin);
+          save.disabled = true;
+          request(target.pathname + target.search, {
+            operator: operator.value, change_amount: decimal(change),
+            repository_stock_value: { amount: decimal(next), unit_item_id: Number(unit.value), comment: comment.value }
+          }).then(function () {
+            say('Saved: ' + item.name + ' is now ' + decimal(next) + ' ' + unit.options[unit.selectedIndex].text + '.', false, item.url);
+            choose(item.id_key, true);
+          }).catch(function (error) {
+            failed(error);
+            save.disabled = false;
+            if (error.status === 409) stockForm(box, item, run);
+          });
+        });
+        box.appendChild(el('div', { className: 'obt-home__grid' }, [field('Change', operator), field('Amount', amount), field('Unit', unit), field('Comment', comment)]));
+        box.appendChild(save);
+      }).catch(failed);
+    }
+
+    // --- quick add ------------------------------------------------------------------------------------------------------------
+    function addForm(source, name) {
+      var run = ++panelRun;
+      panel.textContent = '';
+      var first = source && inventories.some(function (i) { return i[0] === source.repository_id; }) ? source.repository_id : '';
+      var inventory = select([['', 'Choose an inventory']].concat(inventories), first);
+      var title = el('input', { type: 'text', value: name || '', maxLength: 255 });
+      var same = el('div', { id: 'obt-same' }), fields = el('div', { id: 'obt-fields' });
+      var current = null, sameRun = 0, schemaRun = 0;
+      var checkName = function () {
+        var mine = ++sameRun;
+        same.textContent = '';
+        if (!inventory.value || !title.value.trim()) return;
+        request(root.dataset.inventory + inventory.value + '/same_name?name=' + encodeURIComponent(title.value)).then(function (items) {
+          if (run !== panelRun || mine !== sameRun) return;
+          items.forEach(function (item) {
+            same.appendChild(el('p', { className: 'obt-home__warn' }, [
+              el('span', { text: 'This name exists here: ' + item.name + ' (' + item.code + '). ' }),
+              button('Update its stock instead', 'btn-secondary', function () { choose(item.id); })
+            ]));
+          });
+        }).catch(failed);
+      };
+      var load = function () {
+        var mine = ++schemaRun;
+        current = null;
+        fields.textContent = '';
+        checkName();
+        if (!inventory.value) return;
+        request(root.dataset.inventory + inventory.value + '/schema').then(function (schema) {
+          if (run !== panelRun || mine !== schemaRun) return;
+          // values are copied only into the template's own inventory
+          current = buildFields(fields, schema, source && source.repository_id === schema.id ? source : null);
+        }).catch(failed);
+      };
+      inventory.addEventListener('change', load);
+      title.addEventListener('change', checkName);
+      var save = button('Add item', 'btn-primary', function () {
+        if (!current) return say('Choose an inventory.', true);
+        if (!title.value.trim()) return say('Enter a name.', true);
+        var body = current();
+        body.repository_id = Number(inventory.value);
+        body.name = title.value;
+        save.disabled = true;
+        request(root.dataset.quickAdd, body).then(function (row) {
+          if (run !== panelRun) return;
+          panel.textContent = '';
+          input.value = '';
+          say('Added ' + row.name + ' (' + row.code + ').', false, row.url);
+        }).catch(function (error) {
+          failed(error);
+          save.disabled = false;
+        });
+      });
+      panel.appendChild(el('h3', { text: source ? 'New item like ' + source.name : 'New item' }));
+      panel.appendChild(el('div', { className: 'obt-home__grid' }, [field('Inventory', inventory), field('Name', title)]));
+      panel.appendChild(same);
+      panel.appendChild(fields);
+      panel.appendChild(save);
+      load();
+    }
+
+    function checks(options, picked) {
+      var node = el('div', { className: 'obt-home__choices', role: 'group' });
+      options.forEach(function (o) {
+        var box = el('input', { type: 'checkbox', value: String(o[0]), checked: picked.indexOf(o[0]) >= 0 });
+        node.appendChild(el('label', {}, [box, el('span', { text: ' ' + o[1] })]));
+      });
+      return node;
+    }
+    function checked(node) {
+      return Array.prototype.map.call(node.querySelectorAll('input:checked'), function (i) { return i.value; });
+    }
+    function group(label, node) {
+      node.setAttribute('aria-label', label);
+      return el('div', {}, [el('label', { text: label }), node]);
+    }
+
+    // Draws the inventory's fields and returns a function that reads them.
+    function buildFields(holder, schema, source) {
+      var grid = el('div', { className: 'obt-home__grid' }), readers = [];
+      holder.textContent = '';
+      schema.columns.forEach(function (column) {
+        var copied = source ? source.values[column.id] : undefined;
+        var label = column.name + (copied === undefined ? '' : ' (copied)');
+        var control, read;
+        if (column.type === 'checklist') {
+          control = checks(column.options, copied || []);
+          grid.appendChild(group(label, control));
+          read = function () { return checked(control); };
+        } else {
+          if (column.type === 'list' || column.type === 'status') control = select([['', '']].concat(column.options), copied);
+          else control = el('input', { type: column.type === 'date' ? 'date' : column.type === 'datetime' ? 'datetime-local' : 'text', value: copied === undefined ? '' : copied });
+          grid.appendChild(field(label, control));
+          read = function () { return control.value; };
+        }
+        readers.push([column.id, read]);
+      });
+      holder.appendChild(grid);
+
+      var amount, unit, threshold;
+      if (schema.stock && schema.stock.manageable) {
+        amount = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+        unit = select([['', 'Choose a unit']].concat(schema.stock.units), source ? source.unit_item_id : '');
+        threshold = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: (source && source.low_stock_threshold) || '' });
+        holder.appendChild(el('div', { className: 'obt-home__grid' }, [
+          field('Stock amount', amount), field('Unit' + (source && source.unit_item_id ? ' (copied)' : ''), unit),
+          field('Low-stock threshold' + (source && source.low_stock_threshold ? ' (copied)' : ''), threshold)
+        ]));
+        holder.appendChild(el('p', { className: 'obt-home__muted', text: 'Without an amount the item gets no stock, and the unit and threshold are not saved.' }));
+      }
+
+      var parents = null;
+      if (source && source.parents.length) {
+        parents = checks(source.parents.map(function (p) { return [p.id, p.name + ' (' + p.code + ', ' + p.inventory + ')']; }), source.parents.map(function (p) { return p.id; }));
+        holder.appendChild(group('Parent links (copied)', parents));
+      }
+
+      var box = null, slots = el('div');
+      if (schema.boxes.length) {
+        var home = source && schema.boxes.some(function (b) { return b.id === source.box_id; }) ? source.box_id : '';
+        box = select([['', 'No location']].concat(schema.boxes.map(function (b) { return [b.id, b.name]; })), home);
+        var drawSlots = function () {
+          slots.textContent = '';
+          var chosen = schema.boxes.filter(function (b) { return String(b.id) === box.value; })[0];
+          if (!chosen || !chosen.grid) return;
+          if (!chosen.free.length) return slots.appendChild(el('p', { className: 'obt-home__warn', text: 'This box has no free slot.' }));
+          slots.appendChild(group('Free slots', checks(chosen.free.map(function (s) { return [s.position.join(','), s.label]; }), [])));
+        };
+        box.addEventListener('change', drawSlots);
+        holder.appendChild(field('Box' + (home ? ' (copied)' : ''), box));
+        holder.appendChild(slots);
+        drawSlots();
+      }
+
+      return function () {
+        var body = { cells: {}, parent_ids: parents ? checked(parents) : [] };
+        readers.forEach(function (r) {
+          var value = r[1]();
+          if (value !== '' && !(Array.isArray(value) && !value.length)) body.cells[r[0]] = value;
+        });
+        if (amount) body.stock = { amount: amount.value.trim(), unit_item_id: unit.value, low_stock_threshold: threshold.value.trim() };
+        if (box && box.value) {
+          body.location = { storage_location_id: Number(box.value), positions: checked(slots).map(function (p) { return p.split(',').map(Number); }) };
+        }
+        return body;
+      };
+    }
+  })();
+JS
+%>

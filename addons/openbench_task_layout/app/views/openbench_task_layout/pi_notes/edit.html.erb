@@ -1,0 +1,16 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<% provide(:head_title, "Notes: #{@member.full_name}") %>
+<%= render 'openbench_task_layout/home/styles' %>
+<div class="obt-home">
+  <%= render 'openbench_task_layout/home/tabs', active: :pi %>
+  <h1>Edit note: <%= @member.full_name %></h1>
+  <section>
+    <% if @saved %>
+      <p class="obt-home__warn" role="alert">This note was changed while you were editing it. Your text is still below; nothing was saved.
+        Saving again replaces the saved version, shown here:</p>
+      <div class="obt-home__body" data-obt="saved"><%= @saved.body %></div>
+    <% end %>
+    <%= render 'openbench_task_layout/pi_notes/form', note: @note, url: obt_home_pi_note_path(@member.id, @note.id), method: :patch %>
+    <%= link_to 'Back to the notes', obt_home_pi_member_path(@member.id) %>
+  </section>
+</div>

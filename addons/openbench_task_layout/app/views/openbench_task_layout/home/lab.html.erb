@@ -1,0 +1,82 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<% provide(:head_title, t('obt_home.lab_title')) %>
+<%= render 'openbench_task_layout/home/styles' %>
+<% item_link = ->(e) { link_to e[:name], repository_path(e[:repository_id], landing_page: true, row_id: e[:id]) } %>
+<% inventory_link = ->(id) { link_to @lab.names[id], repository_path(id) } %>
+<div class="obt-home">
+  <%= render 'openbench_task_layout/home/tabs', active: :lab %>
+  <h1><%= t('obt_home.lab_title') %></h1>
+
+  <%= render 'openbench_task_layout/home/quick', repositories: @appendable %>
+
+  <% counts = @lab.needs_action %>
+  <section data-obt="needs-action">
+    <h2>Needs action</h2>
+    <% [[:cold, 'Cells too long at -80 °C'], [:boxes, 'Boxes and stock disagree'], [:holding, 'Mail-in box: bank and discard']].each do |key, label| %>
+      <div><a href="<%= obt_audit_path(team: current_team.id) %>" class="<%= 'obt-home__warn' if counts[key].positive? %>"><%= label %>: <%= counts[key] %></a></div>
+    <% end %>
+  </section>
+
+  <% low, low_total = @lab.low_stock %>
+  <section data-obt="low-stock">
+    <h2>Low or out of stock (<%= low_total %>)</h2>
+    <p class="obt-home__muted">Items with "Monitor stock" on.<% if low_total > low.size %> The first <%= low.size %> are shown.<% end %></p>
+    <% if low.any? %>
+      <div class="obt-home__scroll"><table>
+        <thead><tr><th>Item</th><th>Inventory</th><th>Stock</th><th>Threshold</th></tr></thead>
+        <tbody><% low.each do |e| %>
+          <tr><td><%= item_link.(e) %></td><td><%= inventory_link.(e[:repository_id]) %></td><td class="obt-home__warn"><%= e[:amount] %></td><td><%= e[:threshold] %></td></tr>
+        <% end %></tbody>
+      </table></div>
+    <% end %>
+  </section>
+
+  <% used = @lab.used %>
+  <section data-obt="used">
+    <h2>Stock removed, last <%= OpenbenchTaskLayout::HomeDashboards::DAYS_USED %> days</h2>
+    <% if used.any? %>
+      <div class="obt-home__scroll"><table>
+        <thead><tr><th>Item</th><th>Inventory</th><th>Used in tasks</th><th>Lowered by editing</th></tr></thead>
+        <tbody><% used.each do |e| %>
+          <tr><td><%= item_link.(e) %></td><td><%= inventory_link.(e[:repository_id]) %></td><td><%= e[:used] %></td><td><%= e[:lowered] %></td></tr>
+        <% end %></tbody>
+      </table></div>
+    <% else %><p class="obt-home__muted">Nothing.</p><% end %>
+  </section>
+
+  <% dates, dates_total = @lab.due_dates %>
+  <section data-obt="dates">
+    <h2>Expiry and calibration, next <%= OpenbenchTaskLayout::HomeDashboards::DAYS_AHEAD %> days (<%= dates_total %>)</h2>
+    <% if dates_total > dates.size %><p class="obt-home__muted">The first <%= dates.size %> by date are shown.</p><% end %>
+    <% if dates.any? %>
+      <div class="obt-home__scroll"><table>
+        <thead><tr><th>Date</th><th>What</th><th>Item</th><th>Inventory</th></tr></thead>
+        <tbody><% dates.each do |e| %>
+          <tr><td class="<%= 'obt-home__warn' if e[:overdue] %>"><%= e[:at] ? e[:at].strftime('%Y-%m-%d %H:%M') : e[:date].iso8601 %><%= ' (overdue)' if e[:overdue] %></td>
+              <td><%= e[:column] %></td><td><%= item_link.(e) %></td><td><%= inventory_link.(e[:repository_id]) %></td></tr>
+        <% end %></tbody>
+      </table></div>
+    <% else %><p class="obt-home__muted">Nothing.</p><% end %>
+  </section>
+
+  <% bookings = @lab.bookings %>
+  <% if bookings %>
+    <section data-obt="equipment">
+      <h2>Equipment, next <%= OpenbenchTaskLayout::HomeDashboards::DAYS_BOOKED %> days</h2>
+      <p><%= link_to 'Equipment bookings', equipment_bookings_path %></p>
+      <% if bookings.any? %>
+        <div class="obt-home__scroll"><table>
+          <thead><tr><th>From</th><th>To</th><th>Equipment</th><th>Booking</th><th>Kind</th></tr></thead>
+          <tbody><% bookings.each do |event| %>
+            <% item = event.subject %>
+            <tr><td><%= event.start_datetime ? event.start_datetime.in_time_zone.strftime('%Y-%m-%d %H:%M') : event.start_date.iso8601 %></td>
+                <td><%= event.end_datetime ? event.end_datetime.in_time_zone.strftime('%Y-%m-%d %H:%M') : event.end_date.iso8601 %></td>
+                <td><%= link_to item.name, repository_path(item.repository_id, landing_page: true, row_id: item.id) %></td>
+                <td><%= event.name %></td>
+                <td class="<%= 'obt-home__warn' if %w(maintenance calibration).include?(event.event_sub_type) %>"><%= event.event_sub_type.to_s.humanize %></td></tr>
+          <% end %></tbody>
+        </table></div>
+      <% else %><p class="obt-home__muted">Nothing booked.</p><% end %>
+    </section>
+  <% end %>
+</div>

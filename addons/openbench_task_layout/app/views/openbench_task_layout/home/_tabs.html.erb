@@ -1,0 +1,11 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Home | Lab | PI. The PI tab is only shown to the listed PI (the pages check again). %>
+<% active = local_assigns.fetch(:active, :home) %>
+<nav class="obt-home-tabs" aria-label="Home views" style="position: relative; z-index: 1; display: flex; gap: 4px; margin: 0 0 12px;">
+  <% urls = Rails.application.routes.url_helpers %>
+  <% tabs = [[:home, urls.root_path(home: 'all')], [:lab, urls.obt_home_lab_path]] %>
+  <% tabs << [:pi, urls.obt_home_pi_path] if OpenbenchTaskLayout::HomeDashboards.pi?(current_user) %>
+  <% tabs.each do |name, url| %>
+    <a class="btn <%= name == active ? 'btn-primary' : 'btn-secondary' %>" href="<%= url %>" <%= 'aria-current=page'.html_safe if name == active %>><%= t("obt_home.tabs.#{name}") %></a>
+  <% end %>
+</nav>

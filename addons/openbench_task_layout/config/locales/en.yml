@@ -6,3 +6,10 @@ en:
       repository_holding_box: "Mail-in box reminders: an item has been in the mail-in plasmid box for 1, 3, 5, 6 or 7 days (bank it and discard it)"
   obt_bug:
     menu: "Report a bug"
+  obt_home:
+    tabs:
+      home: "Home"
+      lab: "Lab"
+      pi: "PI"
+    lab_title: "Lab"
+    pi_title: "PI"

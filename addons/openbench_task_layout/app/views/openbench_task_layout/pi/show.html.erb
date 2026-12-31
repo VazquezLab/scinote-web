@@ -1,0 +1,63 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<% provide(:head_title, t('obt_home.pi_title')) %>
+<%= render 'openbench_task_layout/home/styles' %>
+<% day = ->(value) { value ? value.to_date.iso8601 : '' } %>
+<div class="obt-home">
+  <%= render 'openbench_task_layout/home/tabs', active: :pi %>
+  <h1><%= t('obt_home.pi_title') %></h1>
+
+  <section data-obt="experiments">
+    <h2>Experiments</h2>
+    <% [['Overdue', @pi.overdue_experiments], ['Starting or due within 14 days', @pi.upcoming_experiments], ['In progress', @pi.running_experiments]].each do |title, list| %>
+      <h3><%= title %> (<%= list.size %>)</h3>
+      <% if list.any? %>
+        <div class="obt-home__scroll"><table>
+          <thead><tr><th>Experiment</th><th>Project</th><th>Start</th><th>Due</th></tr></thead>
+          <tbody><% list.each do |e| %>
+            <tr><td><%= link_to e.name, my_modules_experiment_path(e.id) %></td><td><%= link_to e.project.name, project_experiments_path(e.project_id) %></td>
+                <td><%= day.(e.start_date) %></td><td><%= day.(e.due_date) %></td></tr>
+          <% end %></tbody>
+        </table></div>
+      <% end %>
+    <% end %>
+    <p class="obt-home__muted">Open experiments without a start or due date: <%= @pi.undated_count %></p>
+  </section>
+
+  <section data-obt="tasks">
+    <h2>Tasks</h2>
+    <% [['Overdue', @pi.overdue_tasks], ['Due within 14 days', @pi.due_soon_tasks]].each do |title, list| %>
+      <h3><%= title %> (<%= list.size %>)</h3>
+      <% if list.any? %>
+        <div class="obt-home__scroll"><table>
+          <thead><tr><th>Task</th><th>Experiment</th><th>Due</th></tr></thead>
+          <tbody><% list.each do |t| %>
+            <tr><td><%= link_to t.name, protocols_my_module_path(t.id) %></td><td><%= link_to t.experiment.name, my_modules_experiment_path(t.experiment_id) %></td><td><%= day.(t.due_date) %></td></tr>
+          <% end %></tbody>
+        </table></div>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section data-obt="projects">
+    <h2>Projects</h2>
+    <div class="obt-home__scroll"><table>
+      <thead><tr><th>Project</th><th>Status</th><th>Due</th><th>Supervisor</th><th>Experiments done</th><th>Overdue tasks</th><th>Last activity</th></tr></thead>
+      <tbody><% @pi.project_rows.each do |r| %>
+        <tr><td><%= link_to r[:project].name, project_experiments_path(r[:project].id) %></td><td><%= r[:status] %></td><td><%= day.(r[:project].due_date) %></td>
+            <td><%= r[:project].supervised_by&.full_name %></td><td><%= r[:done] %> / <%= r[:total] %></td>
+            <td class="<%= 'obt-home__warn' if r[:overdue].positive? %>"><%= r[:overdue] %></td><td><%= day.(r[:last]) %></td></tr>
+      <% end %></tbody>
+    </table></div>
+  </section>
+
+  <section data-obt="members">
+    <h2>Lab members</h2>
+    <div class="obt-home__scroll"><table>
+      <thead><tr><th>Member</th><th>Open tasks</th><th>Overdue</th><th>Last activity</th><th>My notes</th></tr></thead>
+      <tbody><% @pi.members.each do |m| %>
+        <tr><td><%= m[:user].full_name %></td><td><%= m[:open] %></td><td class="<%= 'obt-home__warn' if m[:overdue].positive? %>"><%= m[:overdue] %></td>
+            <td><%= day.(m[:last]) %></td><td><%= link_to 'Notes', obt_home_pi_member_path(m[:user].id), 'aria-label': "Notes about #{m[:user].full_name}" %></td></tr>
+      <% end %></tbody>
+    </table></div>
+  </section>
+</div>

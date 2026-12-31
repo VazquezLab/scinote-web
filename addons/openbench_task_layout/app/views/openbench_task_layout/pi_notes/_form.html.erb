@@ -1,0 +1,13 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%= form_with url: url, method: method, scope: :note do |f| %>
+  <% if note.errors.any? %><p class="obt-home__warn" role="alert"><%= note.errors.full_messages.to_sentence %></p><% end %>
+  <div class="obt-home__grid">
+    <div><label for="note_kind">Kind</label>
+      <%= f.select :kind, OpenbenchTaskLayout::PiNote::KIND_NAMES.invert.to_a, { selected: note.kind }, id: 'note_kind' %></div>
+    <div><label for="note_date">Date</label><%= f.date_field :note_date, value: note.note_date, required: true, id: 'note_date' %></div>
+  </div>
+  <label for="note_body">Note</label>
+  <%= f.text_area :body, value: note.body, rows: 8, required: true, maxlength: OpenbenchTaskLayout::PiNote::BODY_LIMIT, id: 'note_body' %>
+  <% if note.persisted? %><%= f.hidden_field :lock_version, value: note.lock_version %><% end %>
+  <p><%= f.submit note.persisted? ? 'Save note' : 'Add note', class: 'btn btn-primary' %></p>
+<% end %>

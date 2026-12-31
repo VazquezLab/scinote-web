@@ -625,6 +625,15 @@ of that controller are re-implemented in the add-on (copies of core's actions pl
 every upgrade. If an upgrade ever stores positions in another shape or on non-grid placements, revisit the index predicate. Run
 `test/storage_slot_race_check.rb` after an upgrade.
 
+Home views (`home_dashboards.rb`, `quick_add.rb`): `DashboardsController#show` (prepended: redirect to the person's view),
+`dashboards/show` with `div.dashboard-header` (tab strip), `app/permissions/repository.rb` and `storage_location.rb`, the stock
+dialog endpoints (`repository_stock_value/new|edit.json` give `stock_url` and `stock_value`; the POST body as in
+`stock_value_modal.vue`). "Quick add" repeats the checks and activities of `RepositoryRowsController#create`,
+`RepositoryRowConnectionsController#create` and `StorageLocationRepositoryRowsController#create`: diff them on every upgrade. The lab
+view reads `repository_ledger_records` (task use: `MyModuleRepositoryRow`, positive = removed; edits: `RepositoryBase`, amount =
+new - old) and date cells (`value_type` `RepositoryDateTimeValueBase`). Run `test/home_dashboards_check.rb` after an upgrade.
+`OBT_PI_USER_IDS` (user ids; empty = nobody) is who gets the PI view; `OBT_LAB_MANAGER_EMAIL` also picks that person's default tab.
+
 ## Editor font
 
 MesloLGS Nerd Font Mono (Nerd Fonts v3.5.1; the owner's reference was powerlevel10k's "MesloLGS NF") is the font of the writing and

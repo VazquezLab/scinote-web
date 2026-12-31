@@ -106,6 +106,12 @@ module OpenbenchTaskLayout
       end
     end
 
+    # The Lab and PI views of Home (home_dashboards.rb): a listed PI and the lab manager land on their view.
+    config.to_prepare do
+      %w(home_dashboards quick_add).each { |file| require_relative file }
+      ::DashboardsController.prepend(OpenbenchTaskLayout::HomeDashboards::DefaultTab) unless ::DashboardsController < OpenbenchTaskLayout::HomeDashboards::DefaultTab
+    end
+
     # One kept item per storage grid slot under concurrency (see storage_slots.rb; index from the add-on migration).
     config.to_prepare do
       require_relative 'storage_slots'
@@ -285,6 +291,21 @@ module OpenbenchTaskLayout
           patch 'map/markers/:id', to: 'openbench_task_layout/floor_map#update_marker', format: false, as: :obt_map_marker,
                                    constraints: { id: /\d+/ }
           delete 'map/markers/:id', to: 'openbench_task_layout/floor_map#destroy_marker', format: false, constraints: { id: /\d+/ }
+          # Home: the Lab view with its quick widget, and the PI view with the PI's notes (home_dashboards.rb)
+          get 'home/lab', to: 'openbench_task_layout/home#lab', format: false, as: :obt_home_lab
+          get 'home/items', to: 'openbench_task_layout/home#items', format: false, as: :obt_home_items
+          get 'home/items/:id', to: 'openbench_task_layout/home#template', format: false, as: :obt_home_item, constraints: { id: /[0-9a-zA-Z]{1,10}/ }
+          get 'home/inventories/:id/schema', to: 'openbench_task_layout/home#schema', format: false, as: :obt_home_schema, constraints: { id: /\d+/ }
+          get 'home/inventories/:id/same_name', to: 'openbench_task_layout/home#same_name', format: false, constraints: { id: /\d+/ }
+          post 'home/quick_add', to: 'openbench_task_layout/home#quick_add', format: false, as: :obt_home_quick_add
+          get 'home/pi', to: 'openbench_task_layout/pi#show', format: false, as: :obt_home_pi
+          scope 'home/pi/members/:member_id', constraints: { member_id: /\d+/ } do
+            get '', to: 'openbench_task_layout/pi_notes#index', format: false, as: :obt_home_pi_member
+            post 'notes', to: 'openbench_task_layout/pi_notes#create', format: false, as: :obt_home_pi_notes
+            get 'notes/:id/edit', to: 'openbench_task_layout/pi_notes#edit', format: false, constraints: { id: /\d+/ }, as: :obt_home_pi_note_edit
+            patch 'notes/:id', to: 'openbench_task_layout/pi_notes#update', format: false, constraints: { id: /\d+/ }, as: :obt_home_pi_note
+            delete 'notes/:id', to: 'openbench_task_layout/pi_notes#destroy', format: false, constraints: { id: /\d+/ }
+          end
           # recorded uses of inventory items (item_uses.rb)
           get 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#index', format: false, as: :obt_task_uses, constraints: { id: /\d+/ }
           get 'tasks/:id/uses/form', to: 'openbench_task_layout/item_uses#form', format: false, constraints: { id: /\d+/ }

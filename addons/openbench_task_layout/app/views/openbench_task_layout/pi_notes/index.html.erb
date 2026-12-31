@@ -1,0 +1,31 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<% provide(:head_title, "Notes: #{@member.full_name}") %>
+<%= render 'openbench_task_layout/home/styles' %>
+<% year = OpenbenchTaskLayout::Minus80.today.year %>
+<% current, earlier = @notes.partition { |n| n.note_date.year >= year } %>
+<div class="obt-home">
+  <%= render 'openbench_task_layout/home/tabs', active: :pi %>
+  <h1>My research notes: <%= @member.full_name %></h1>
+
+  <section>
+    <h2>New note</h2>
+    <%= render 'openbench_task_layout/pi_notes/form', note: @note, url: obt_home_pi_notes_path(@member.id), method: :post %>
+  </section>
+
+  <% OpenbenchTaskLayout::PiNote::KIND_NAMES.each do |kind, title| %>
+    <section data-obt="<%= kind %>">
+      <h2><%= title %> <%= year %></h2>
+      <% list = current.select { |n| n.kind == kind } %>
+      <% if list.empty? %><p class="obt-home__muted">None yet.</p><% end %>
+      <%= render partial: 'openbench_task_layout/pi_notes/note', collection: list %>
+    </section>
+  <% end %>
+
+  <% earlier.group_by { |n| n.note_date.year }.each do |past, list| %>
+    <section>
+      <details><summary><%= past %> (<%= list.size %>)</summary>
+        <%= render partial: 'openbench_task_layout/pi_notes/note', collection: list %>
+      </details>
+    </section>
+  <% end %>
+</div>
