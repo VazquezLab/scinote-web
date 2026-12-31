@@ -62,6 +62,12 @@ module OpenbenchTaskLayout
       ::RepositoryRowsController.prepend(OpenbenchTaskLayout::CardTeam) unless ::RepositoryRowsController < OpenbenchTaskLayout::CardTeam
     end
 
+    # Nested rows: cell lines with their lots (computed Vials / Passages / Parent line columns, expandable lots; nested_rows.rb).
+    config.to_prepare do
+      require_relative 'nested_rows'
+      OpenbenchTaskLayout::NestedRows.install
+    end
+
     # "Monitor stock" and the low-stock alert, the daily -80 C check, the recall report and the weekly check.
     config.to_prepare do
       %w(monitoring minus80 in_use aliquots reports/recall reports/audit).each { |file| require_relative file }

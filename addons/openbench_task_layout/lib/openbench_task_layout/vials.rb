@@ -10,7 +10,7 @@ module OpenbenchTaskLayout
   # Line: an item of the inventory Cell_Lines (OBT_LINE_INVENTORIES). Lot: an active item of the active inventory Cell_Lots
   # (OBT_LOT_INVENTORIES) that has the line as a parent. Columns read, by name: Passage, Owner, Status.
   class Vials
-    COLUMNS = %w(passage owner status).freeze
+    COLUMNS = %w(passage owner status freeze_date myco).freeze   # freeze_date, myco: nested rows (nested_rows.rb)
     NO_PASSAGE = 'No passage'
     NO_OWNER = 'No owner'
 
@@ -112,6 +112,7 @@ module OpenbenchTaskLayout
         status = text['status'].to_s.squish
         { **link(lot), current: lot.id == @item.id, owner: text['owner'].to_s.squish.presence || NO_OWNER, passage: self.class.passage(text['passage']),
           status: (status.capitalize if ItemUses::BLOCKED.include?(status.downcase)), **stock_of(stock[lot.id], lot_slots.size),
+          state: status.presence, freeze_date: text['freeze_date'].presence, myco: text['myco'].to_s.squish.presence,
           slots: lot_slots.group_by(&:first).values.map { |some| "#{path(some[0][0])}: #{self.class.runs(some.map(&:last))}" }.sort }
       end
     end
@@ -145,6 +146,7 @@ module OpenbenchTaskLayout
       when ::RepositoryListValue then value.repository_list_item&.data
       when ::RepositoryStatusValue then value.repository_status_item&.status   # its `data` starts with the icon
       when ::RepositoryNumberValue then number(value.data)                    # `formatted` pads: 12.00
+      when ::RepositoryDateValue then value.data&.to_date&.iso8601
       end
     end
 

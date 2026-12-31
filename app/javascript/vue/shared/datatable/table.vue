@@ -153,6 +153,7 @@ import Pagination from './pagination.vue';
 import CustomHeader from './tableHeader';
 import ActionToolbar from './action_toolbar.vue';
 import Toolbar from './toolbar.vue';
+import NestedRowsDetail from '../../repository/renderers/nested_rows_detail.vue';
 import RowMenuRenderer from './row_menu_renderer.vue';
 import { user_setting_path } from '../../../routes.js';
 
@@ -339,11 +340,17 @@ export default {
         rowHeight: 40,
         headerHeight: 40,
         getRowId: (params) => `e2e-TB-row-${params.data.code || params.data.id}`,
+        // Nested rows (add-on nested_rows.rb): a cell line's lots are shown in a full-width detail row added under it by the Vials
+        // column's arrow. Detail rows are never selectable (not in selection, bulk actions or the table state) and grow to fit.
+        isFullWidthRow: (params) => !!params.rowNode?.data?.__obtDetail,
+        fullWidthCellRenderer: NestedRowsDetail,
+        getRowHeight: (params) => (params.data?.__obtDetail ? 72 : undefined),
         rowSelection: {
           mode: 'multiRow',
           checkboxes: this.withCheckboxes,
           headerCheckbox: this.withCheckboxes,
           enableClickSelection: false,
+          isRowSelectable: (node) => !node.data?.__obtDetail
         }
       };
     },
@@ -391,6 +398,14 @@ export default {
     }
   },
   watch: {
+    // Nested rows: detail rows were added straight into the grid, so new data (reload, sort, page) must drop them explicitly.
+    rowData() {
+      this.$nextTick(() => {
+        const details = [];
+        this.gridApi?.forEachNode((node) => { if (node.data?.__obtDetail) details.push(node.data); });
+        if (details.length) this.gridApi.applyTransaction({ remove: details });
+      });
+    },
     addingNewRow() {
       if (this.addingNewRow) {
         this.filledRowTemplate = JSON.parse(JSON.stringify(this.newRowTemplate));

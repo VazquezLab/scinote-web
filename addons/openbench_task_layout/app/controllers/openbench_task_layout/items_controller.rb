@@ -20,7 +20,9 @@ module OpenbenchTaskLayout
       return head :not_found unless item && readable?(item)
 
       response.headers['Cache-Control'] = 'no-store'
-      render json: Vials.new(item, current_user).as_json.to_json
+      # nested=1: the lots of a cell line for its expanded rows in the inventory table (nested_rows.rb)
+      summary = params[:nested] == '1' ? NestedRows::LineLots.new(item, current_user) : Vials.new(item, current_user)
+      render json: summary.as_json.to_json
     end
 
     # The "Monitor stock" switch, for every member of the inventory's team.

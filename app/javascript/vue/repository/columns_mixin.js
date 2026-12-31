@@ -5,6 +5,8 @@ import assignedRenderer from './renderers/assigned_renderer.vue';
 import connectionsRenderer from './renderers/connections_renderer.vue';
 import consumeRenderer from './renderers/consume_renderer.vue';
 import remindersRenderer from './renderers/reminders_renderer.vue';
+import nestedRowsVialsRenderer from './renderers/nested_rows_vials_renderer.vue';
+import nestedRowsParentRenderer from './renderers/nested_rows_parent_renderer.vue';
 import {
   index_new_repository_repository_columns_path
 } from '../../routes.js';
@@ -16,7 +18,9 @@ export default {
     consumeRenderer,
     assignedRenderer,
     remindersRenderer,
-    connectionsRenderer
+    connectionsRenderer,
+    nestedRowsVialsRenderer,
+    nestedRowsParentRenderer
   },
   data() {
     return {
@@ -185,6 +189,43 @@ export default {
       // cell padding (2 x 17), sort icon slot (24 + gap 8), info icon (18), safety margin
       return Math.ceil(widest + 34 + 32 + (withInfo ? 18 : 0) + 8);
     },
+    // Nested rows (add-on nested_rows.rb): computed, read-only columns. Cell_Lines: Vials (with the arrow that shows the lots) and
+    // Passages; Cell_Lots: Parent line. No columnId: Manage columns does not offer them (not real inventory columns).
+    nestedRowsColumns() {
+      const kind = this.repositoryVersion?.attributes?.obt_nested_kind;
+      const t = (key) => this.i18n.t(`obt_nested_rows.${key}`);
+      if (kind === 'line') {
+        return [
+          this.withInventoryHeader({
+            field: 'obt_vials',
+            headerName: t('vials'),
+            sortable: true,
+            minWidth: 230,
+            cellRenderer: 'nestedRowsVialsRenderer',
+            suppressColumnsToolPanel: true
+          }, t('vials_description')),
+          this.withInventoryHeader({
+            field: 'obt_passages',
+            headerName: t('passages'),
+            sortable: true,
+            minWidth: 120,
+            valueGetter: (params) => params.data?.obt_passages || '',
+            suppressColumnsToolPanel: true
+          }, t('passages_description'))
+        ];
+      }
+      if (kind === 'lot') {
+        return [this.withInventoryHeader({
+          field: 'obt_parent_line',
+          headerName: t('parent_line'),
+          sortable: true,
+          minWidth: 150,
+          cellRenderer: 'nestedRowsParentRenderer',
+          suppressColumnsToolPanel: true
+        }, t('parent_line_description'))];
+      }
+      return [];
+    },
     builtInDescription(field) {
       return this.i18n.t(`repositories.table.descriptions.${field}`, { defaultValue: '' });
     },
@@ -250,7 +291,7 @@ export default {
               }, this.builtInDescription('consumed_stock')));
             }
           });
-          this.repositoryColumnsDef = columns;
+          this.repositoryColumnsDef = columns.concat(this.nestedRowsColumns());
         })
         .catch(() => {
           // TODO: Improve this, this is catching errors silently and is difficult to debug.

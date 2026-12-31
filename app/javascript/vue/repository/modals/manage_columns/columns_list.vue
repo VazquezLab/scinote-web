@@ -119,10 +119,10 @@ export default {
       return dataType ? typeLabel(this.i18n, dataType) : null;
     },
     columnVisbile(column) {
-      return !this.currentTableState.columnsState?.find((col) => col.colId === column.field).hide;
+      return !this.currentTableState.columnsState?.find((col) => col.colId === column.field)?.hide;
     },
     columnPinned(column) {
-      return this.currentTableState.columnsState?.find((col) => col.colId === column.field).pinned;
+      return this.currentTableState.columnsState?.find((col) => col.colId === column.field)?.pinned;
     },
     toggleColumn(column, visible) {
       if (column.field === 'name') return;
