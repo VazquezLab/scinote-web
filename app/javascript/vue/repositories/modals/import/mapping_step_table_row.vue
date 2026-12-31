@@ -17,7 +17,13 @@
     <div class="py-1 min-h-12 flex items-center flex-col gap-2 px-2" :class="{
       'bg-sn-super-light-blue': selected
     }">
+      <!-- fork (ontology-bound columns): a "<column> ID" sheet column is read together with "<column>", not mapped on its own -->
+      <div v-if="pairedWith" class="w-full max-w-96 text-sm text-sn-grey flex items-center gap-1.5" data-obt-import-paired>
+        <i class="sn-icon sn-icon-link"></i>
+        <span class="truncate" :title="pairedLabel">{{ pairedLabel }}</span>
+      </div>
       <SelectDropdown
+        v-else
         :options="dropdownOptions"
         @change="changeSelected"
         :size="'sm'"
@@ -47,7 +53,8 @@
     <div class="py-1 min-h-12 px-2 flex items-center" :class="{
       'bg-sn-super-light-blue': selected
     }">
-      <i v-if="differentMapingName" :title="i18n.t('repositories.import_records.steps.step2.table.tableRow.importedColumnTitle')"
+      <i v-if="pairedWith" :title="pairedLabel" class="sn-icon sn-icon-check text-sn-grey"></i>
+      <i v-else-if="differentMapingName" :title="i18n.t('repositories.import_records.steps.step2.table.tableRow.importedColumnTitle')"
          class="sn-icon sn-icon-info text-sn-science-blue"></i>
       <i v-else-if="columnMapped" :title="i18n.t('repositories.import_records.steps.step2.table.tableRow.importedColumnTitle')" class="sn-icon sn-icon-check"></i>
       <i v-else-if="matchNotFound && !isSystemColumn(item)" :title="i18n.t('repositories.import_records.steps.step2.table.tableRow.matchNotFoundColumnTitle')"
@@ -94,7 +101,8 @@ export default {
       type: Boolean,
       required: false
     },
-    value: Object
+    value: Object,
+    pairedWith: { type: String, default: null } // fork: header of the ontology-bound column this "<column> ID" column belongs to
   },
   data() {
     return {
@@ -133,8 +141,11 @@ export default {
     }
   },
   computed: {
+    pairedLabel() {
+      return this.i18n.t('repositories.import_records.steps.step2.paired_with', { column: this.pairedWith, defaultValue: `paired with ${this.pairedWith}` });
+    },
     computeMatchNotFound() {
-      return this.autoMapping && !this.isSystemColumn(this.item) && ((this.selectedColumnType && !this.selectedColumnType.key) || !this.selectedColumnType);
+      return !this.pairedWith && this.autoMapping && !this.isSystemColumn(this.item) && ((this.selectedColumnType && !this.selectedColumnType.key) || !this.selectedColumnType);
     },
     selected() {
       return this.columnMapped;
@@ -154,6 +165,7 @@ export default {
       return this.systemColumns.includes(column);
     },
     autoMap() {
+      if (this.pairedWith) return;
       this.changeAutoSelected(null);
       Object.entries(this.params.import_data.available_fields).forEach(([key, value]) => {
         if (this.item === value) {
@@ -162,6 +174,7 @@ export default {
       });
     },
     clearAutoMap() {
+      if (this.pairedWith) return;
       this.changeSelected('do_not_import');
     },
     updateSelectedColumnType(e, autoMap) {

@@ -74,3 +74,32 @@ export function exactOption(items, text) {
   const q = squish(text).toLowerCase();
   return items.find((item) => squish(item[1]).toLowerCase() === q);
 }
+
+// ---- ontology-backed options (fork, plan .trial/plans/ontology-menus/plan-v4.md) ----
+
+// Items as [id (integer), label, curie or null], from [[id, label, curie?]] arrays or { id|value, label, curie } objects.
+export function normalizeItems(input) {
+  return (Array.isArray(input) ? input : []).map((item) => {
+    if (Array.isArray(item)) return [Number(item[0]), item[1], item[2] || null];
+    return [Number(item.id ?? item.value), item.label, item.curie || null];
+  }).filter((item) => Number.isFinite(item[0]));
+}
+
+// A typed UBERON / CL ID in any accepted spelling -> "UBERON:0002107" (7 digits, zero-padded), else null.
+// UBERON:0002107, uberon_0002107, "UBERON 2107", CL:57 ... ; non-numeric or longer than 7 digits -> null.
+export function normalizeCurie(text) {
+  const m = String(text ?? '').trim().match(/^(uberon|cl)\s*[:_ ]\s*(\d{1,7})$/i);
+  if (!m) return null;
+  return `${m[1].toUpperCase()}:${m[2].padStart(7, '0')}`;
+}
+
+// The OBO PURL of a CURIE (opens the ontology browser): UBERON:0002107 -> http://purl.obolibrary.org/obo/UBERON_0002107
+export function purlFor(curie) {
+  return curie ? `http://purl.obolibrary.org/obo/${String(curie).replace(':', '_')}` : null;
+}
+
+// True when the column is bound to an ontology (metadata.ontology with a scope).
+export function ontologyScope(metadata) {
+  const o = metadata?.ontology;
+  return o && (o.scope === 'anatomy' || o.scope === 'cell') ? o.scope : null;
+}

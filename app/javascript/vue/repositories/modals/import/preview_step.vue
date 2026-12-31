@@ -47,7 +47,17 @@
               <hr class="my-1">
               <h2 class="m-0">{{ counters.archived }}</h2>
             </div>
+            <!-- fork (plan ontology-menus v4): rows with values matched by similarity or with a name/ID disagreement -->
+            <div v-if="counters.warnings > 0" data-obt-import-warnings-count>
+              <div>{{ i18n.t('repositories.import_records.steps.step3.warning_items', { defaultValue: 'Rows with warnings' }) }}</div>
+              <hr class="my-1">
+              <h2 class="m-0 text-sn-alert-brittlebush">{{ counters.warnings }}</h2>
+            </div>
           </div>
+          <label v-if="counters.warnings > 0" class="flex items-start gap-2 mt-4 p-2 rounded bg-sn-background-brittlebush text-sn-black" data-obt-import-confirm>
+            <span class="sci-checkbox-container shrink-0 mt-0.5"><input type="checkbox" class="sci-checkbox" v-model="warningsChecked" data-obt-import-confirm-box /><span class="sci-checkbox-label"></span></span>
+            <span>{{ i18n.t('repositories.import_records.steps.step3.warnings_confirm', { defaultValue: 'I checked the warnings (values matched by similarity, names that disagree with their IDs) and they are correct.' }) }}</span>
+          </label>
           <div class="my-6">
             {{ i18n.t('repositories.import_records.steps.step2.importedFileText') }} {{ params.file_name }}
           </div>
@@ -75,7 +85,8 @@
           <button type="button" class="btn btn-secondary" @click="$emit('changeStep', 'MappingStep')">
             {{ i18n.t('general.back') }}
           </button>
-          <button type="button" class="btn btn-primary" @click="$emit('importRows')">
+          <button type="button" class="btn btn-primary" :disabled="counters.warnings > 0 && !warningsChecked"
+                  data-obt-import-button @click="$emit('importRows')">
             {{ i18n.t('repositories.import_records.steps.step3.import') }}
           </button>
         </div>
@@ -90,6 +101,7 @@ import modalMixin from '../../../shared/modal_mixin';
 import Loading from '../../../shared/loading.vue';
 import HighlightRenderer from './renderers/highlight_renderer.vue';
 import StatusRenderer from './renderers/status_renderer.vue';
+import WarningsRenderer from './renderers/warnings_renderer.vue';
 
 export default {
   name: 'PreviewStep',
@@ -110,6 +122,7 @@ export default {
   },
   data() {
     return {
+      warningsChecked: false
     };
   },
   computed: {
@@ -120,7 +133,8 @@ export default {
         unchanged: this.filterRows('unchanged').length,
         duplicated: this.filterRows('duplicated').length,
         invalid: this.filterRows('invalid').length,
-        archived: this.filterRows('archived').length
+        archived: this.filterRows('archived').length,
+        warnings: this.params.preview.data.filter((r) => (r.attributes.warnings || []).length > 0).length
       };
     },
     columnDefs() {
@@ -144,6 +158,15 @@ export default {
           cellRenderer: HighlightRenderer
         });
       });
+
+      if (this.params.preview.data.some((r) => (r.attributes.warnings || []).length > 0)) {
+        columns.push({
+          field: 'warnings',
+          headerName: this.i18n.t('repositories.import_records.steps.step3.warnings', { defaultValue: 'Warnings' }),
+          cellRenderer: WarningsRenderer,
+          pinned: 'right'
+        });
+      }
 
       columns.push({
         field: 'import_status',

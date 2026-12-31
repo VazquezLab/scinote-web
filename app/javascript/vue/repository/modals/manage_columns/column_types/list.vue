@@ -33,6 +33,7 @@
 <script>
 /* global GLOBAL_CONSTANTS */
 import ItemsEditor from './items_editor.vue';
+import { itemsWithIds } from './item_ids.js';
 import SelectDropdown from '../../../../shared/select_dropdown.vue';
 import DelimiterOption from './delimiter_option.vue';
 import { DELIMITER_CHARS, delimiterOptions } from './delimiter_options.js';
@@ -49,7 +50,9 @@ export default {
     return {
       limit: GLOBAL_CONSTANTS.REPOSITORY_LIST_ITEMS_PER_COLUMN,
       delimiterKey: this.column ? (this.column.cellRendererParams?.metadata?.delimiter || 'return') : 'auto',
-      items: (this.column?.cellRendererParams?.columnItems || []).map((i) => i.label)
+      items: (this.column?.cellRendererParams?.columnItems || []).map((i) => i.label),
+      // fork: the options as loaded, so an edited line keeps its option id (renames keep their ontology ID)
+      originalItems: (this.column?.cellRendererParams?.columnItems || []).map((i) => ({ id: i.id, label: i.label }))
     };
   },
   computed: {
@@ -80,7 +83,7 @@ export default {
       return this.$refs.itemsEditor.valid();
     },
     payload() {
-      const payload = { repository_list_items_attributes: this.items.map((data) => ({ data })) };
+      const payload = { repository_list_items_attributes: this.column ? itemsWithIds(this.originalItems, this.items) : this.items.map((data) => ({ data })) };
       if (!this.column) payload.metadata = { delimiter: this.delimiterKey };
       return payload;
     }

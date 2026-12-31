@@ -58,6 +58,7 @@
                 @selection:changed="handleChange"
                 :autoMapping="params.autoMapping"
                 :autoClearing="params.autoClearing"
+                :pairedWith="pairedWith(index)"
               />
             </template>
           </div>
@@ -195,6 +196,11 @@ export default {
         this.selectedItems = this.params.import_data.header.map((item, index) => ({ index, key: null, value: null }));
       }
     },
+    // fork: { "<sheet index of '<column> ID'>": <sheet index of '<column>'> } from the server (ontology-bound columns only)
+    pairedWith(index) {
+      const target = (this.params.import_data.paired_columns || {})[String(index)];
+      return target === undefined || target === null ? null : String(this.params.import_data.header[target]);
+    },
     importRecords() {
       if (!this.selectedItems.find((item) => item.key === '-1')) {
         this.error = this.i18n.t('repositories.import_records.steps.step2.selectNamePropertyError');
@@ -219,7 +225,8 @@ export default {
     },
     computedImportedIgnoredInfo() {
       const importedSum = this.selectedItems.filter((i) => i.key && i.key !== 'do_not_import').length;
-      const ignoredSum = this.selectedItems.length - importedSum;
+      const paired = this.params.import_data.header.filter((_, index) => this.pairedWith(index)).length;
+      const ignoredSum = this.selectedItems.length - importedSum - paired; // paired ID columns are imported with their column
       return { importedSum, ignoredSum };
     },
     canSubmit() {
