@@ -198,7 +198,7 @@ module OpenbenchTaskLayout
         size = { emph: 1, strong: 2, strikethrough: 2 }[node.type] or return
 
         at = node.source_position
-        text = @lines[at[:start_line] - 1].to_s.byteslice(at[:start_column] - 1, size).to_s
+        text = @lines[at[:start_line] - 1].to_s.b.byteslice(at[:start_column] - 1, size).to_s # bytes: columns are byte positions
         return text.start_with?('~~') ? '~~' : '~' if node.type == :strikethrough
 
         text.match?(/\A(\*+|_+)\z/) ? text : '*' * size
@@ -207,9 +207,9 @@ module OpenbenchTaskLayout
       # "2*3*4" is arithmetic, not an italic 3: keep the characters when a digit touches the pair
       def between_digits?(node)
         at = node.source_position
-        before = at[:start_column] > 1 ? @lines[at[:start_line] - 1].to_s.byteslice(at[:start_column] - 2, 1) : ''
-        after = @lines[at[:end_line] - 1].to_s.byteslice(at[:end_column], 1)
-        [before, after].any? { |c| c.to_s.match?(/\A[0-9]\z/n) }
+        before = at[:start_column] > 1 ? @lines[at[:start_line] - 1].to_s.getbyte(at[:start_column] - 2) : nil
+        after = @lines[at[:end_line] - 1].to_s.getbyte(at[:end_column])
+        [before, after].any? { |byte| byte&.between?('0'.ord, '9'.ord) }
       end
 
       def raw_inline(raw, html, plain, images, open)
@@ -261,6 +261,10 @@ module OpenbenchTaskLayout
       end
 
       def text_of(node)
+        deeper { read_text(node) }
+      end
+
+      def read_text(node)
         out = +''
         node.each do |child|
           case child.type

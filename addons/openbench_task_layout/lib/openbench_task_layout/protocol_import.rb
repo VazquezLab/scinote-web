@@ -65,7 +65,7 @@ module OpenbenchTaskLayout
     end
 
     def self.utf8_name(name)
-      File.basename(name.to_s.dup.force_encoding(Encoding::UTF_8).scrub.tr('\\', '/')).unicode_normalize(:nfc)
+      File.basename(name.to_s.dup.force_encoding(Encoding::UTF_8).scrub.delete("\0").tr('\\', '/')).unicode_normalize(:nfc)
     end
   end
 end

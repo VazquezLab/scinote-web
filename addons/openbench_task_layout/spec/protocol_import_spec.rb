@@ -98,6 +98,17 @@ describe OpenbenchTaskLayout::ProtocolImport do
       expect(blocks(draft, :table).first[:rows][1]).to eq(['2*3*4', '10^6 ~x~'])
     end
 
+    it 'reads emphasis and tildes next to non-ASCII characters' do
+      draft = md("**37**\u00B0C, **50**\u00B5L \u2014*important*\u2014 ~\u00B5~ \u00B5*x*\u00B5 2*3*4\n")
+      expect(texts(draft)).to include("<strong>37</strong>\u00B0C", "<strong>50</strong>\u00B5L", '<em>important</em>', "~\u00B5~", '2*3*4')
+    end
+
+    it 'survives a NUL byte in a file name and deep nesting in an image alt text' do
+      upload = Struct.new(:original_filename, :tempfile)
+      expect(OBT_IMPORT.build(upload.new("a\0b.md", FX.upload('x.md', 'x').tempfile), [], 'auto').title).to eq('ab')
+      expect { md("![#{'*a ' * 500}x#{' a*' * 500}](p.png)") }.to raise_error(OBT_IMPORT::Refused, /too deeply/)
+    end
+
     it 'makes task lists checklists and skips blank items' do
       draft = md("1. s\n\n- [ ] one\n- [x] two\n- [ ]  \n")
       expect(blocks(draft, :checklist).first[:items]).to eq(%w(one two))
@@ -214,6 +225,11 @@ describe OpenbenchTaskLayout::ProtocolImport do
       expect(draft.images.pictures.size).to eq(1)
       expect(blocks(draft, :table).first[:metadata].dig('obtFormulas', 'columns')).to eq('Mass' => '[MW]*[Vol]')
       expect(draft.warnings.join).to include('Merged')
+    end
+
+    it 'counts paragraphs and text runs separately' do
+      body = FX.para(Array.new(105) { FX.run('y') }.join) * 200
+      expect(texts(docx(body))).to include('y' * 105)
     end
 
     it 'splits at numbered paragraphs across a table' do

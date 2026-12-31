@@ -19,6 +19,7 @@ module OpenbenchTaskLayout
       R = NS['r']
       LIMITS = SheetPreview::ZIP_LIMITS
       MAX_XML = 20 * 1024 * 1024
+      MAX_BLOCK_ELEMENTS = 20_000 # paragraphs and tables, cell paragraphs included
       MAX_TEXT_NODES = 200_000
       TAGS = { sup: 'sup', sub: 'sub', s: 's', u: 'u', i: 'em', b: 'strong' }.freeze
 
@@ -35,7 +36,8 @@ module OpenbenchTaskLayout
         @read = 0
         @media = {}
         @counters = Hash.new(0)
-        @elements = 0
+        @blocks = 0
+        @text_nodes = 0
         raise Refused, 'This Word document has too many parts.' if zip.size > LIMITS[:entries]
       end
 
@@ -137,7 +139,7 @@ module OpenbenchTaskLayout
         node.element_children.each do |child|
           case child.name
           when 'p', 'tbl'
-            raise Refused, 'This Word document is too large to import.' if (@elements += 1) > 20_000
+            raise Refused, 'This Word document is too large to import.' if (@blocks += 1) > MAX_BLOCK_ELEMENTS
 
             yield child
           when 'sdt' then child.xpath('w:sdtContent', NS).each { |c| walk_blocks(c, &block) }
@@ -260,7 +262,7 @@ module OpenbenchTaskLayout
       end
 
       def text(out, format, href, string)
-        raise Refused, 'This Word document is too large to import.' if (@elements += 1) > MAX_TEXT_NODES
+        raise Refused, 'This Word document is too large to import.' if (@text_nodes += 1) > MAX_TEXT_NODES
 
         last = out[:parts].last
         # 10 + superscript 6 must read 10^6 wherever formatting is lost (table cells, step names)
