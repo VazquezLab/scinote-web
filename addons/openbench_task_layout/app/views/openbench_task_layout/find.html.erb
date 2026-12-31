@@ -1,0 +1,81 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# "Find an item" (find_controller.rb): a plain GET form, so every search is a link that can be bookmarked. %>
+<% provide(:head_title, 'Find an item') %>
+<style>
+  .obt-find { padding: 24px; overflow: auto; height: 100%; }
+  .obt-find__bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+  .obt-find__query { flex: 1 1 320px; max-width: 640px; }
+  .obt-find fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  .obt-find legend { float: left; width: auto; margin: 0 12px 0 0; padding: 0; border: 0; font-size: inherit; font-weight: 600; line-height: inherit; }
+  .obt-find label { margin: 0; font-weight: 400; display: inline-flex; gap: 4px; align-items: center; }
+  .obt-find label input { margin: 0; }
+  .obt-find__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; padding: 0; list-style: none; }
+  .obt-find__chips a { display: inline-block; border: 1px solid #d0d5dd; border-radius: 16px; padding: 3px 12px; background: #fff; }
+  .obt-find__chips a[aria-current] { background: #1d2939; color: #fff; border-color: #1d2939; }
+  .obt-find table { width: 100%; border-collapse: collapse; background: #fff; margin: 0 0 24px; }
+  .obt-find th, .obt-find td { border: 1px solid #eaecf0; padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .obt-find__scroll { overflow-x: auto; }
+  .obt-find summary { cursor: pointer; margin: 8px 0; font-weight: 600; display: list-item; }
+  .obt-find__place { display: block; }
+</style>
+<div class="obt-find" data-e2e="obt-find">
+  <h1>Find an item</h1>
+  <%= form_with url: main_app.obt_find_path, method: :get, local: true, html: { 'data-turbolinks': false } do %>
+    <div class="obt-find__bar">
+      <input type="search" name="q" value="<%= @q %>" class="form-control obt-find__query" aria-label="Search for an item"
+             placeholder="Name, ID, category or keyword, e.g. cell culture well plates" autofocus>
+      <button type="submit" class="btn btn-primary">Search</button>
+      <a href="<%= main_app.obt_find_path %>" data-turbolinks="false">Clear</a>
+      <a href="<%= storage_locations_path(view: 'table') %>">Locations</a>
+    </div>
+    <div class="obt-find__bar">
+      <fieldset>
+        <legend>Inventory</legend>
+        <% @all_inventories.each do |id, name| %>
+          <label><input type="checkbox" name="inventory[]" value="<%= id %>" <%= 'checked' if @inventory_ids.include?(id) %>><%= name %></label>
+        <% end %>
+      </fieldset>
+    </div>
+    <div class="obt-find__bar">
+      <% if @locations.enabled? %>
+        <label>Storage location
+          <select name="location" class="form-control">
+            <option value="">Anywhere</option>
+            <%= options_for_select(@locations.options, @location_id) %>
+          </select>
+        </label>
+        <label><input type="checkbox" name="located" value="1" <%= 'checked' if @located %>>Has a location</label>
+      <% end %>
+      <label><input type="checkbox" name="in_stock" value="1" <%= 'checked' if @in_stock %>>In stock (amount above 0)</label>
+      <label><input type="checkbox" name="uncategorised" value="1" <%= 'checked' if @uncategorised %>>Uncategorised only</label>
+    </div>
+    <% if @category %><input type="hidden" name="category" value="<%= @category %>"><% end %>
+  <% end %>
+
+  <p><a href="<%= find_url(uncategorised: '1', category: nil) %>">Show uncategorised items</a></p>
+
+  <% if @chips.any? || @category %>
+    <ul class="obt-find__chips" aria-label="Categories">
+      <% if @category %><li><a href="<%= find_url(category: nil) %>">All categories</a></li><% end %>
+      <% @chips.each do |path, count| %>
+        <li><a href="<%= find_url(category: path) %>" <%= 'aria-current=true'.html_safe if path == @category %>><%= path %> (<%= count %>)</a></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% if @approximate %><p role="status"><strong>Approximate matches:</strong> nothing matches exactly what you typed.</p><% end %>
+  <% if @main_total.zero? && @other_total.zero? %>
+    <p role="status" data-e2e="obt-find-none">No items found.</p>
+  <% else %>
+    <h2 data-e2e="obt-find-count"><%= pluralize(@main_total, 'item') %></h2>
+    <% if @main_total > @main.size %><p>Showing the first <%= @main.size %>; narrow your search to see the rest.</p><% end %>
+    <%= render 'openbench_task_layout/find_rows', items: @main, table: 'obt-find-main' %>
+    <% if @other_total.positive? %>
+      <details data-e2e="obt-find-other">
+        <summary><%= @other_total %> other <%= 'match'.pluralize(@other_total) %></summary>
+        <% if @other_total > @other.size %><p>Showing the first <%= @other.size %>.</p><% end %>
+        <%= render 'openbench_task_layout/find_rows', items: @other, table: 'obt-find-other-rows' %>
+      </details>
+    <% end %>
+  <% end %>
+</div>

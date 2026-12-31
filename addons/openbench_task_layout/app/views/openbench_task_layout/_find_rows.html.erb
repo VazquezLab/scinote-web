@@ -1,0 +1,22 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<% if items.any? %>
+  <div class="obt-find__scroll"><table data-e2e="<%= table %>">
+    <thead><tr><th>Name</th><th>ID</th><th>Inventory</th><th>Category</th><th>Location</th><th>Stock</th></tr></thead>
+    <tbody>
+      <% items.each do |item| %>
+        <tr data-item="<%= item.code %>">
+          <td><a href="<%= repository_path(item.repository_id, landing_page: true, row_id: item.id) %>" data-turbolinks="false"><%= item.name %></a></td>
+          <td><%= item.code %></td>
+          <td><%= @inventory_names[item.repository_id] %></td>
+          <td><%= item.path.join(' > ') %></td>
+          <td>
+            <% item.placements.each do |place| %>
+              <span class="obt-find__place"><%= @locations.path(place.location_id) %><%= ", #{place.slot}" if place.slot %></span>
+            <% end %>
+          </td>
+          <td><% if item.stock&.amount %><%= number_with_precision(item.stock.amount, precision: 6, strip_insignificant_zeros: true) %> <%= item.stock.unit %><% end %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table></div>
+<% end %>

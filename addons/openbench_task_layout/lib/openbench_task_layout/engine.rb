@@ -162,6 +162,11 @@ module OpenbenchTaskLayout
       %w(sheet_preview note_images table_formulas protocol_import).each { |file| require_relative file }
     end
 
+    # "Find an item" across inventories (find/, find_controller.rb).
+    config.to_prepare do
+      %w(find/catalog find/locations).each { |file| require_relative file }
+    end
+
     # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
     config.after_initialize do
       OpenbenchTaskLayout::Secrets.validate!
@@ -267,6 +272,7 @@ module OpenbenchTaskLayout
           post 'items/:id/aliquots', to: 'openbench_task_layout/items#aliquots', format: false, constraints: { id: /\d+/ }
           get 'items/:id/recall', to: 'openbench_task_layout/reports#recall', format: false, as: :obt_item_recall, constraints: { id: /\d+/ }
           get 'audit', to: 'openbench_task_layout/reports#audit', format: false, as: :obt_audit
+          get 'find', to: 'openbench_task_layout/find#show', format: false, as: :obt_find
           # recorded uses of inventory items (item_uses.rb)
           get 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#index', format: false, as: :obt_task_uses, constraints: { id: /\d+/ }
           get 'tasks/:id/uses/form', to: 'openbench_task_layout/item_uses#form', format: false, constraints: { id: /\d+/ }

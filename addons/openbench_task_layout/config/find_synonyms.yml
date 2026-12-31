@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+# Generic lab words only (this repository is public). Product-specific words go into the items' Keywords column.
+# canonical phrase: phrases rewritten to it, in the query and in every searched field
+well plate:
+  - multi well plate
+  - multiwell plate
+  - multiwell
+  - microwell plate
+  - microplate
+  - micro plate
+  - microtiter plate
+  - microtitre plate
+cell culture:
+  - tissue culture treated
+  - tissue culture
+  - tc treated
+medium:
+  - media

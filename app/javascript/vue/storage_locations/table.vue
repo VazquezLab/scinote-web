@@ -9,7 +9,7 @@
                :filters="filters"
                @create_location="openCreateLocationModal"
                @create_container="openCreateContainerModal"
-               @find_row="openFindRowModal = true"
+               @find_row="openFindPage"
                @edit="edit"
                @duplicate="duplicate"
                @tableReloaded="reloadingTable = false"
@@ -46,9 +46,6 @@
         :object="shareStorageLocation"
         @close="shareStorageLocation = null"
         @share="updateTable" />
-      <FindRowModal
-        v-if="openFindRowModal"
-        @close="openFindRowModal = false" />
     </Teleport>
   </div>
 </template>
@@ -65,7 +62,6 @@ import DescriptionModal from './modals/description.vue';
 import ShareObjectModal from '../shared/share_modal.vue';
 import DescriptionRenderer from './renderers/description.vue';
 import NameRenderer from './renderers/storage_name_renderer.vue';
-import FindRowModal from './modals/find_row.vue';
 import escapeHtml from '../shared/escape_html.js';
 
 export default {
@@ -78,8 +74,7 @@ export default {
     ShareObjectModal,
     DescriptionRenderer,
     NameRenderer,
-    DescriptionModal,
-    FindRowModal
+    DescriptionModal
   },
   props: {
     dataSource: {
@@ -115,8 +110,7 @@ export default {
       shareStorageLocation: null,
       storageLocationDeleteTitle: '',
       storageLocationDeleteDescription: '',
-      descriptionModalObject: null,
-      openFindRowModal: false
+      descriptionModalObject: null
     };
   },
   computed: {
@@ -227,6 +221,10 @@ export default {
     }
   },
   methods: {
+    openFindPage() {
+      // the add-on's search page across inventories (/obt/find)
+      window.location.assign('/obt/find');
+    },
     openCreateLocationModal() {
       this.openEditModal = true;
       this.editModalMode = 'location';
