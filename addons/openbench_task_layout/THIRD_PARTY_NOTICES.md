@@ -5,7 +5,8 @@ bundles (see `vendor/assets/obt/VENDORED.md`); do not edit by hand. The bundles 
 file carries the license notices of the npm packages compiled into them. A package is listed when at least one of its files
 contributes code to the bundle. No input file has an esbuild legal comment (`/*!`, `//!`, `@license`, `@preserve`) other than a
 package's own license header (immutable, cytoscape: the same MIT text as their license file below). `notes-molstar.js` and
-`notes-cytoscape.js` are loaded by the Notes editor only on demand (3D structure / network blocks).
+`notes-cytoscape.js` are loaded by the Notes editor only on demand (3D structure / network blocks). `evaluate.bundle.mjs`
+is the column-formula evaluator that Rails runs.
 
 The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 
@@ -142,6 +143,12 @@ dependencies, below).
 | Package | Version | License |
 | --- | --- | --- |
 | cytoscape | 3.35.1 | MIT |
+
+## `sync/evaluate.bundle.mjs` (1 packages)
+
+| Package | Version | License |
+| --- | --- | --- |
+| decimal.js | 10.6.0 | MIT |
 
 ## Sync server runtime dependencies (not bundled)
 
@@ -324,6 +331,42 @@ https://github.com/jquery/jquery/blob/master/src/event.js
  * https://github.com/gre/bezier-easing */
 
 /*! Runge-Kutta spring physics function generator. Adapted from Framer.js, copyright Koen Bok. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+```
+
+### decimal.js@10.6.0
+
+```text
+The MIT Licence.
+
+Copyright (c) 2025 Michael Mclaughlin
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- notices embedded in decimal.mjs ---
+/*!
+ *  decimal.js v10.6.0
+ *  An arbitrary-precision Decimal type for JavaScript.
+ *  https://github.com/MikeMcl/decimal.js
+ *  Copyright (c) 2025 Michael Mclaughlin <M8ch88l@gmail.com>
+ *  MIT Licence
+ */
 ```
 
 ### immutable@5.2.1

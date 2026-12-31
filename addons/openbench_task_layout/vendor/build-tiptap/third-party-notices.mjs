@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Writes THIRD_PARTY_NOTICES.md (to stdout) for the two esbuild bundles, from the metafiles of the build that produced them.
+// Writes THIRD_PARTY_NOTICES.md (to stdout) for the esbuild bundles, from the metafiles of the build that produced them.
 // Usage (in vendor/build-tiptap, after building both bundles into DIR with --metafile, see vendor/assets/obt/VENDORED.md):
 //   node third-party-notices.mjs DIR > DIR/THIRD_PARTY_NOTICES.md
 // Fails (exit 1, nothing on stdout) on: a metafile whose output is not DIR/notes.js resp. DIR/convert.bundle.mjs, an input that is
@@ -14,11 +14,13 @@ import path from 'node:path';
 
 const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'Apache-2.0']);   // Apache-2.0: rxjs (Mol*), plan-v35
 const BUNDLES = [['notes.js', 'vendor/assets/obt/notes.js'], ['convert.bundle.mjs', 'sync/convert.bundle.mjs'],
-  ['notes-molstar.js', 'vendor/assets/obt/notes-molstar.js'], ['notes-cytoscape.js', 'vendor/assets/obt/notes-cytoscape.js']];
+  ['notes-molstar.js', 'vendor/assets/obt/notes-molstar.js'], ['notes-cytoscape.js', 'vendor/assets/obt/notes-cytoscape.js'],
+  ['evaluate.bundle.mjs', 'sync/evaluate.bundle.mjs']];
 // (checked 2026-12-14: immutable's only legal comment is its own MIT license header; cytoscape's are its own MIT header plus the MIT
 // notices of code it embeds (Promises/A+ thenable, jQuery event object, bezier-easing, a Framer.js spring), all `/*! … */` comments:
 // every `/*! … */` comment of a covered input is reproduced verbatim after the package's license text)
-const LEGAL_COVERED = new Set(['node_modules/immutable/dist/immutable.es.js', 'node_modules/cytoscape/dist/cytoscape.esm.mjs']);
+const LEGAL_COVERED = new Set(['node_modules/immutable/dist/immutable.es.js', 'node_modules/cytoscape/dist/cytoscape.esm.mjs',
+  'node_modules/decimal.js/decimal.mjs']);   // decimal.js: its header names the MIT licence file reproduced below
 const LEGAL = /\/\*!|\/\/!|@license|@preserve/;   // esbuild's legal comments; broader on purpose (also strings)
 const LICENSE_LIKE = /licen[cs]e|copying|notice|authors|patents/i;
 const SCRIPT = /\.(m?js|cjs|ts)$/i;
@@ -81,7 +83,8 @@ const lines = [
   'file carries the license notices of the npm packages compiled into them. A package is listed when at least one of its files',
   'contributes code to the bundle. No input file has an esbuild legal comment (`/*!`, `//!`, `@license`, `@preserve`) other than a',
   'package\'s own license header (immutable, cytoscape: the same MIT text as their license file below). `notes-molstar.js` and',
-  '`notes-cytoscape.js` are loaded by the Notes editor only on demand (3D structure / network blocks).',
+  '`notes-cytoscape.js` are loaded by the Notes editor only on demand (3D structure / network blocks). `evaluate.bundle.mjs`',
+  'is the column-formula evaluator that Rails runs.',
   '',
   'The add-on\'s own sources in the bundles are MPL-2.0 (see the SPDX headers).',
 ];

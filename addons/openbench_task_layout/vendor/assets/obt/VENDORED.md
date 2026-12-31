@@ -5,7 +5,7 @@
 `vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
 `entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`,
 `markdown.js`, `paste-guard.js`, `upload.js`, `concurrent-dupes.js`, `callout.js`, `callout-view.js`, `commands.js`, `toolbar.js`, `slash.js`, `ui.js`, `shortcuts.js`, `reference.js`, `blocks.js`, `science.js`,
-`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
+`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
 
     npm ci --ignore-scripts
     T=$(mktemp -d)
@@ -17,21 +17,26 @@
       --outfile=$T/notes-molstar.js --metafile=$T/notes-molstar.meta.json &&
     npx esbuild cytoscape-entry.js --bundle --format=iife --minify --target=es2020 --legal-comments=none \
       --outfile=$T/notes-cytoscape.js --metafile=$T/notes-cytoscape.meta.json &&
+    npx esbuild formula-cli.js --bundle --platform=node --format=esm --target=node20 --legal-comments=none \
+      --outfile=$T/evaluate.bundle.mjs --metafile=$T/evaluate.bundle.meta.json &&
     node third-party-notices.mjs $T > $T/THIRD_PARTY_NOTICES.md &&
-    cp $T/notes.js $T/notes-molstar.js $T/notes-cytoscape.js ../assets/obt/ && cp $T/convert.bundle.mjs ../../sync/convert.bundle.mjs &&
+    cp $T/notes.js $T/notes-molstar.js $T/notes-cytoscape.js ../assets/obt/ && cp $T/convert.bundle.mjs $T/evaluate.bundle.mjs ../../sync/ &&
     cp $T/THIRD_PARTY_NOTICES.md ../../THIRD_PARTY_NOTICES.md
 
 The bundles are built into a scratch directory first and copied into place only when both builds and the notices generator
-succeed (`--metafile` does not change the output; the generator reads all four metafiles). `third-party-notices.mjs` writes
+succeed (`--metafile` does not change the output; the generator reads all the metafiles). `third-party-notices.mjs` writes
 [`THIRD_PARTY_NOTICES.md`](../../../THIRD_PARTY_NOTICES.md) (name, version, license and full license text of every npm package
 compiled into each bundle) and stops with an error on a license outside MIT / ISC / BSD-2-Clause / BSD-3-Clause / 0BSD / Apache-2.0, a package
 without exactly one license file, or an esbuild legal comment in an input it does not reproduce (inputs listed in its `LEGAL_COVERED`
 have their `/*! */` notices copied into the notices file; any other would be dropped by `--legal-comments=none`);
-review its diff on every rebuild. If a copy fails part way, `git checkout --` the five files. To regenerate only the notices,
+review its diff on every rebuild. If a copy fails part way, `git checkout --` the copied files. To regenerate only the notices,
 run the two esbuild commands and the generator, check `cmp $T/notes.js ../assets/obt/notes.js` and
 `cmp $T/convert.bundle.mjs ../../sync/convert.bundle.mjs`, and copy just the notices.
 
-Main inputs (all MIT, actively released): Tiptap 3.35.1 (core, pm, starter-kit, extension-collaboration, -mention, suggestion, -table,
+`evaluate.bundle.mjs` is the column-formula evaluator that Rails runs (`node`, 20 or newer). Its results are a frozen
+contract: `node test/formula_unit.mjs` (golden fixtures) must pass after every rebuild.
+
+Main inputs (all MIT, actively released): decimal.js 10.6.0 (formulas), Tiptap 3.35.1 (core, pm, starter-kit, extension-collaboration, -mention, suggestion, -table,
 -text-align, -text-style (TextStyleKit), -subscript, -superscript, -image, -link, -details, -bubble-menu, -floating-menu, html, markdown; -underline is listed directly because `markdown.js`
 imports it), @tiptap/y-tiptap 3.3.1, marked 17.0.6 (@tiptap/markdown's own dependency, imported directly by `markdown.js`), yjs 13.6.33,
 @hocuspocus/provider 4.9.0, happy-dom 21.0.4 (server conversion only), molstar 5.14.0 (MIT; its rxjs dependency is Apache-2.0) and
