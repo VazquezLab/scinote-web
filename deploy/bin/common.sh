@@ -105,7 +105,7 @@ env_flush() {
 # Every secret is loaded and checked BEFORE the file is written; the file is created 0600 via temp + rename.
 write_app_env() {
   local f="$1" mode="$2"
-  local db_pw skb ticket internal smtp_pw="" pio_token="" bug_token=""
+  local db_pw skb ticket internal smtp_pw="" pio_token="" bug_token="" cal_key=""
   case "$mode" in build|web|jobs|run) ;; *) die "write_app_env: bad mode $mode" ;; esac
   # protocols.io import (add-on README): on only with PROTOCOLS_IO_ENABLED=true AND the owner-supplied secrets/protocols_io_token;
   # the token reaches web (the import) and run (check_protocols_io.rb), never the worker or the build.
@@ -119,6 +119,8 @@ write_app_env() {
     [ -n "${SMTP_ADDRESS:-}" ] && [ -n "${SMTP_DOMAIN:-}" ] && [ -n "${SMTP_USERNAME:-}" ] && [ -n "${MAIL_FROM:-}" ] && [ -n "${MAIL_REPLYTO:-}" ] \
       || die "mail settings incomplete: SMTP_ADDRESS, SMTP_DOMAIN, SMTP_USERNAME, MAIL_FROM and MAIL_REPLYTO must be set in deploy.env"
     load_secret smtp_pw smtp_password
+    # add-on lab calendar: encrypts calendar feed URLs. Optional: without the file, feeds by URL stay off.
+    if [ -e "$SECRETS/obt_calendar_key" ] || [ -L "$SECRETS/obt_calendar_key" ]; then load_secret cal_key obt_calendar_key; fi
     if [ "${PROTOCOLS_IO_ENABLED-false}" = true ] && { [ "$mode" = web ] || [ "$mode" = run ]; }; then
       load_secret pio_token protocols_io_token
     fi
@@ -141,6 +143,8 @@ write_app_env() {
   [ -z "${OBT_HOLDING_BOX:-}" ] || env_add OBT_HOLDING_BOX "$OBT_HOLDING_BOX"
   # add-on day boundaries (-80 C, in use, mail-in box); unset = America/New_York
   [ -z "${OBT_LAB_TIME_ZONE:-}" ] || env_add OBT_LAB_TIME_ZONE "$OBT_LAB_TIME_ZONE"
+  # add-on lab calendar: more hosts a calendar feed may be fetched from (space or comma separated)
+  [ -z "${OBT_CALENDAR_HOSTS:-}" ] || env_add OBT_CALENDAR_HOSTS "$OBT_CALENDAR_HOSTS"
   # Deface: on only to precompile the overrides into app/compiled_views during the build; at runtime it must be off, or every
   # override is applied a second time on top of the compiled views.
   if [ "$mode" = build ]; then
@@ -169,6 +173,7 @@ write_app_env() {
     env_add MAIL_FROM "$MAIL_FROM"; env_add MAIL_REPLYTO "$MAIL_REPLYTO"
     [ -z "$pio_token" ] || env_add PROTOCOLS_IO_ACCESS_TOKEN "$pio_token"
     if [ -n "$bug_token" ]; then env_add OBT_BUG_REPORT_TOKEN "$bug_token"; env_add OBT_BUG_REPORT_REPO "$BUG_REPORT_REPO"; fi
+    [ -z "$cal_key" ] || env_add OBT_CALENDAR_KEY "$cal_key"
     [ "$mode" != jobs ] || env_add SCINOTE_SCHEDULER_ENABLED true   # the scheduler runs in exactly one process: the worker
   fi
   env_flush "$f"
