@@ -386,6 +386,7 @@
       if (blob && blob.size > MAX_FILE) blob = await encode('image/jpeg', 0.9);
       if (dropped() || !blob) return;
       await open(false);
+      if (dropped()) return;
       addImages([blob]);
     } catch (e) {
       if (!dropped()) { await open(false); say(`No screenshot: ${e.name === 'NotAllowedError' ? 'screen sharing was not allowed' : e.message}`, true); }
