@@ -124,6 +124,9 @@ ActiveRecord::Base.transaction do
   t = make.call([%w(X A B), ['1', '', '']], formulas.call('A' => '[X] + 1', 'B' => '[X] + 2'))
   save.call(t, [%w(X B), %w(1 3)])
   check 'a removed formula column leaves no formula behind', t.metadata.dig('obtFormulas', 'columns').keys == ['B'], t.metadata
+  t = make.call([%w(X A B), ['1', '', ''], ['', '', '']], formulas.call('A' => '[X] + 1', 'B' => '[X] + 2'))
+  save.call(t, [%w(X B), %w(1 3)])
+  check 'a formula column removed together with a row leaves nothing', t.metadata.dig('obtFormulas', 'columns').keys == ['B'], t.metadata
   raise ActiveRecord::Rollback
 end
 

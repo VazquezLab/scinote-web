@@ -29,7 +29,7 @@
         })();
       });
   }
-  document.addEventListener('turbolinks:before-visit', function () { applied = null; });
+  document.addEventListener('turbolinks:visit', function () { applied = null; });
   document.addEventListener('turbolinks:load', apply);
   if (document.readyState !== 'loading') apply();
 })();

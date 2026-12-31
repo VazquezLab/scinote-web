@@ -172,7 +172,7 @@ module OpenbenchTaskLayout
         old_header = old_header_names
         rename_columns
         if names_in(@header_row).intersect?(@columns.keys)
-          @columns.slice!(*names_in(@header_row)) if narrowed?
+          @columns.slice!(*names_in(@header_row)) if narrower? # here the header row is certain, rows may have gone too
           return
         end
 
@@ -196,10 +196,14 @@ module OpenbenchTaskLayout
         @previous&.first&.[](@header_row)&.map { |cell| name_of(cell) }
       end
 
+      def narrower?
+        old = @previous&.first
+        old.present? && width < old.map { |row| Array(row).size }.max.to_i
+      end
+
       # columns were removed (and no row)
       def narrowed?
-        old = @previous&.first
-        old.present? && width < old.map { |row| Array(row).size }.max.to_i && @data.size >= old.size
+        narrower? && @data.size >= @previous.first.size
       end
 
       def rename_columns

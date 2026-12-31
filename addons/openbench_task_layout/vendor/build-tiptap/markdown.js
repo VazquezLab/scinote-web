@@ -183,16 +183,17 @@ const readable = (expr) => {
 };
 // images that cannot travel: a data: URI is never stored (convert.js refuses it, so the note would stop saving), and, with
 // `tokens`, another task's image reference; each becomes a visible marker. Returns { json, dropped }.
+const INLINE_PARENTS = new Set(['paragraph', 'heading', 'detailsSummary']);
 export function dropImages(json, { tokens = false } = {}) {
   let dropped = 0;
   const clean = (n) => {
     if (!n.content) return n;
     return { ...n, content: n.content.map((c) => {
       const src = String(c.attrs?.src || '');
-      if (c.type !== 'image' || !(/^\s*data:/i.test(src) || (tokens && (c.attrs?.token || src.startsWith('scinote-image:'))))) return clean(c);
+      if (c.type !== 'image' || !(/^\s*data:/i.test(src) || (tokens && (c.attrs?.token || /^\s*scinote-image:/i.test(src))))) return clean(c);
       dropped += 1;
       const marker = { type: 'text', text: '[Image not imported]' };
-      return n.type === 'doc' || n.type === 'tableCell' || n.type === 'listItem' ? { type: 'paragraph', content: [marker] } : marker;
+      return INLINE_PARENTS.has(n.type) ? marker : { type: 'paragraph', content: [marker] };   // a lone image sits in a block container
     }) };
   };
   const out = clean(json);
