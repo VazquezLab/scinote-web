@@ -15,10 +15,10 @@ export default {
                 @click.stop="toggleInfo" @keydown.enter.stop.prevent="toggleInfo" @keydown.space.stop.prevent="toggleInfo"
                 @keydown.esc.stop="infoOpen = false"><i class="sn-icon sn-icon-info text-xs"></i></button>
         <teleport to="body">
-          <div v-if="infoOpen" :id="infoId" role="tooltip" class="obt-header-popover z-[1100] max-w-[320px] rounded border border-sn-light-grey bg-sn-white p-3 text-sm text-sn-black shadow-lg whitespace-normal"
+          <div v-if="infoOpen" :id="infoId" ref="infoPopover" role="tooltip" class="obt-header-popover z-[1100] max-w-[320px] rounded border border-sn-light-grey bg-sn-white p-3 text-sm text-sn-black shadow-lg whitespace-normal"
                :style="popoverStyle" data-e2e="e2e-TX-tableHeader-description">
             <div class="font-bold mb-1">{{ params.displayName }}</div>
-            <div>{{ description }}</div>
+            <div v-html="descriptionHtml"></div>
           </div>
         </teleport>
       </div>
@@ -47,8 +47,19 @@ export default {
       return (this.params.description || '').trim();
     },
     // Full name, with the description when there is one (native hover text; the "i" button gives the same to keyboard and touch).
+    // A native tooltip cannot hold links: [name](https://…) is shown as "name (https://…)".
     hoverText() {
-      return this.description ? `${this.params.displayName} — ${this.description}` : this.params.displayName;
+      if (!this.description) return this.params.displayName;
+      const plain = this.description.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '$1 ($2)');
+      return `${this.params.displayName} — ${plain}`;
+    },
+    // Popover text: everything escaped, then [name](https://…) links (https only) made clickable, opening in a new tab.
+    descriptionHtml() {
+      const escaped = this.description.replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+      return escaped.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-sn-blue underline">$1</a>');
     },
     // Escaped name with a line-break opportunity after each underscore (rendered label only; the column name itself is unchanged).
     wrappedLabel() {
@@ -82,6 +93,7 @@ export default {
     closeInfo(event) {
       if (!this.infoOpen) return;
       if (this.$refs.infoButton && this.$refs.infoButton.contains(event.target)) return;
+      if (this.$refs.infoPopover && this.$refs.infoPopover.contains(event.target)) return; // e.g. following a link in it
 
       this.infoOpen = false;
     },

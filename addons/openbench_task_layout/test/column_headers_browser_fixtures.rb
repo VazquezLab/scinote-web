@@ -10,8 +10,8 @@ repo = inv.repo
 mk = lambda do |name, type, **meta|
   RepositoryColumn.create!(repository: repo, name: name, data_type: type, created_by: U, metadata: meta.transform_keys(&:to_s))
 end
-long = mk.('Bacterial_Resistance_Marker_For_Selection', 'RepositoryTextValue', description: 'Antibiotic the plasmid resists (for plates).')
-species = mk.('Species', 'RepositoryListValue', delimiter: 'auto', description: 'Species as identified in the field.', wrap: true)
+long = mk.('Bacterial_Resistance_Marker_For_Selection', 'RepositoryTextValue', description: 'Antibiotic the plasmid resists (for plates). [bad](javascript:alert(1)) <img src=x onerror=alert(2)>')
+species = mk.('Species', 'RepositoryListValue', delimiter: 'auto', description: 'Species as identified in the field. Taxonomy: [NCBI Taxonomy](https://www.ncbi.nlm.nih.gov/taxonomy), checked 2026-12-30.', wrap: true)
 wraptext = mk.('Wrapped_Notes', 'RepositoryTextValue', wrap: true)
 plain = mk.('Plain_Notes', 'RepositoryTextValue')
 wide = mk.('Wide_Notes', 'RepositoryTextValue', width: 400)

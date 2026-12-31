@@ -38,7 +38,7 @@ async (page) => {
       check('the label holds the full name (unchanged text)', m.text === 'Bacterial_Resistance_Marker_For_Selection', m.text);
       check('nothing is cut off (no horizontal overflow)', !m.overflow, m);
       check('the name wraps onto more than one line', m.lines >= 2, m);
-      check('hover text is "Name — description"', m.title === 'Bacterial_Resistance_Marker_For_Selection — Antibiotic the plasmid resists (for plates).', m.title);
+      check('hover text is "Name — description"', m.title === 'Bacterial_Resistance_Marker_For_Selection — Antibiotic the plasmid resists (for plates). [bad](javascript:alert(1)) <img src=x onerror=alert(2)>', m.title);
     });
 
     await step('no header anywhere is cut off or split inside a word', async () => {
@@ -70,12 +70,22 @@ async (page) => {
       await header(`col_${d.species}`).locator('.obt-header-info').click(); await p.waitForTimeout(400);
       const pop = p.locator('[data-e2e="e2e-TX-tableHeader-description"]');
       check('click opens the description', await pop.isVisible() && (await pop.innerText()).includes('Species as identified in the field.'));
+      const link = pop.locator('a');
+      check('an https link in the description is a real link (new tab, noopener)', await link.count() === 1 &&
+            (await link.getAttribute('href')) === 'https://www.ncbi.nlm.nih.gov/taxonomy' && (await link.getAttribute('target')) === '_blank' &&
+            /noopener/.test(await link.getAttribute('rel') || '') && (await link.innerText()) === 'NCBI Taxonomy', await pop.innerHTML());
+      const nativeTitle = await header(`col_${d.species}`).locator('[title]').first().getAttribute('title');
+      check('the native hover text shows the link as "name (address)"', (nativeTitle || '').includes('NCBI Taxonomy (https://www.ncbi.nlm.nih.gov/taxonomy)'), nativeTitle);
+      await pop.locator('div').last().click({ position: { x: 2, y: 2 } }); await p.waitForTimeout(300);
+      check('clicking inside the popover keeps it open (so the link can be followed)', await pop.isVisible());
       check('clicking "i" does not sort the column', (await header(`col_${d.species}`).getAttribute('aria-sort')) === sortBefore, [sortBefore]);
       await p.keyboard.press('Escape'); await p.waitForTimeout(200);
       await p.mouse.click(5, 5); await p.waitForTimeout(300);
       check('the popover closes', await pop.count() === 0);
       await header(`col_${d.long}`).locator('.obt-header-info').focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
       check('keyboard (focus + Enter) opens it', await pop.isVisible() && (await pop.innerText()).includes('Antibiotic the plasmid resists'));
+      check('a javascript: link and HTML stay inert text (no <a>, no <img>)', await pop.locator('a, img').count() === 0 &&
+            (await pop.innerText()).includes('[bad](javascript:alert(1)) <img src=x onerror=alert(2)>'), await pop.innerHTML());
       const described = await header(`col_${d.long}`).locator('.obt-header-info').getAttribute('aria-describedby');
       check('the button is linked to the text for screen readers', !!described && await p.locator(`#${described}`).count() === 1, described);
       await p.keyboard.press('Escape'); await p.waitForTimeout(300);
