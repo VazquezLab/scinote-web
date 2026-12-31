@@ -6,7 +6,9 @@ module OpenbenchTaskLayout
   # (works without Content-Length / with chunked bodies) BEFORE Rails logs, instruments or parses parameters.
   class BodyLimit
     LIMITS = { %r{\A/obt/mentions/resolve\z} => 64 * 1024, %r{\A/obt/images/resolve\z} => 64 * 1024, %r{\A/obt/internal/docs/\d+(/restore)?\z} => 16 * 1024 * 1024,
-               %r{\A/obt/tasks/\d+/notes/images\z} => (10 * 1024 * 1024) + (64 * 1024) }.freeze   # pasted Notes images: 10 MiB + multipart overhead
+               %r{\A/obt/tasks/\d+/notes/images\z} => (10 * 1024 * 1024) + (64 * 1024), # pasted Notes images: 10 MiB + multipart overhead
+               %r{\A/obt/tasks/\d+/inserts/attachment\z} => ((ENV['FILE_MAX_SIZE_MB'] || 50).to_i * 1024 * 1024) + (64 * 1024),
+               %r{\A/obt/tasks/\d+/inserts/templates\z} => 512 * 1024 }.freeze
 
     def initialize(app) = @app = app
 

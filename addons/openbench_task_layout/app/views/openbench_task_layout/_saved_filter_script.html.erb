@@ -1,0 +1,33 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# A Notes "Saved search" link: /repositories/<id>?obt_filter=<filter id> picks that saved filter through core's own filter menu. %>
+<%= javascript_tag(<<~'JS', nonce: true)
+(function () {
+  if (window.__obtSavedFilter) return;
+  window.__obtSavedFilter = true;
+  function apply() {
+    var wanted = new URLSearchParams(window.location.search).get('obt_filter');
+    var page = window.location.pathname.match(/^\/repositories\/(\d+)$/);
+    if (!page || !/^\d+$/.test(wanted || '')) return;
+    fetch('/repositories/' + page[1] + '/repository_table_filters', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (json) {
+        var index = (json.data || []).findIndex(function (f) { return String(f.id) === wanted; });
+        if (index < 0) { window.alert('The saved search of this link no longer exists.'); return; }
+        var tries = 60;
+        var opened = false;
+        (function step() {
+          if (window.location.pathname !== page[0]) return;
+          var root = document.getElementById('repositoryShowContainer');
+          var icon = root && root.querySelector('button .sn-icon-filter');
+          if (icon && !opened) { opened = true; icon.closest('button').click(); }
+          var entries = opened ? document.querySelectorAll('[class~="grow"][class~="h-10"][class~="leading-10"]') : [];
+          if (entries.length > index) { entries[index].click(); document.body.click(); return; }
+          if ((tries -= 1) > 0) setTimeout(step, 500);
+        })();
+      });
+  }
+  document.addEventListener('turbolinks:load', apply);
+  if (document.readyState !== 'loading') apply();
+})();
+JS
+%>

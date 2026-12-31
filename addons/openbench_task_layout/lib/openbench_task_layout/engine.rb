@@ -220,6 +220,17 @@ module OpenbenchTaskLayout
           get 'tasks/:id/step_links', to: 'openbench_task_layout/step_links#index', format: false, as: :obt_step_links,
                                       constraints: { id: /\d+/ }
           post 'tasks/:id/step_links', to: 'openbench_task_layout/step_links#create', format: false, constraints: { id: /\d+/ }
+          # Notes "Insert": attachment, sub-templates, inventory lookup and saved filters (inserts_controller.rb)
+          scope 'tasks/:id/inserts', constraints: { id: /\d+/ } do
+            post 'attachment', to: 'openbench_task_layout/inserts#attach', format: false
+            get 'templates', to: 'openbench_task_layout/inserts#templates', format: false, as: :obt_inserts
+            post 'templates', to: 'openbench_task_layout/inserts#create_template', format: false
+            delete 'templates/:template_id', to: 'openbench_task_layout/inserts#destroy_template', format: false
+            get 'inventories', to: 'openbench_task_layout/inserts#inventories', format: false
+            get 'inventories/:repository_id/items', to: 'openbench_task_layout/inserts#items', format: false
+            get 'inventories/:repository_id/lookup', to: 'openbench_task_layout/inserts#lookup', format: false
+            get 'inventories/:repository_id/filters', to: 'openbench_task_layout/inserts#filters', format: false
+          end
           get 'vials', to: 'openbench_task_layout/items#vials', format: false, as: :obt_vials
           # UBERON / CL terms for ontology-bound columns (ontology.rb)
           get 'ontology/children', to: 'openbench_task_layout/ontology#children', format: false, as: :obt_ontology_children

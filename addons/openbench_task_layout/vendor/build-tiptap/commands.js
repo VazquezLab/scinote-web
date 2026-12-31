@@ -111,6 +111,18 @@ export function buildPlate(editor, wells) {
   }
   return table.create(null, out);
 }
+export const MIXTURE = [
+  ['Component'], ['Stock'], ['Final'],
+  ['Vol per rxn (uL)', 'IF(ISBLANK([Stock]), FILL(20), [Final] / [Stock] * 20)'],
+  ['Total (uL)', '[Vol per rxn (uL)] * 96 * 1.1']
+];
+export function buildMixture(editor) {
+  const { table, tableRow, tableHeader } = S(editor).nodes;
+  const head = MIXTURE.map(([name, expr]) => tableHeader.create({ obtFormula: expr || null }, p(editor, name)));
+  const out = [tableRow.create(null, head)];
+  for (let r = 0; r < 4; r++) out.push(tableRow.create(null, MIXTURE.map(() => cell(editor, 'tableCell', ''))));
+  return table.create(null, out);
+}
 export function buildCallout(editor, kind) {
   const { details, detailsSummary, detailsContent } = S(editor).nodes;
   return details.create({ kind }, [detailsSummary.create(), detailsContent.create(null, p(editor))]);
@@ -184,6 +196,8 @@ export function insertBlock(editor, range, kind, arg) {
     case 'codeBlock': return place(editor, range, [s.nodes.codeBlock.create()], 1);
     case 'quote': return place(editor, range, [s.nodes.blockquote.create(null, p(editor))], 2);
     case 'table': return place(editor, range, [buildTable(editor, arg.rows, arg.cols, arg.header)], 4);
+    // Mixture prep: a table with two column formulas (formula-notes.js)
+    case 'mixture': return place(editor, range, [buildMixture(editor)], 4);
     case 'plate': return place(editor, range, [buildPlate(editor, arg)], 4);
     case 'critical': case 'pause': return place(editor, range, [buildCallout(editor, kind)], 4);
     // science blocks (science-views.js builds the node; the caret goes right after the atom)

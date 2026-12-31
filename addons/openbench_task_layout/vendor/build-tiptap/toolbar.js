@@ -35,7 +35,7 @@ export function createMenuShells() {
   return { bubble, floating, state, extensions };
 }
 
-export function createToolbar({ editor, bar, shells, live, notice, heading, pickImage, stepLink, slashClose, onPopup, onHelp, onVisible }) {
+export function createToolbar({ editor, bar, shells, live, notice, heading, pickImage, stepLink, inserts, slashClose, onPopup, onHelp, onVisible }) {
   const owner = createPopupOwner();
   { const open = owner.open; owner.open = (popup) => { onPopup?.(); return open(popup); }; }   // e.g. the @ picker closes first
   const say = (t) => { if (live) { live.textContent = ''; setTimeout(() => { live.textContent = t; }, 30); } };
@@ -183,8 +183,13 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
       { label: 'Sequence alignment…', run: () => alignmentChooser(target, anchor, back) },
       { label: 'Network / pathway…', run: () => networkChooser(target, anchor, back) },
       { separator: true },
-      soon('Attachment (file)'), soon('Sub-Template'), soon('Saved search'), soon('Registration table'), soon('Mixture prep table'),
-      soon('Lookup table')
+      { label: 'Attachment (file)…', run: () => inserts.attachment(target) },
+      { label: 'Insert template…', run: () => inserts.insertTemplate(target, anchor) },
+      { label: 'Save selection as template…', run: () => inserts.saveTemplate(target, anchor) },
+      { label: 'Saved search…', run: () => inserts.savedSearch(target, anchor) },
+      { label: 'Mixture prep table', run: () => runBlock(target, 'mixture') },
+      { label: 'Lookup table…', run: () => inserts.lookup(target, anchor) },
+      soon('Registration table')
     ];
   }
   // block scope: offered only when the caret is in a top-level block (not inside a table cell, list item, quote or another callout)

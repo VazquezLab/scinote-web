@@ -250,3 +250,10 @@ img[src^="/obt/tasks/"][src$="/svg"] { max-width: 100%; max-height: 80vh; height
 /* protocol step links (step-links.js) */
 .obt-step-pick { display: block; width: 100%; text-align: left; }
 .obt-step-notes { align-self: flex-start; flex: none; }
+
+/* Insert pickers (inserts.js) */
+.obt-insert-row { display: flex; gap: .25rem; }
+.obt-insert-pick { display: block; width: 100%; text-align: left; }
+.obt-insert-list { max-height: 22rem; overflow: auto; }
+.obt-insert-checks { max-height: 8rem; overflow: auto; margin: .25rem 0; }
+.obt-insert-check { display: block; font-weight: normal; margin: 0; }

@@ -10,6 +10,14 @@ Deface::Override.new(
   partial: 'openbench_task_layout/where_used_script'
 )
 
+# A saved inventory filter opened from a Notes link (?obt_filter=<id>).
+Deface::Override.new(
+  virtual_path: 'layouts/application',
+  name: 'openbench_saved_filter_script',
+  insert_bottom: 'body',
+  partial: 'openbench_task_layout/saved_filter_script'
+)
+
 # "Vials in stock": its section on that card and the table on hover.
 Deface::Override.new(
   virtual_path: 'layouts/application',

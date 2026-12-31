@@ -24,6 +24,7 @@ import { createReference } from './reference.js';
 import { OPENER, matches, ariaId, displayId, t as msg } from './shortcuts.js';
 import { openPanel } from './ui.js';
 import { resolveTarget, resolveInlineQuery } from './commands.js';
+import { createInserts } from './inserts.js';
 import { createStepLinks } from './step-links.js';
 import { formulaClipboardText, formulaExtension, transformFormulaPaste } from './formula-editor.js';
 import { relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
@@ -1089,6 +1090,8 @@ async function main(root, statusEl, DEBUG, token) {
       ch('alignment', 'Sequence alignment…', 'Science', ['alignment', 'fasta', 'msa', 'sequences'], tb.alignmentChooser),
       ch('network', 'Network / pathway…', 'Science', ['network', 'pathway', 'graph', 'cytoscape'], tb.networkChooser),
       { id: 'symbol', label: 'Symbol…', group: 'Inline', keywords: ['symbol', 'micro', 'degree', 'greek'], scope: 'inline', run: (t, r) => tb.symbolChooser(t, r || bar.getBoundingClientRect(), null) },
+      blk('mixture', 'Mixture prep table', 'Lab blocks', ['mixture', 'mix', 'master', 'pcr'], 'mixture'),
+      { id: 'attachment', label: 'Attachment (file)…', group: 'Inline', keywords: ['attachment', 'file', 'upload'], scope: 'inline', run: (t) => inserts.attachment(t) },
       { id: 'steplink', label: 'Protocol step link…', group: 'Inline', keywords: ['step', 'protocol', 'link'], scope: 'inline', run: (t, r) => stepLink(t, r) },
       { id: 'image', label: 'Insert image…', group: 'Inline', keywords: ['image', 'picture', 'photo', 'gel'], scope: 'inline', run: (t) => pickImage(t) }
     ];
@@ -1188,9 +1191,10 @@ async function main(root, statusEl, DEBUG, token) {
   // protocol step links (step-links.js): the picker of Insert / "/", following a link, the button on step headers
   const stepLinks = createStepLinks({ root, editor, csrf: csrf(), signal: paneAC.signal, notice: showNotice, popout: !!document.getElementById('obt-popout-strip'),
     owner: { closeAll: (how) => tb?.owner.closeAll(how), open: (p) => tb?.owner.open(p), release: (p) => tb?.owner.release(p) } });
-  const stepLink = (target, anchor) => {
+  // where a picker inserts: resolved when something is chosen, not when the menu was opened
+  const placeFor = (target) => {
     const atRel = target.kind === 'after' || target.kind === 'at' ? anchorAt(editor.state, editor.state.selection.to) : null;
-    stepLinks.pick(anchor || bar.getBoundingClientRect(), () => {
+    return () => {
       if (atRel) {
         const b = ySyncPluginKey.getState(editor.state)?.binding;
         const pos = b ? relativePositionToAbsolutePosition(b.doc, b.type, atRel, b.mapping) : null;
@@ -1199,9 +1203,15 @@ async function main(root, statusEl, DEBUG, token) {
       if (target.kind === 'inlineQuery') return resolveInlineQuery(editor, target);
       const r = resolveTarget(editor, target);
       return r && { from: r.from + 1, to: r.to - 1 };
-    });
+    };
   };
-  tb = createToolbar({ editor, bar, shells, live: el('obt-mention-live'), notice: showNotice, heading, pickImage, stepLink, slashClose: () => editor && closeSlash(editor),
+  const popupOwner = { closeAll: (how) => tb?.owner.closeAll(how), open: (p) => tb?.owner.open(p), release: (p) => tb?.owner.release(p) };
+  const stepLink = (target, anchor) => stepLinks.pick(anchor || bar.getBoundingClientRect(), placeFor(target));
+  const insertsApi = createInserts({ root, editor, csrf: csrf(), signal: paneAC.signal, notice: showNotice, owner: popupOwner, taskId: root.dataset.taskId });
+  const from = (name) => (target, anchor) => insertsApi[name](anchor || bar.getBoundingClientRect(), placeFor(target));
+  const inserts = { attachment: (target) => insertsApi.attachment(placeFor(target)), insertTemplate: from('insertTemplate'),
+    saveTemplate: (target, anchor) => insertsApi.saveTemplate(anchor || bar.getBoundingClientRect()), savedSearch: from('savedSearch'), lookup: from('lookup') };
+  tb = createToolbar({ editor, bar, shells, live: el('obt-mention-live'), notice: showNotice, heading, pickImage, stepLink, inserts, slashClose: () => editor && closeSlash(editor),
                       onPopup: () => editor && closeMentionPicker(editor), onHelp: (btn) => ref.open('button', btn),
                       onVisible: (on) => { if (helpBtn) helpBtn.hidden = on; } });
   tbHolder.handlers = tb.handlers;
