@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 # frozen_string_literal: true
 
-# Formula tables and step links through core's copy paths: save to repository, load from repository, and the .eln export/import
-# round trip (exporter XML parsed the way the browser importer does it). Synthetic records only; everything is rolled back:
+# Formula tables through core's copy paths: save to repository, load from repository (both also keep the step link), and the .eln
+# export/import round trip (exporter XML parsed the way the browser importer does it; .eln carries no step links, by design: the
+# importer builds new steps). Plus the DOCX converter keeping Notes table headers. Adds a synthetic step to an existing task's
+# protocol; everything is rolled back:
 #   .trial/bin/app.sh bin/rails runner addons/openbench_task_layout/test/formula_roundtrip_check.rb
 $failures = 0
 def check(name, ok, detail = nil)
@@ -45,6 +47,7 @@ ActiveRecord::Base.transaction do
   repo.update!(published_by: u, published_on: DateTime.now, protocol_type: :in_repository_published_original)
   protocol.load_from_repository(repo, u)
   lstep = protocol.reload.steps.find_by!(name: 'obt roundtrip step')
+  check 'load replaced the step (a new record, the original is gone)', lstep.id != step.id && !Step.exists?(step.id), [lstep.id, step.id]
   lt = formula_table.call(lstep)
   check 'loaded protocol keeps formulas and values', lt && lt.metadata.dig('obtFormulas', 'columns') == columns && rows.call(lt) == expected,
         lt && [lt.metadata, rows.call(lt)]
@@ -69,8 +72,19 @@ ActiveRecord::Base.transaction do
   check '.eln import keeps formulas (incl. <= and <>) and values', it && it.metadata.dig('obtFormulas', 'columns') == columns &&
     rows.call(it) == expected, it && [it.metadata, rows.call(it)]
 
+  check '.eln import: new step without a link id (not carried in .eln)', A.where(step_id: imported.steps.first.id).empty?
+
   raise ActiveRecord::Rollback
 end
+
+# DOCX: header cells (Tiptap writes <th>) reach the Word table, formula line included; the caller's document is not changed
+html = Nokogiri::HTML('<table><tbody><tr><th><p>MW</p></th><th><p>Mass</p><p class="obt-formula">[MW] * 2</p></th></tr>' \
+                      '<tr><td><p>3</p></td><td><p><span class="obt-calc">6</span></p></td></tr></tbody></table>')
+docx_rows = Reports::HtmlToWordConverter.new(nil, {}).send(:tiny_mce_table_element, html.at('table'))[:data]
+flat = ->(x) { x.is_a?(Hash) ? [x[:value], *Array(x[:children]).flat_map(&flat), *(x[:data].is_a?(Array) ? x[:data].flat_map(&flat) : [])] : Array(x).flat_map(&flat) }
+check 'DOCX: header row kept with the formula line', docx_rows.size == 2 && flat.call(docx_rows.first).compact.join(' ').include?('[MW] * 2'),
+      docx_rows.first
+check 'DOCX: the source HTML still has its <th>', html.css('th').size == 2
 
 puts "#{$failures} failures"
 exit($failures.zero? ? 0 : 1)

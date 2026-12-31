@@ -433,8 +433,9 @@ module OpenbenchTaskLayout
     private
 
     def tiny_mce_table_element(table_element)
-      table_element.css('th').each { |cell| cell.name = 'td' }
-      super
+      table = table_element.dup(1)   # a copy: the caller's document stays as it was
+      table.css('th').each { |cell| cell.name = 'td' }
+      super(table)
     end
   end
 end
