@@ -112,6 +112,18 @@ ActiveRecord::Base.transaction do
   File.delete(slow)
   ENV.delete('OBT_NODE_BIN')
 
+  two = { 'Total' => '[Val] * 2' }
+  t = make.call([%w(Sample Val Total), ['Total', '10', '']], formulas.call(two))
+  save.call(t, [%w(Sample Val Double), %w(Total 10 20)])
+  check 'rename while a data cell reads like the old name', t.metadata.dig('obtFormulas', 'columns') == { 'Double' => '[Val] * 2' } &&
+    t.metadata.dig('obtFormulas', 'headerRow').zero? && rows.call(t)[1] == %w(Total 10 20), [rows.call(t), t.metadata]
+  t = make.call([%w(Sample Val Total), ['Total', '10', '']], formulas.call(two))
+  t.assign_attributes(contents: { data: [['Sample', 'Val', ''], %w(Total 10 20)] }.to_json)
+  check 'a cleared header never moves the header into the data', !t.save, t.errors.full_messages
+
+  t = make.call([%w(X A B), ['1', '', '']], formulas.call('A' => '[X] + 1', 'B' => '[X] + 2'))
+  save.call(t, [%w(X B), %w(1 3)])
+  check 'a removed formula column leaves no formula behind', t.metadata.dig('obtFormulas', 'columns').keys == ['B'], t.metadata
   raise ActiveRecord::Rollback
 end
 

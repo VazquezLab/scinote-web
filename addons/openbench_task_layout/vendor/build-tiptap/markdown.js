@@ -16,7 +16,7 @@ import { schemaExtensions } from './schema.js';
 import { MD_TOKEN, validMention, tokenFor } from './mention-node.js';
 import { getSchema } from '@tiptap/core';
 import { mapFormulaTables } from './formula-notes.js';
-import { parseHeader } from './formula.js';
+import { FormulaError, parse, parseHeader } from './formula.js';
 
 // ONE Markdown manager per page, on its OWN marked instance (a MarkdownManager registers its tokenizers with its marked instance; the
 // default is the global one, which gained another copy on every export / import). Its `def` rule never takes a mention token for a link
@@ -178,6 +178,26 @@ function formulaExport(json) {
   return mapFormulaTables(formulaSchema, json, (cell, c) => ({ ...cell, content: [textParagraph(c.header ? `${c.name} := ${c.expr}` : c.value)] }));
 }
 const plainText = (n) => (n.type === 'text' ? n.text : (n.content || []).map(plainText).join(n.type === 'tableCell' || n.type === 'tableHeader' ? '\n' : ''));
+const readable = (expr) => {
+  try { parse(expr); return true; } catch (e) { if (e instanceof FormulaError) return false; throw e; }
+};
+// images that cannot travel: a data: URI is never stored (convert.js refuses it, so the note would stop saving), and, with
+// `tokens`, another task's image reference; each becomes a visible marker. Returns { json, dropped }.
+export function dropImages(json, { tokens = false } = {}) {
+  let dropped = 0;
+  const clean = (n) => {
+    if (!n.content) return n;
+    return { ...n, content: n.content.map((c) => {
+      const src = String(c.attrs?.src || '');
+      if (c.type !== 'image' || !(/^\s*data:/i.test(src) || (tokens && (c.attrs?.token || src.startsWith('scinote-image:'))))) return clean(c);
+      dropped += 1;
+      const marker = { type: 'text', text: '[Image not imported]' };
+      return n.type === 'doc' || n.type === 'tableCell' || n.type === 'listItem' ? { type: 'paragraph', content: [marker] } : marker;
+    }) };
+  };
+  const out = clean(json);
+  return { json: out, dropped };
+}
 export function formulaImport(json) {
   if (json.type !== 'table') return json.content ? { ...json, content: json.content.map(formulaImport) } : json;
   const [head, ...rows] = json.content || [];
@@ -185,7 +205,7 @@ export function formulaImport(json) {
   const columns = new Set();
   const cells = head.content.map((cell, col) => {
     const header = parseHeader(plainText(cell).trim());
-    if (!header?.expr || header.expr.length > 500) return cell;
+    if (!header?.expr || header.expr.length > 500 || !readable(header.expr)) return cell;   // unreadable: stays text
     columns.add(col);
     return { ...cell, attrs: { ...cell.attrs, obtFormula: header.expr }, content: [textParagraph(header.name)] };
   });

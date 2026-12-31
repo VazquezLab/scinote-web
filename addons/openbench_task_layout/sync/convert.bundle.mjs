@@ -1305,7 +1305,7 @@ var require_linkify = __commonJS({
 
 // convert.js
 import * as Y2 from "yjs";
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash2, randomBytes } from "node:crypto";
 import { Window as Window3 } from "happy-dom";
 
 // node_modules/@tiptap/core/dist/rolldown-runtime-D7D4PA-g.js
@@ -33180,9 +33180,10 @@ var hasFormulas = (json2) => (json2.attrs?.obtFormula ?? null) !== null || (json
 var escapeText = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function formulaHtml(json2) {
   const parts = [];
-  const mark = (html, attrs) => ({ type: "paragraph", attrs, content: [{ type: "text", text: `\uFDD0${parts.push(html) - 1}\uFDD1` }] });
+  const nonce = randomBytes(8).toString("hex");
+  const mark = (html, attrs) => ({ type: "paragraph", attrs, content: [{ type: "text", text: `\uFDD0${nonce}:${parts.push(html) - 1}\uFDD1` }] });
   const marked = mapFormulaTables(schema, json2, (cell, c) => c.header ? { ...cell, attrs: { ...cell.attrs, obtFormula: null }, content: [...cell.content, mark(`<p class="obt-formula">${escapeText(c.expr)}</p>`)] } : { ...cell, content: [mark(`<p><span class="obt-calc">${escapeText(c.value)}</span></p>`)] });
-  return withLabels(generateHTML(marked, mirrorExtensions)).replace(/<p>\uFDD0(\d+)\uFDD1<\/p>/g, (_, i) => parts[i]);
+  return withLabels(generateHTML(marked, mirrorExtensions)).replace(new RegExp(`<p>\uFDD0${nonce}:(\\d+)\uFDD1</p>`, "g"), (_, i) => parts[i]);
 }
 export {
   COMPATIBLE_SCHEMA_FPS,

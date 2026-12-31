@@ -4,7 +4,7 @@
 //   htmlToUpdate(html)  -> { update, json, digest, roomId, clientId, report }   legacy/core HTML -> Yjs update (deterministic)
 //   ydocToHtml(ydoc)    -> string                     mirror for my_modules.description (mentions as core token text)
 import * as Y from 'yjs';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Window } from 'happy-dom';
 import { getSchema } from '@tiptap/core';
 import { generateHTML, generateJSON } from '@tiptap/html/server';
@@ -231,9 +231,10 @@ const escapeText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 // are generated through the schema and then replaced, so the rest of the mirror is rendered as always.
 function formulaHtml(json) {
   const parts = [];
-  const mark = (html, attrs) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: `\uFDD0${parts.push(html) - 1}\uFDD1` }] });
+  const nonce = randomBytes(8).toString('hex');   // text a user typed can never be taken for a placeholder
+  const mark = (html, attrs) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: `\uFDD0${nonce}:${parts.push(html) - 1}\uFDD1` }] });
   const marked = mapFormulaTables(schema, json, (cell, c) => (c.header
     ? { ...cell, attrs: { ...cell.attrs, obtFormula: null }, content: [...cell.content, mark(`<p class="obt-formula">${escapeText(c.expr)}</p>`)] }
     : { ...cell, content: [mark(`<p><span class="obt-calc">${escapeText(c.value)}</span></p>`)] }));
-  return withLabels(generateHTML(marked, mirrorExtensions)).replace(/<p>\uFDD0(\d+)\uFDD1<\/p>/g, (_, i) => parts[i]);
+  return withLabels(generateHTML(marked, mirrorExtensions)).replace(new RegExp(`<p>\uFDD0${nonce}:(\\d+)\uFDD1</p>`, 'g'), (_, i) => parts[i]);
 }

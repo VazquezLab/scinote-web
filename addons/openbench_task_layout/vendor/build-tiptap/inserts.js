@@ -2,7 +2,7 @@
 // Notes "Insert": attachment (file), sub-templates, lookup table (inventory snapshot) and saved search. The server side is
 // inserts_controller.rb. Every insertion is an ordinary edit at the place the menu was opened.
 import { openPanel } from './ui.js';
-import { markdown, toMarkdown, formulaImport } from './markdown.js';
+import { markdown, toMarkdown, formulaImport, dropImages } from './markdown.js';
 import { splitTokens } from './tokens.js';
 
 const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
@@ -56,7 +56,8 @@ export function createInserts({ root, editor, csrf, signal, notice, owner, taskI
         const row = el('div', { className: 'obt-insert-row' });
         row.append(button(t.name, () => {
           close('run');
-          insert(place, formulaImport(splitTokens(markdown().parse(t.markdown))).content || []);
+          const { json, dropped } = dropImages(formulaImport(splitTokens(markdown().parse(t.markdown))), { tokens: true });
+          if (insert(place, json.content || []) && dropped) notice('Images are not part of templates: marked [Image not imported].');
         }, 'obt-insert-pick'));
         if (t.mine) row.append(button('Delete', async () => {
           if (!window.confirm(`Delete the template "${t.name}" for the whole team?`)) return;

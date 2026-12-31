@@ -4,12 +4,15 @@
 (function () {
   if (window.__obtSavedFilter) return;
   window.__obtSavedFilter = true;
+  var applied = null;
   function apply() {
     var wanted = new URLSearchParams(window.location.search).get('obt_filter');
     var page = window.location.pathname.match(/^\/repositories\/(\d+)$/);
     if (!page || !/^\d+$/.test(wanted || '')) return;
+    if (applied === window.location.href) return; // inline run and turbolinks:load of the same visit
+    applied = window.location.href;
     fetch('/repositories/' + page[1] + '/repository_table_filters', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.json(); })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
       .then(function (json) {
         var index = (json.data || []).findIndex(function (f) { return String(f.id) === wanted; });
         if (index < 0) { window.alert('The saved search of this link no longer exists.'); return; }
@@ -26,6 +29,7 @@
         })();
       });
   }
+  document.addEventListener('turbolinks:before-visit', function () { applied = null; });
   document.addEventListener('turbolinks:load', apply);
   if (document.readyState !== 'loading') apply();
 })();

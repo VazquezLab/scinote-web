@@ -220,8 +220,11 @@ export function formulaExtension({ notice, say }) {
   };
 
   // the caret left a header cell that was typed into
-  const commit = (view, { pos, name, typed }) => {
+  const commit = (view, { pos, name, typed, text: left }) => {
     if (view.isDestroyed || !view.editable || !typed) return;
+    const at = relocateCell(view.state.doc, pos, left);
+    if (at === null) return;
+    pos = at;
     const info = cellInfo(view.state.doc, pos);
     if (!info || info.cell.type.name !== 'tableHeader') return;
     const text = info.cell.textContent.trim();
@@ -314,7 +317,7 @@ export function formulaExtension({ notice, say }) {
             const pos = headerCellAt(newState.selection.$from);
             if (pos === (here?.pos ?? null)) return { here, left: value.left };
             const next = pos === null ? null : { pos, name: newState.doc.nodeAt(pos).textContent.trim(), typed: false };
-            return { here: next, left: here || value.left };
+            return { here: next, left: here ? { ...here, text: newState.doc.nodeAt(here.pos)?.textContent } : value.left };
           }
         },
         props: {
@@ -329,7 +332,8 @@ export function formulaExtension({ notice, say }) {
               hideTip();
               const { here } = key.getState(view.state);
               // after the click that took the focus: a confirm() during blur would swallow it
-              if (here?.typed) setTimeout(() => { if (!view.isDestroyed && !view.hasFocus()) { commit(view, here); here.typed = false; } }, 200);
+              const typed = here?.typed && { ...here, text: view.state.doc.nodeAt(here.pos)?.textContent };
+              if (typed) setTimeout(() => { if (!view.isDestroyed && !view.hasFocus()) { commit(view, typed); here.typed = false; } }, 200);
               return false;
             },
             focus: (view) => { setTimeout(() => !view.isDestroyed && placeButton(view)); return false; }
@@ -357,6 +361,16 @@ export function formulaExtension({ notice, say }) {
       })];
     }
   });
+}
+
+// a deferred conversion: the cell may have moved meanwhile (a collaborator). Its position if it still reads as it did, else the
+// only header cell that does, else null
+function relocateCell(doc, pos, text) {
+  const reads = (node) => node?.type.name === 'tableHeader' && node.textContent === text;
+  if (pos >= 0 && pos < doc.content.size && reads(doc.nodeAt(pos))) return pos;
+  const found = [];
+  doc.descendants((node, at) => { if (reads(node)) found.push(at); });
+  return found.length === 1 ? found[0] : null;
 }
 
 // a remote change replaced the node the caret was in: it cannot be followed, so nothing is converted

@@ -166,24 +166,40 @@ module OpenbenchTaskLayout
       end
 
       # Header location, in this order: renamed cells of the stored header row (same dimensions); the stored row if it names a
-      # formula column; else the row naming the most; else columns were deleted (narrower) or the header is gone (refused).
+      # formula column; else the row naming the most (for a stored table: only the same header row, moved); else columns were
+      # deleted (narrower) or the header is gone (refused).
       def follow_header
+        old_header = old_header_names
         rename_columns
-        return if names_in(@header_row).intersect?(@columns.keys)
-
-        counts = @data.each_index.map { |row| (names_in(row) & @columns.keys).size }
-        if counts.max.to_i.positive?
-          @header_row = counts.index(counts.max)
+        if names_in(@header_row).intersect?(@columns.keys)
+          @columns.slice!(*names_in(@header_row)) if narrowed?
           return
         end
 
-        old_data = @previous&.first
-        if old_data && width < old_data.map(&:size).max.to_i && @data.size >= old_data.size
+        counts = @data.each_index.map { |row| (names_in(row) & @columns.keys).size }
+        best = counts.index(counts.max) if counts.max.to_i.positive?
+        # a data cell that happens to read like a column name is not the header
+        if best && (old_header.nil? || names_in(best).compact_blank == old_header.compact_blank)
+          @header_row = best
+          return
+        end
+
+        if narrowed?
           @columns.clear
         else
           @errors << "the header row with #{@columns.keys.map { |n| "\"#{n}\"" }.join(', ')} is missing " \
                      '(to remove a formula, type "Name :=" in its header cell)'
         end
+      end
+
+      def old_header_names
+        @previous&.first&.[](@header_row)&.map { |cell| name_of(cell) }
+      end
+
+      # columns were removed (and no row)
+      def narrowed?
+        old = @previous&.first
+        old.present? && width < old.map { |row| Array(row).size }.max.to_i && @data.size >= old.size
       end
 
       def rename_columns
@@ -192,11 +208,10 @@ module OpenbenchTaskLayout
 
         old_names = old[@header_row].map { |cell| name_of(cell) }
         new_names = names_in(@header_row)
-        present = @data.flatten.map { |cell| name_of(cell) }
         # one edited header cell only: more than one change is another row or a pasted block, not a rename
         changed = old_names.zip(new_names).reject { |was, now| was == now }
         was, now = changed.first
-        return if changed.size != 1 || was.blank? || !valid_name?(now) || old_names.include?(now) || present.include?(was)
+        return if changed.size != 1 || was.blank? || !valid_name?(now) || old_names.include?(now) || new_names.include?(was)
 
         renames = { was => now }
 
