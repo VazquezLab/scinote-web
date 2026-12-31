@@ -38,14 +38,14 @@ module OpenbenchTaskLayout
     def slots
       box = ::StorageLocation.kept.find_by(id: params[:box], team: @task.team, container: true)
       box = nil if box && !ItemUses.box_readable?(current_user, @task.team, box) # as undo_form: a box the user may not see has no free slots
-      render json: { free: box ? free_slots(box) : [] }
+      render json: { free: box ? ItemUses.free_slots(box) : [] }
     end
 
     # The places a container can go back to: the slots it left, and the team's boxes.
     def undo_form
       freed = @use.slots.map do |slot|
         home = ::StorageLocation.kept.find_by(id: slot['location_id'])
-        slot.slice('location_id', 'position', 'label').merge(free: home && ItemUses.box_readable?(current_user, @task.team, home) ? free_slots(home).any? { |free| free[:position] == slot['position'] } : false)
+        slot.slice('location_id', 'position', 'label').merge(free: home && ItemUses.box_readable?(current_user, @task.team, home) ? ItemUses.free_slots(home).any? { |free| free[:position] == slot['position'] } : false)
       end
       render json: { text: ItemUses.text(@use), item: @use.item_name, places: ItemUses.places_to_fill(@use), freed: freed, unknown: @use.unknown_quantity,
                      task: @task.id, boxes: ItemUses.boxes(current_user, @task.team) }
@@ -85,12 +85,6 @@ module OpenbenchTaskLayout
       item = ItemUses.item_for(current_user, @task, code.base62_decode) if code.match?(/\A[0-9a-zA-Z]{1,10}\z/)
       head :not_found unless item
       item
-    end
-
-    def free_slots(box)
-      (box.available_positions || {}).flat_map do |row, columns|
-        columns.map { |column| { location_id: box.id, position: [row, column], label: ItemUses.label(box, [row, column]) } }
-      end
     end
 
     def use_json(use, item)

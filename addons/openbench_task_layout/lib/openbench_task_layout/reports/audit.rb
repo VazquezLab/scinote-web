@@ -11,7 +11,16 @@ module OpenbenchTaskLayout
       TASK_RIGHTS = [::PermissionExtends::MyModulePermissions::UPDATE_DESCRIPTION, ::PermissionExtends::MyModulePermissions::REPOSITORY_ROWS_ASSIGN, ::PermissionExtends::MyModulePermissions::STOCK_CONSUMPTION_UPDATE].freeze
       INVENTORY_RIGHTS = [::PermissionExtends::RepositoryPermissions::READ, ::PermissionExtends::RepositoryPermissions::ROWS_UPDATE].freeze
 
-      def initialize(team) = @team = team
+      # inventory_ids: only these inventories (the Lab view passes the ones its reader may see); nil = all of the team's.
+      def initialize(team, inventory_ids: nil)
+        @team = team
+        @inventory_ids = inventory_ids
+      end
+
+      # The three counts the Lab view shows (home_dashboards.rb), without building the other sections.
+      def needs_action
+        { cold: cold[:rows].size, boxes: boxes[:rows].size, holding: holding[:rows].count { |row| row.first.is_a?(Hash) } }
+      end
 
       def title = "Weekly inventory check: #{@team.name}"
       def notes = []
@@ -27,7 +36,12 @@ module OpenbenchTaskLayout
       def section(title, headers, rows) = { title: title, headers: headers, rows: rows }
       def routes = Rails.application.routes.url_helpers
       def item(row) = { text: "#{row.name} (#{row.code})", url: routes.repository_path(row.repository_id, landing_page: true, row_id: row.id) }
-      def inventories = ::Repository.where(team_id: @team.id, archived: false)
+      def inventories
+        all = ::Repository.where(team_id: @team.id, archived: false)
+        @inventory_ids ? all.where(id: @inventory_ids) : all
+      end
+
+      def counted_inventory?(repository_id) = @inventory_ids.nil? || @inventory_ids.include?(repository_id)
       def rows = ::RepositoryRow.where(repository_id: inventories.select(:id), archived: false).includes(:repository).order(:repository_id, :id)
 
       def slots
@@ -81,6 +95,8 @@ module OpenbenchTaskLayout
             late = HoldingBox.overdue(box, HoldingBox.zone.today)
             rows << ['OBT_LAB_MANAGER_EMAIL is not set: nobody gets the daily summary', '', '', ''] if late.any? && ENV['OBT_LAB_MANAGER_EMAIL'].to_s.strip.empty?
             late.each do |placement, age|
+              next unless counted_inventory?(placement.repository_row.repository_id)
+
               rows << [item(placement.repository_row), placement.repository_row.repository.name, HoldingBox.start_date(placement).iso8601, age]
             end
           end
@@ -103,7 +119,7 @@ module OpenbenchTaskLayout
       end
 
       def cold
-        late = Minus80.overdue.select { |row, _| row.repository.team_id == @team.id }
+        late = Minus80.overdue.select { |row, _| row.repository.team_id == @team.id && counted_inventory?(row.repository_id) }
         section('Cells too long at -80 °C', ['Item', 'Inventory', 'Move_By', 'Status'], late.map { |row, date| [item(row), row.repository.name, date&.iso8601 || 'missing', ItemUses.status(row)] })
       end
 

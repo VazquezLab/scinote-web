@@ -45,6 +45,13 @@ module OpenbenchTaskLayout
 
     def label(box, position) = "#{box.name} #{('A'..'Z').to_a[position[0] - 1]}#{position[1]}"
 
+    # A grid box's empty slots ([] for a box without a grid).
+    def free_slots(box)
+      (box.available_positions || {}).flat_map do |row, columns|
+        columns.map { |column| { location_id: box.id, position: [row, column], label: label(box, [row, column]) } }
+      end
+    end
+
     def grid_inventories = words('OBT_GRID_INVENTORIES', 'Cell_Lots,Samples')
 
     def grid_managed?(item)
