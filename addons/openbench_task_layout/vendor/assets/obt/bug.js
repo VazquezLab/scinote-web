@@ -33,6 +33,9 @@
   let saveTimer = null;
   let generation = 0; // bumped on reset: late async results of an earlier draft are dropped
   let busy = false;
+  let closes = 0; // bumped by the close button: a capture still waiting for the share picker is then dropped
+  let sharing = null; // the one share request in flight
+  let starting = false; // a recording waiting to start
   let urls = [];
 
   // ---- draft (IndexedDB) ---------------------------------------------------------------------------------------------------------
@@ -90,7 +93,7 @@
     });
     const saved = await withStore('readonly', (store) => store.get(key));
     if (saved && gen === generation && !draft.shots.length && !draft.video && !draft.title && !draft.saw && !draft.expected) {
-      draft = { ...emptyDraft(), ...saved };
+      draft = { ...emptyDraft(), ...saved, surface: stream ? draft.surface : saved.surface || '' };
       if (ui) fill();
     }
   }
@@ -270,6 +273,7 @@
   }
 
   function close() {
+    closes += 1;
     stopStream();
     if (host) host.hidden = true;
     saveDraft();
@@ -313,23 +317,37 @@
     render();
   }
 
-  // Must be called straight from a click or key press (browsers require a user gesture to start sharing).
-  async function share() {
-    if (stream && stream.getVideoTracks().some((t) => t.readyState === 'live')) return stream;
+  // Must be called straight from a click or key press (browsers require a user gesture to start sharing). Callers that arrive while the
+  // browser's picker is open get the same request: a second stream could never be stopped.
+  function share() {
+    if (stream && stream.getVideoTracks().some((t) => t.readyState === 'live')) return Promise.resolve(stream);
+    if (!sharing) sharing = startSharing().finally(() => { sharing = null; });
+    return sharing;
+  }
+
+  async function startSharing() {
     const gen = generation;
+    const shut = closes;
     const next = await navigator.mediaDevices.getDisplayMedia({ preferCurrentTab: true, audio: false, video: true });
-    if (gen !== generation) {
-      next.getTracks().forEach((t) => t.stop());
-      throw new Error('closed');
+    const stop = () => next.getTracks().forEach((t) => t.stop());
+    const feed = el('video', { muted: true, playsInline: true });
+    feed.srcObject = next;
+    try {
+      await feed.play();
+    } catch (e) {
+      stop();
+      throw e;
+    }
+    if (gen !== generation || shut !== closes) {
+      stop();
+      throw new Error('the panel was closed');
     }
     stream = next;
-    draft.surface = stream.getVideoTracks()[0].getSettings().displaySurface || '';
-    stream.getVideoTracks()[0].addEventListener('ended', () => { if (stream === next) stopStream(); });
-    video = el('video', { muted: true, playsInline: true });
-    video.srcObject = stream;
-    await video.play();
+    video = feed;
+    draft.surface = next.getVideoTracks()[0].getSettings().displaySurface || '';
+    next.getVideoTracks()[0].addEventListener('ended', () => { if (stream === next) stopStream(); });
     render();
-    return stream;
+    return next;
   }
 
   const within = (ms, register) => new Promise((resolve) => {
@@ -344,12 +362,17 @@
     if (draft.shots.length >= MAX_SHOTS) { say(`At most ${MAX_SHOTS} screenshots.`, true); return; }
     shooting = true;
     const gen = generation;
+    const shut = closes;
+    const dropped = () => gen !== generation || shut !== closes;
     try {
       await share();
+      if (dropped()) return;
       if (host) host.style.visibility = 'hidden';
       // two painted frames without the panel, then a new video frame
       await within(200, (done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      await within(300, (done) => { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(done); });
+      await within(300, (done) => { if (video && video.requestVideoFrameCallback) video.requestVideoFrameCallback(done); });
+      if (dropped()) return;
+      if (!video) throw new Error('screen sharing ended');
       const width = video.videoWidth;
       const height = video.videoHeight;
       if (!width || !height) throw new Error('no picture yet');
@@ -359,11 +382,11 @@
       const encode = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
       let blob = await encode('image/png');
       if (blob && blob.size > MAX_FILE) blob = await encode('image/jpeg', 0.9);
-      if (gen !== generation || !blob) return;
+      if (dropped() || !blob) return;
       await open(false);
       addImages([blob]);
     } catch (e) {
-      if (gen === generation) { await open(false); say(`No screenshot: ${e.name === 'NotAllowedError' ? 'screen sharing was not allowed' : e.message}`, true); }
+      if (!dropped()) { await open(false); say(`No screenshot: ${e.name === 'NotAllowedError' ? 'screen sharing was not allowed' : e.message}`, true); }
     } finally {
       shooting = false;
       if (host) host.style.visibility = '';
@@ -371,10 +394,13 @@
   }
 
   async function record() {
-    if (recorder || busy) return;
+    if (recorder || starting || busy) return;
+    starting = true;
     const gen = generation;
+    const shut = closes;
     try {
       await share();
+      if (gen !== generation || shut !== closes) return;
       const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
       const chunks = [];
       const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2500000 });
@@ -399,6 +425,8 @@
       render();
     } catch (e) {
       if (gen === generation) say(`No recording: ${e.name === 'NotAllowedError' ? 'screen sharing was not allowed' : e.message}`, true);
+    } finally {
+      starting = false;
     }
   }
 
