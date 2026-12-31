@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # frozen_string_literal: true
 
-require 'ipaddr'
-require 'net/http'
 require 'tempfile'
 require 'timeout'
+require_relative 'safe_fetch'
 
 module OpenbenchTaskLayout
   module ProtocolsIo
@@ -32,13 +31,7 @@ module OpenbenchTaskLayout
       PURPOSE = 'obt_pio_images'
       BUSY = 'Another protocols.io import is copying images; try again in a minute'
       PHASE = Mutex.new
-      BLOCKED = %w(0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24
-                   192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4
-                   ::/128 ::1/128 ::ffff:0:0/96 64:ff9b::/96 64:ff9b:1::/48 100::/64 2001::/23 2001:db8::/32 2002::/16
-                   3fff::/20 5f00::/16 fc00::/7 fe80::/10 fec0::/10 ff00::/8).map { |n| IPAddr.new(n) }.freeze
-      GLOBAL_UNICAST = IPAddr.new('2000::/3') # IPv6 outside it is not public
-
-      class Refused < StandardError; end
+      Refused = SafeFetch::Refused
 
       class Expired < StandardError; end
 
@@ -93,23 +86,10 @@ module OpenbenchTaskLayout
         Set.new
       end
 
-      def self.public_ip?(address)
-        ip = IPAddr.new(address)
-        return false if ip.ipv6? && !GLOBAL_UNICAST.include?(ip)
-
-        BLOCKED.none? { |net| net.family == ip.family && net.include?(ip) }
-      rescue IPAddr::Error
-        false
-      end
+      def self.public_ip?(address) = SafeFetch.public_ip?(address)
 
       # The address to connect to: every address the host resolves to must be public (stubbed in specs).
-      def self.resolve(host)
-        addresses = Addrinfo.getaddrinfo(host, 443, nil, :STREAM).map(&:ip_address).uniq
-        raise Refused, 'no address' if addresses.empty?
-        raise Refused, 'non-public address' unless addresses.all? { |a| public_ip?(a) }
-
-        addresses.first
-      end
+      def self.resolve(host) = SafeFetch.resolve(host)
 
       def self.marker(img, src, note: nil)
         name = ProtocolsIo.text_safe(img['alt'].to_s.squish.presence || File.basename(URI.parse(src).path.to_s).presence || 'image')
@@ -263,13 +243,7 @@ module OpenbenchTaskLayout
 
         def download(uri, file, left)
           address = Images.resolve(uri.host)
-          http = Net::HTTP.new(uri.host, 443, nil) # nil: no proxy from the environment
-          http.use_ssl = true
-          http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-          http.ipaddr = address # pinned; SNI and certificate check still use the host name
-          http.open_timeout = http.ssl_timeout = [OPEN_TIMEOUT, left].min
-          http.read_timeout = http.write_timeout = [READ_TIMEOUT, left].min
-          http.max_retries = 0 # one GET per image, never a silent second one
+          http = SafeFetch.connection(uri.host, address, open_timeout: [OPEN_TIMEOUT, left].min, read_timeout: [READ_TIMEOUT, left].min)
           size = 0
           http.start do |conn|
             request = Net::HTTP::Get.new(uri.request_uri)
