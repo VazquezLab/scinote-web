@@ -10,7 +10,7 @@ is the column-formula evaluator that Rails runs.
 
 The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 
-## `vendor/assets/obt/notes.js` (57 packages)
+## `vendor/assets/obt/notes.js` (58 packages)
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -52,6 +52,7 @@ The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 | @tiptap/starter-kit | 3.35.1 | MIT |
 | @tiptap/suggestion | 3.35.1 | MIT |
 | @tiptap/y-tiptap | 3.3.1 | MIT |
+| decimal.js | 10.6.0 | MIT |
 | lib0 | 0.2.120 | MIT |
 | linkifyjs | 4.4.0 | MIT |
 | marked | 17.0.6 | MIT |
@@ -72,7 +73,7 @@ The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 | y-protocols | 1.0.7 | MIT |
 | yjs | 13.6.33 | MIT |
 
-## `sync/convert.bundle.mjs` (48 packages)
+## `sync/convert.bundle.mjs` (49 packages)
 
 | Package | Version | License |
 | --- | --- | --- |
@@ -108,6 +109,7 @@ The add-on's own sources in the bundles are MPL-2.0 (see the SPDX headers).
 | @tiptap/starter-kit | 3.35.1 | MIT |
 | @tiptap/suggestion | 3.35.1 | MIT |
 | @tiptap/y-tiptap | 3.3.1 | MIT |
+| decimal.js | 10.6.0 | MIT |
 | lib0 | 0.2.120 | MIT |
 | linkifyjs | 4.4.0 | MIT |
 | orderedmap | 2.1.1 | MIT |

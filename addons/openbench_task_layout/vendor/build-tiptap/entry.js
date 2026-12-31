@@ -9,7 +9,7 @@ import { schemaExtensions, schemaFingerprint, FIELD } from './schema.js';
 import { ObtImage } from './legacy.js';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { splitTokens } from './tokens.js';
-import { markdown, toMarkdown, exportReport } from './markdown.js';
+import { markdown, toMarkdown, exportReport, formulaImport } from './markdown.js';
 import { REFUSED, LEFT_OUT, MARKED, stripDroppedImages, classify, lostFiles, sliceIsEmpty } from './paste-guard.js';
 import { positionOf, precheck, uploadImage, anchorAt, insertImages, placement } from './upload.js';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -24,6 +24,7 @@ import { createReference } from './reference.js';
 import { OPENER, matches, ariaId, displayId, t as msg } from './shortcuts.js';
 import { openPanel } from './ui.js';
 import { resolveTarget, resolveInlineQuery } from './commands.js';
+import { formulaClipboardText, formulaExtension, transformFormulaPaste } from './formula-editor.js';
 import { relativePositionToAbsolutePosition } from '@tiptap/y-tiptap';
 
 // The task page's Notes pane. The bundle is loaded ONCE per window (notes-boot.js); every page visit (incl. Turbolinks) calls
@@ -1166,11 +1167,13 @@ async function main(root, statusEl, DEBUG, token) {
       transformPastedHTML: (html) => { const r = stripDroppedImages(html); droppedImages = r.count; return r.html; },
       // a pasted / dropped COPY of a timer gets a fresh id (its local countdown is its own); an internal move keeps it
       // timer copies get fresh ids: paste here; an internal drag only at its drop, once copy vs move is known (dropTimerCopy)
-      transformPasted: (slice, view) => (view?.dragging && slice === view.dragging.slice ? slice : freshTimerIds(slice)),
+      clipboardTextSerializer: (slice) => formulaClipboardText(slice),   // '' (not a formula table): Tiptap's serializer
+      transformPasted: (slice, view) => (view?.dragging && slice === view.dragging.slice ? slice : transformFormulaPaste(freshTimerIds(slice))),
       handlePaste: (view, e, slice) => leftOut(e.clipboardData, slice),
       handleDrop: (view, e, slice, moved) => leftOut(e.dataTransfer, slice) || dropTimerCopy(view, e, slice, moved)
     },
     extensions: [...schemaExtensions(mention, BrowserImage, BrowserDetails, science), Collaboration.configure({ document: ydoc }), sizeGuard,
+      formulaExtension({ notice: showNotice, say: (t) => tb?.say(t) }),   // column formulas (formula-editor.js)
       Extension.create({ name: 'obtRemoteBlock', addProseMirrorPlugins: () => [remotePlugin()] }),
       ...shells.extensions, shortcutExtension(tbHolder),
       slashExtension({ registry: () => slashRegistry(), liveRegion: el('obt-mention-live'), onOpen: (ed) => closeMentionPicker(ed),
@@ -1263,7 +1266,7 @@ async function main(root, statusEl, DEBUG, token) {
       const text = importText(buf);
       if (text == null) { showNotice('Nothing was imported: choose a Markdown or plain-text file saved as UTF-8 (or UTF-16 with a BOM)'); return; }
       if (!text.trim()) { showNotice('That file is empty; nothing was imported'); return; }   // (an empty insert would delete the selection)
-      const json = splitTokens(markdown().parse(text));              // tokens -> mention nodes (never inside code)
+      const json = formulaImport(splitTokens(markdown().parse(text)));   // tokens -> mention nodes (never inside code); "Name := expr" headers
       // an inline data: image is never stored (convert.js refuses it, so the note would stop saving): it becomes a visible marker
       let dropped = 0;
       const fixImages = (n) => {                                     // scinote-image:<token> -> the task image reference again

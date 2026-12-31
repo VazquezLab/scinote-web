@@ -237,3 +237,12 @@ img[src^="/obt/tasks/"][src$="/svg"] { max-width: 100%; max-height: 80vh; height
   .obt-ref { border: 1px solid CanvasText; }
   .obt-ref__key { border-color: CanvasText; }
 }
+
+/* column formulas (formula-editor.js): computed cells are empty in the document, their value is a decoration; whatever a
+   concurrent edit may have left in one is not shown */
+.ProseMirror td.obt-computed { background: #f8f9fb; color: #475467; }
+.ProseMirror td.obt-computed > p:first-child { font-size: 0; line-height: 1.5rem; }
+.ProseMirror td.obt-computed > p + * { display: none; }
+.ProseMirror td.obt-computed img { display: none; }
+.ProseMirror td.obt-computed .obt-calc { font-size: 1rem; }
+.ProseMirror th.obt-formula-head > p:first-child::after { content: ' \F0FC9'; font-family: 'MesloLGS Nerd Font Mono', monospace; font-weight: normal; }

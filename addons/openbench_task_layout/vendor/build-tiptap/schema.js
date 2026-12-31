@@ -3,29 +3,30 @@
 // Collaboration-specific extensions (Collaboration, picker UI, size guard) are added on top by the browser only.
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
+import { TableRow, TableCell } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { ObtMention } from './mention-node.js';
-import { PreservedAttrs, ObtTable, ObtAnchor, ObtImage, ObtTextStyle, ObtLink, ObtTaskList, ObtTaskItem } from './legacy.js';
+import { PreservedAttrs, ObtTable, ObtTableHeader, ObtAnchor, ObtImage, ObtTextStyle, ObtLink, ObtTaskList, ObtTaskItem } from './legacy.js';
 import { ObtDetails, ObtDetailsSummary, ObtDetailsContent } from './callout.js';
 import { scienceExtensions } from './science.js';
 
 // EXPLICIT compatibility version: bump on ANY change to the editor schema's meaning that the structural fingerprint below cannot see
 // (attribute semantics, parse/render rules, normalization plugins such as TrailingNode / fixTables, extension options).
 // The fingerprint is a second, automatic line of defence for structural drift between builds.
-export const SCHEMA_VERSION = 4;   // 2: lossless coverage of SciNote's TinyMCE output (additions only; v1 notes are compatible)
+export const SCHEMA_VERSION = 5;   // 2: lossless coverage of SciNote's TinyMCE output (additions only; v1 notes are compatible)
                                    // 3: Critical / Pause callouts (details nodes; additions only)
                                    // 4: science blocks: structure, alignment, timer, network (+ its views) (additions only)
+                                   // 5: column formulas: tableHeader attribute obtFormula, computed cells empty (addition only)
 
 // (the browser passes UI variants of the mention, image, callout and science nodes: same schema, plus node views)
 export const schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails, science = scienceExtensions()) => [
   StarterKit.configure({ undoRedo: false, link: false }),
   ObtLink.configure({ openOnClick: false, autolink: true }),
   ObtTaskList, ObtTaskItem,
-  ObtTable.configure({ resizable: false }), TableRow, TableHeader, TableCell,
+  ObtTable.configure({ resizable: false }), TableRow, ObtTableHeader, TableCell,
   TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
   // TextStyleKit = text colour + highlight (Color, BackgroundColor) on our ObtTextStyle mark; font size / family / line height: later
   ObtTextStyle, TextStyleKit.configure({ textStyle: false, lineHeight: false, fontSize: false, fontFamily: false }),

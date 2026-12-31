@@ -227,7 +227,8 @@ module OpenbenchTaskLayout
         NoteVersion.create!(my_module: task, kind: 'before_restore', content: current, generation: doc.generation, ydoc: doc.ydoc,
                             created_at: Time.current)
         StockGate.as_job(actor.id) { OpenbenchTaskLayout.with_note_writer { task.update!(description: html) } }
-        raise RestoreMismatch unless task.reload.description.to_s == v.content   # exact, on the PERSISTED bytes
+        # exact, on the PERSISTED bytes; computed column-formula values are not content (a newer evaluator may write others)
+        raise RestoreMismatch unless without_computed(task.reload.description.to_s) == without_computed(v.content)
         NoteImages.claim!(task, task.description.to_s)
 
         doc.assign_attributes(ydoc: state, generation: doc.generation + 1, room_id: room_id, mirrored_digest: digest(task.description.to_s),
@@ -258,6 +259,10 @@ module OpenbenchTaskLayout
     end
 
     private
+
+    def without_computed(html)
+      html.to_s.gsub(%r{(<span class="obt-calc">)[^<]*(</span>)}, '\\1\\2')
+    end
 
     # Who may restore: task read + the existing description-write check, evaluated in the TASK's team context (in memory only), with
     # the cutover flag on and the task writable. Used by the source read AND the commit.

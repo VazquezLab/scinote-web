@@ -14,6 +14,9 @@ import { FENCES } from './science.js';
 import { parseStructure, parseTimer, parseAlignment, parseNetwork, newId } from './blocks.js';
 import { schemaExtensions } from './schema.js';
 import { MD_TOKEN, validMention, tokenFor } from './mention-node.js';
+import { getSchema } from '@tiptap/core';
+import { mapFormulaTables } from './formula-notes.js';
+import { parseHeader } from './formula.js';
 
 // ONE Markdown manager per page, on its OWN marked instance (a MarkdownManager registers its tokenizers with its marked instance; the
 // default is the global one, which gained another copy on every export / import). Its `def` rule never takes a mention token for a link
@@ -162,7 +165,34 @@ function subSupPrepass(node) {
 }
 
 export function toMarkdown(json) {
-  return markdown().serialize(subSupPrepass(json));
+  return markdown().serialize(subSupPrepass(formulaExport(json)));
+}
+
+// ---- column formulas (formula-notes.js): the header is written "Name := expression" and the computed cells carry their values;
+// on import such a header becomes the formula again and the column's cells are emptied.
+const textParagraph = (text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+let formulaSchema = null;
+function formulaExport(json) {
+  if (!JSON.stringify(json).includes('"obtFormula":"')) return json;
+  formulaSchema ||= getSchema(schemaExtensions());
+  return mapFormulaTables(formulaSchema, json, (cell, c) => ({ ...cell, content: [textParagraph(c.header ? `${c.name} := ${c.expr}` : c.value)] }));
+}
+const plainText = (n) => (n.type === 'text' ? n.text : (n.content || []).map(plainText).join(n.type === 'tableCell' || n.type === 'tableHeader' ? '\n' : ''));
+export function formulaImport(json) {
+  if (json.type !== 'table') return json.content ? { ...json, content: json.content.map(formulaImport) } : json;
+  const [head, ...rows] = json.content || [];
+  if (!head || rows.some((r) => r.content?.[0]?.type === 'tableHeader') || (head.content || []).some((c) => c.type !== 'tableHeader')) return json;
+  const columns = new Set();
+  const cells = head.content.map((cell, col) => {
+    const header = parseHeader(plainText(cell).trim());
+    if (!header?.expr || header.expr.length > 500) return cell;
+    columns.add(col);
+    return { ...cell, attrs: { ...cell.attrs, obtFormula: header.expr }, content: [textParagraph(header.name)] };
+  });
+  if (!columns.size) return json;
+  return { ...json, content: [{ ...head, content: cells }, ...rows.map((row) => ({
+    ...row, content: row.content.map((cell, col) => (columns.has(col) ? { ...cell, content: [textParagraph('')] } : cell))
+  }))] };
 }
 
 // ---- what an export cannot keep (asked before download / named in the notice)

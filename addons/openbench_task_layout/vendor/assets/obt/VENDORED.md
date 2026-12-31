@@ -5,7 +5,7 @@
 `vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
 `entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`,
 `markdown.js`, `paste-guard.js`, `upload.js`, `concurrent-dupes.js`, `callout.js`, `callout-view.js`, `commands.js`, `toolbar.js`, `slash.js`, `ui.js`, `shortcuts.js`, `reference.js`, `blocks.js`, `science.js`,
-`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`, `formula-view.js`, `formula-ui.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
+`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`, `formula-view.js`, `formula-ui.js`, `formula-notes.js`, `formula-editor.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
 
     npm ci --ignore-scripts
     T=$(mktemp -d)
@@ -36,7 +36,7 @@ run the two esbuild commands and the generator, check `cmp $T/notes.js ../assets
 `cmp $T/convert.bundle.mjs ../../sync/convert.bundle.mjs`, and copy just the notices.
 
 `formula-ui.js` is the column-formula popover and hover of step tables. `evaluate.bundle.mjs` is the column-formula evaluator that Rails runs (`node`, 20 or newer). Its results are a frozen
-contract: `node test/formula_unit.mjs` (golden fixtures) must pass after every rebuild.
+contract: `node test/formula_unit.mjs` (golden fixtures) must pass after every rebuild. Notes formula columns: `formula-notes.js` (model, browser and sync server) and `formula-editor.js` (editor); `sync/test/formula_notes_convert.mjs` covers the stored HTML <-> Yjs side.
 
 Main inputs (all MIT, actively released): decimal.js 10.6.0 (formulas), Tiptap 3.35.1 (core, pm, starter-kit, extension-collaboration, -mention, suggestion, -table,
 -text-align, -text-style (TextStyleKit), -subscript, -superscript, -image, -link, -details, -bubble-menu, -floating-menu, html, markdown; -underline is listed directly because `markdown.js`

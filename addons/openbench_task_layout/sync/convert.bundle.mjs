@@ -4,8 +4,8 @@ var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __commonJS = (cb, mod) => function __require() {
-  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+var __commonJS = (cb, mod2) => function __require() {
+  return mod2 || (0, cb[__getOwnPropNames(cb)[0]])((mod2 = { exports: {} }).exports, mod2), mod2.exports;
 };
 var __copyProps = (to, from3, except, desc) => {
   if (from3 && typeof from3 === "object" || typeof from3 === "function") {
@@ -15,13 +15,13 @@ var __copyProps = (to, from3, except, desc) => {
   }
   return to;
 };
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+var __toESM = (mod2, isNodeMode, target) => (target = mod2 != null ? __create(__getProtoOf(mod2)) : {}, __copyProps(
   // If the importer is in node compatibility mode or this is not an ESM
   // file that has been converted to a CommonJS file using a Babel-
   // compatible transform (i.e. "__esModule" has not been set), then set
   // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
+  isNodeMode || !mod2 || !mod2.__esModule ? __defProp(target, "default", { value: mod2, enumerable: true }) : target,
+  mod2
 ));
 
 // node_modules/linkifyjs/dist/linkify.cjs
@@ -821,9 +821,9 @@ var require_linkify = __commonJS({
        */
       toFormattedString(options2) {
         const val = this.toString();
-        const truncate = options2.get("truncate", val, this);
+        const truncate2 = options2.get("truncate", val, this);
         const formatted = options2.get("format", val, this);
-        return truncate && formatted.length > truncate ? formatted.substring(0, truncate) + "\u2026" : formatted;
+        return truncate2 && formatted.length > truncate2 ? formatted.substring(0, truncate2) + "\u2026" : formatted;
       },
       /**
        *
@@ -1253,13 +1253,13 @@ var require_linkify = __commonJS({
       INIT.initialized = true;
       return INIT;
     }
-    function tokenize2(str) {
+    function tokenize3(str) {
       if (!INIT.initialized) {
         init();
       }
       return run2(INIT.parser.start, str, run$12(INIT.scanner.start, str));
     }
-    tokenize2.scan = run$12;
+    tokenize3.scan = run$12;
     function find2(str, type = null, opts = null) {
       if (type && typeof type === "object") {
         if (opts) {
@@ -1269,7 +1269,7 @@ var require_linkify = __commonJS({
         type = null;
       }
       const options2 = new Options(opts);
-      const tokens = tokenize2(str);
+      const tokens = tokenize3(str);
       const filtered = [];
       for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
@@ -1280,7 +1280,7 @@ var require_linkify = __commonJS({
       return filtered;
     }
     function test(str, type = null) {
-      const tokens = tokenize2(str);
+      const tokens = tokenize3(str);
       return tokens.length === 1 && tokens[0].isLink && (!type || tokens[0].t === type);
     }
     exports.MultiToken = MultiToken;
@@ -1299,7 +1299,7 @@ var require_linkify = __commonJS({
     exports.stringToArray = stringToArray;
     exports.test = test;
     exports.text = tk;
-    exports.tokenize = tokenize2;
+    exports.tokenize = tokenize3;
   }
 });
 
@@ -2084,9 +2084,9 @@ function replaceOuter($from, $to, slice2, depth) {
     return close(node, replaceThreeWay($from, start, end, $to, depth));
   }
 }
-function checkJoin(main, sub) {
-  if (!sub.type.compatibleContent(main.type))
-    throw new ReplaceError("Cannot join " + sub.type.name + " onto " + main.type.name);
+function checkJoin(main, sub2) {
+  if (!sub2.type.compatibleContent(main.type))
+    throw new ReplaceError("Cannot join " + sub2.type.name + " onto " + main.type.name);
 }
 function joinable($before, $after, depth) {
   let node = $before.node(depth);
@@ -2419,18 +2419,18 @@ var ResolvedPos = class _ResolvedPos {
   @internal
   */
   static resolveCached(doc3, pos) {
-    let cache = resolveCache.get(doc3);
-    if (cache) {
-      for (let i = 0; i < cache.elts.length; i++) {
-        let elt = cache.elts[i];
+    let cache2 = resolveCache.get(doc3);
+    if (cache2) {
+      for (let i = 0; i < cache2.elts.length; i++) {
+        let elt = cache2.elts[i];
         if (elt.pos == pos)
           return elt;
       }
     } else {
-      resolveCache.set(doc3, cache = new ResolveCache());
+      resolveCache.set(doc3, cache2 = new ResolveCache());
     }
-    let result = cache.elts[cache.i] = _ResolvedPos.resolve(doc3, pos);
-    cache.i = (cache.i + 1) % resolveCacheSize;
+    let result = cache2.elts[cache2.i] = _ResolvedPos.resolve(doc3, pos);
+    cache2.i = (cache2.i + 1) % resolveCacheSize;
     return result;
   }
 };
@@ -3189,16 +3189,16 @@ function parseNum(stream) {
   return result;
 }
 function parseExprRange(stream, expr) {
-  let min3 = parseNum(stream), max3 = min3;
+  let min4 = parseNum(stream), max4 = min4;
   if (stream.eat(",")) {
     if (stream.next != "}")
-      max3 = parseNum(stream);
+      max4 = parseNum(stream);
     else
-      max3 = -1;
+      max4 = -1;
   }
   if (!stream.eat("}"))
     stream.err("Unclosed braced range");
-  return { type: "range", min: min3, max: max3, expr };
+  return { type: "range", min: min4, max: max4, expr };
 }
 function resolveName(stream, name) {
   let types = stream.nodeTypes, type = types[name];
@@ -4485,10 +4485,10 @@ var DOMSerializer = class _DOMSerializer {
         while (keep < active.length)
           top = active.pop()[1];
         while (rendered < node.marks.length) {
-          let add = node.marks[rendered++];
-          let markDOM = this.serializeMark(add, node.isInline, options);
+          let add2 = node.marks[rendered++];
+          let markDOM = this.serializeMark(add2, node.isInline, options);
           if (markDOM) {
-            active.push([add, top]);
+            active.push([add2, top]);
             top.appendChild(markDOM.dom);
             top = markDOM.contentDOM || markDOM.dom;
           }
@@ -5960,11 +5960,11 @@ var Fitter = class {
         this.openFrontierNode(wrap2[i]);
     let slice2 = this.unplaced, fragment = parent ? parent.content : slice2.content;
     let openStart = slice2.openStart - sliceDepth;
-    let taken = 0, add = [];
+    let taken = 0, add2 = [];
     let { match, type } = this.frontier[frontierDepth];
     if (inject) {
       for (let i = 0; i < inject.childCount; i++)
-        add.push(inject.child(i));
+        add2.push(inject.child(i));
       match = match.matchFragment(inject);
     }
     let openEndCount = fragment.size + sliceDepth - (slice2.content.size - slice2.openEnd);
@@ -5975,17 +5975,17 @@ var Fitter = class {
       taken++;
       if (taken > 1 || openStart == 0 || next.content.size) {
         match = matches2;
-        add.push(closeNodeStart(next.mark(type.allowedMarks(next.marks)), taken == 1 ? openStart : 0, taken == fragment.childCount ? openEndCount : -1));
+        add2.push(closeNodeStart(next.mark(type.allowedMarks(next.marks)), taken == 1 ? openStart : 0, taken == fragment.childCount ? openEndCount : -1));
       }
     }
     let toEnd = taken == fragment.childCount;
     if (!toEnd)
       openEndCount = -1;
-    this.placed = addToFragment(this.placed, frontierDepth, Fragment.from(add));
+    this.placed = addToFragment(this.placed, frontierDepth, Fragment.from(add2));
     this.frontier[frontierDepth].match = match;
     if (toEnd && openEndCount < 0 && parent && parent.type == this.frontier[this.depth].type && this.frontier.length > 1)
       this.closeFrontierNode();
-    for (let i = 0, cur = add[add.length - 1]; cur && i < openEndCount; i++) {
+    for (let i = 0, cur = add2[add2.length - 1]; cur && i < openEndCount; i++) {
       this.frontier.push({ type: cur.type, match: cur.contentMatchAt(cur.childCount) });
       cur = cur.lastChild;
     }
@@ -6028,8 +6028,8 @@ var Fitter = class {
       this.placed = addToFragment(this.placed, close2.depth, close2.fit);
     $to = close2.move;
     for (let d = close2.depth + 1; d <= $to.depth; d++) {
-      let node = $to.node(d), add = node.type.contentMatch.fillBefore(node.content, true, $to.index(d));
-      this.openFrontierNode(node.type, node.attrs, add);
+      let node = $to.node(d), add2 = node.type.contentMatch.fillBefore(node.content, true, $to.index(d));
+      this.openFrontierNode(node.type, node.attrs, add2);
     }
     return $to;
   }
@@ -6041,9 +6041,9 @@ var Fitter = class {
   }
   closeFrontierNode() {
     let open = this.frontier.pop();
-    let add = open.match.fillBefore(Fragment.empty, true);
-    if (add.childCount)
-      this.placed = addToFragment(this.placed, this.frontier.length, add);
+    let add2 = open.match.fillBefore(Fragment.empty, true);
+    if (add2.childCount)
+      this.placed = addToFragment(this.placed, this.frontier.length, add2);
   }
 };
 function dropFromFragment(fragment, depth, count) {
@@ -6306,9 +6306,9 @@ Step.jsonID("docAttr", DocAttrStep);
 var TransformError = class extends Error {
 };
 TransformError = function TransformError2(message) {
-  let err = Error.call(this, message);
-  err.__proto__ = TransformError2.prototype;
-  return err;
+  let err2 = Error.call(this, message);
+  err2.__proto__ = TransformError2.prototype;
+  return err2;
 };
 TransformError.prototype = Object.create(Error.prototype);
 TransformError.prototype.constructor = TransformError;
@@ -7229,24 +7229,24 @@ var FieldDesc = class {
 };
 var baseFields = [
   new FieldDesc("doc", {
-    init(config) {
-      return config.doc || config.schema.topNodeType.createAndFill();
+    init(config2) {
+      return config2.doc || config2.schema.topNodeType.createAndFill();
     },
     apply(tr) {
       return tr.doc;
     }
   }),
   new FieldDesc("selection", {
-    init(config, instance) {
-      return config.selection || Selection.atStart(instance.doc);
+    init(config2, instance) {
+      return config2.selection || Selection.atStart(instance.doc);
     },
     apply(tr) {
       return tr.selection;
     }
   }),
   new FieldDesc("storedMarks", {
-    init(config) {
-      return config.storedMarks || null;
+    init(config2) {
+      return config2.storedMarks || null;
     },
     apply(tr, _marks, _old, state) {
       return state.selection.$cursor ? tr.storedMarks : null;
@@ -7282,8 +7282,8 @@ var EditorState = class _EditorState {
   /**
   @internal
   */
-  constructor(config) {
-    this.config = config;
+  constructor(config2) {
+    this.config = config2;
   }
   /**
   The schema of the state's document.
@@ -7374,11 +7374,11 @@ var EditorState = class _EditorState {
   /**
   Create a new state.
   */
-  static create(config) {
-    let $config = new Configuration(config.doc ? config.doc.type.schema : config.schema, config.plugins);
+  static create(config2) {
+    let $config = new Configuration(config2.doc ? config2.doc.type.schema : config2.schema, config2.plugins);
     let instance = new _EditorState($config);
     for (let i = 0; i < $config.fields.length; i++)
-      instance[$config.fields[i].name] = $config.fields[i].init(config, instance);
+      instance[$config.fields[i].name] = $config.fields[i].init(config2, instance);
     return instance;
   }
   /**
@@ -7389,12 +7389,12 @@ var EditorState = class _EditorState {
   [`init`](https://prosemirror.net/docs/ref/#state.StateField.init) method, passing in the new
   configuration object..
   */
-  reconfigure(config) {
-    let $config = new Configuration(this.schema, config.plugins);
+  reconfigure(config2) {
+    let $config = new Configuration(this.schema, config2.plugins);
     let fields = $config.fields, instance = new _EditorState($config);
     for (let i = 0; i < fields.length; i++) {
       let name = fields[i].name;
-      instance[name] = this.hasOwnProperty(name) ? this[name] : fields[i].init(config, instance);
+      instance[name] = this.hasOwnProperty(name) ? this[name] : fields[i].init(config2, instance);
     }
     return instance;
   }
@@ -7426,31 +7426,31 @@ var EditorState = class _EditorState {
   to deserialize the state of plugins, by associating plugin
   instances with the property names they use in the JSON object.
   */
-  static fromJSON(config, json2, pluginFields) {
+  static fromJSON(config2, json2, pluginFields) {
     if (!json2)
       throw new RangeError("Invalid input for EditorState.fromJSON");
-    if (!config.schema)
+    if (!config2.schema)
       throw new RangeError("Required config field 'schema' missing");
-    let $config = new Configuration(config.schema, config.plugins);
+    let $config = new Configuration(config2.schema, config2.plugins);
     let instance = new _EditorState($config);
     $config.fields.forEach((field) => {
       if (field.name == "doc") {
-        instance.doc = Node2.fromJSON(config.schema, json2.doc);
+        instance.doc = Node2.fromJSON(config2.schema, json2.doc);
       } else if (field.name == "selection") {
         instance.selection = Selection.fromJSON(instance.doc, json2.selection);
       } else if (field.name == "storedMarks") {
         if (json2.storedMarks)
-          instance.storedMarks = json2.storedMarks.map(config.schema.markFromJSON);
+          instance.storedMarks = json2.storedMarks.map(config2.schema.markFromJSON);
       } else {
         if (pluginFields)
           for (let prop in pluginFields) {
             let plugin = pluginFields[prop], state = plugin.spec.state;
             if (plugin.key == field.name && state && state.fromJSON && Object.prototype.hasOwnProperty.call(json2, prop)) {
-              instance[field.name] = state.fromJSON.call(plugin, config, json2[prop], instance);
+              instance[field.name] = state.fromJSON.call(plugin, config2, json2[prop], instance);
               return;
             }
           }
-        instance[field.name] = field.init(config, instance);
+        instance[field.name] = field.init(config2, instance);
       }
     });
     return instance;
@@ -10851,15 +10851,15 @@ function selectionFromDOM(view, domSel, origin = null) {
     }
   } else {
     if (domSel instanceof view.dom.ownerDocument.defaultView.Selection && domSel.rangeCount > 1) {
-      let min3 = head, max3 = head;
+      let min4 = head, max4 = head;
       for (let i = 0; i < domSel.rangeCount; i++) {
         let range = domSel.getRangeAt(i);
-        min3 = Math.min(min3, view.docView.posFromDOM(range.startContainer, range.startOffset, 1));
-        max3 = Math.max(max3, view.docView.posFromDOM(range.endContainer, range.endOffset, -1));
+        min4 = Math.min(min4, view.docView.posFromDOM(range.startContainer, range.startOffset, 1));
+        max4 = Math.max(max4, view.docView.posFromDOM(range.endContainer, range.endOffset, -1));
       }
-      if (min3 < 0)
+      if (min4 < 0)
         return null;
-      [anchor, head] = max3 == view.state.selection.anchor ? [max3, min3] : [min3, max3];
+      [anchor, head] = max4 == view.state.selection.anchor ? [max4, min4] : [min4, max4];
       $head = doc3.resolve(head);
     } else {
       anchor = view.docView.posFromDOM(domSel.anchorNode, domSel.anchorOffset, 1);
@@ -12689,8 +12689,8 @@ function readDOMChange(view, from3, to, selChange, typeOver, addedNodes) {
   from3 = $before.before(shared + 1);
   to = view.state.doc.resolve(to).after(shared + 1);
   let sel = view.state.selection;
-  let parse = parseBetween(view, from3, to, addedNodes);
-  let doc3 = view.state.doc, compare = doc3.slice(parse.from, parse.to);
+  let parse2 = parseBetween(view, from3, to, addedNodes);
+  let doc3 = view.state.doc, compare = doc3.slice(parse2.from, parse2.to);
   let preferredPos, preferredSide;
   if (view.input.lastKeyCode === 8 && Date.now() - 100 < view.input.lastKeyCodeTime) {
     preferredPos = view.state.selection.to;
@@ -12700,7 +12700,7 @@ function readDOMChange(view, from3, to, selChange, typeOver, addedNodes) {
     preferredSide = "start";
   }
   view.input.lastKeyCode = null;
-  let change = findDiff(compare.content, parse.doc.content, parse.from, preferredPos, preferredSide);
+  let change = findDiff(compare.content, parse2.doc.content, parse2.from, preferredPos, preferredSide);
   if (change)
     view.input.domChangeCount++;
   if ((ios && view.input.lastIOSEnter > Date.now() - 225 || android) && addedNodes.some((n) => isElt(n) && !isInline.test(n.nodeName)) && (!change || change.endA >= change.endB) && dispatchKey(view, "Enter")) {
@@ -12708,11 +12708,11 @@ function readDOMChange(view, from3, to, selChange, typeOver, addedNodes) {
     return;
   }
   if (!change) {
-    if (typeOver && sel instanceof TextSelection && !sel.empty && sel.$head.sameParent(sel.$anchor) && !view.composing && !(parse.sel && parse.sel.anchor != parse.sel.head)) {
+    if (typeOver && sel instanceof TextSelection && !sel.empty && sel.$head.sameParent(sel.$anchor) && !view.composing && !(parse2.sel && parse2.sel.anchor != parse2.sel.head)) {
       change = { start: sel.from, endA: sel.to, endB: sel.to };
     } else {
-      if (parse.sel) {
-        let sel2 = resolveSelection(view, view.state.doc, parse.sel);
+      if (parse2.sel) {
+        let sel2 = resolveSelection(view, view.state.doc, parse2.sel);
         if (sel2 && !sel2.eq(view.state.selection)) {
           let tr = view.state.tr.setSelection(sel2);
           if (compositionID)
@@ -12724,18 +12724,18 @@ function readDOMChange(view, from3, to, selChange, typeOver, addedNodes) {
     }
   }
   if (view.state.selection.from < view.state.selection.to && change.start == change.endB && view.state.selection instanceof TextSelection) {
-    if (change.start > view.state.selection.from && change.start <= view.state.selection.from + 2 && view.state.selection.from >= parse.from) {
+    if (change.start > view.state.selection.from && change.start <= view.state.selection.from + 2 && view.state.selection.from >= parse2.from) {
       change.start = view.state.selection.from;
-    } else if (change.endA < view.state.selection.to && change.endA >= view.state.selection.to - 2 && view.state.selection.to <= parse.to) {
+    } else if (change.endA < view.state.selection.to && change.endA >= view.state.selection.to - 2 && view.state.selection.to <= parse2.to) {
       change.endB += view.state.selection.to - change.endA;
       change.endA = view.state.selection.to;
     }
   }
-  let $from = parse.doc.resolveNoCache(change.start - parse.from);
-  let $to = parse.doc.resolveNoCache(change.endB - parse.from);
+  let $from = parse2.doc.resolveNoCache(change.start - parse2.from);
+  let $to = parse2.doc.resolveNoCache(change.endB - parse2.from);
   let $fromA = doc3.resolve(change.start);
   let inlineChange = $from.sameParent($to) && $from.parent.inlineContent && $fromA.end() >= change.endA;
-  if ((ios && view.input.lastIOSEnter > Date.now() - 225 && (!inlineChange || addedNodes.some((n) => n.nodeName == "DIV" || n.nodeName == "P")) || !inlineChange && looksLikeEnter(parse.doc, $from.pos, $to.pos)) && dispatchKey(view, "Enter")) {
+  if ((ios && view.input.lastIOSEnter > Date.now() - 225 && (!inlineChange || addedNodes.some((n) => n.nodeName == "DIV" || n.nodeName == "P")) || !inlineChange && looksLikeEnter(parse2.doc, $from.pos, $to.pos)) && dispatchKey(view, "Enter")) {
     view.input.lastIOSEnter = 0;
     return;
   }
@@ -12746,16 +12746,16 @@ function readDOMChange(view, from3, to, selChange, typeOver, addedNodes) {
   }
   if (chrome && change.endB == change.start)
     view.input.lastChromeDelete = Date.now();
-  if (android && !inlineChange && $from.start() != $to.start() && $to.parentOffset == 0 && $from.depth == $to.depth && parse.sel && parse.sel.anchor == parse.sel.head && parse.sel.head == change.endA) {
+  if (android && !inlineChange && $from.start() != $to.start() && $to.parentOffset == 0 && $from.depth == $to.depth && parse2.sel && parse2.sel.anchor == parse2.sel.head && parse2.sel.head == change.endA) {
     change.endB -= 2;
-    $to = parse.doc.resolveNoCache(change.endB - parse.from);
+    $to = parse2.doc.resolveNoCache(change.endB - parse2.from);
     setTimeout(() => dispatchKey(view, "Enter"), 20);
   }
   let chFrom = change.start, chTo = change.endA;
   let mkTr = (base2) => {
-    let tr = base2 || view.state.tr.replace(chFrom, chTo, parse.doc.slice(change.start - parse.from, change.endB - parse.from));
-    if (parse.sel) {
-      let sel2 = resolveSelection(view, tr.doc, parse.sel);
+    let tr = base2 || view.state.tr.replace(chFrom, chTo, parse2.doc.slice(change.start - parse2.from, change.endB - parse2.from));
+    if (parse2.sel) {
+      let sel2 = resolveSelection(view, tr.doc, parse2.sel);
       if (sel2 && !(chrome && view.composing && sel2.empty && (change.start != change.endB || view.input.lastChromeDelete < Date.now() - 100) && (sel2.head == chFrom || sel2.head == tr.mapping.map(chTo) - 1)))
         tr.setSelection(sel2);
     }
@@ -13624,13 +13624,13 @@ function selectionContextChanged(sel1, sel2) {
 }
 function buildNodeViews(view) {
   let result = /* @__PURE__ */ Object.create(null);
-  function add(obj) {
+  function add2(obj) {
     for (let prop in obj)
       if (!Object.prototype.hasOwnProperty.call(result, prop))
         result[prop] = obj[prop];
   }
-  view.someProp("nodeViews", add);
-  view.someProp("markViews", add);
+  view.someProp("nodeViews", add2);
+  view.someProp("markViews", add2);
   return result;
 }
 function changedNodeViews(a, b) {
@@ -13764,22 +13764,22 @@ function normalizeKeyName(name) {
     result = " ";
   let alt, ctrl, shift3, meta;
   for (let i = 0; i < parts.length - 1; i++) {
-    let mod = parts[i];
-    if (/^(cmd|meta|m)$/i.test(mod))
+    let mod2 = parts[i];
+    if (/^(cmd|meta|m)$/i.test(mod2))
       meta = true;
-    else if (/^a(lt)?$/i.test(mod))
+    else if (/^a(lt)?$/i.test(mod2))
       alt = true;
-    else if (/^(c|ctrl|control)$/i.test(mod))
+    else if (/^(c|ctrl|control)$/i.test(mod2))
       ctrl = true;
-    else if (/^s(hift)?$/i.test(mod))
+    else if (/^s(hift)?$/i.test(mod2))
       shift3 = true;
-    else if (/^mod$/i.test(mod)) {
+    else if (/^mod$/i.test(mod2)) {
       if (mac4)
         meta = true;
       else
         ctrl = true;
     } else
-      throw new Error("Unrecognized modifier name: " + mod);
+      throw new Error("Unrecognized modifier name: " + mod2);
   }
   if (alt)
     result = "Alt-" + result;
@@ -14340,10 +14340,10 @@ function closeHistory(tr) {
 }
 var historyKey = new PluginKey("history");
 var closeHistoryKey = new PluginKey("closeHistory");
-function history(config = {}) {
-  config = {
-    depth: config.depth || 100,
-    newGroupDelay: config.newGroupDelay || 500
+function history(config2 = {}) {
+  config2 = {
+    depth: config2.depth || 100,
+    newGroupDelay: config2.newGroupDelay || 500
   };
   return new Plugin({
     key: historyKey,
@@ -14352,10 +14352,10 @@ function history(config = {}) {
         return new HistoryState(Branch.empty, Branch.empty, null, 0, -1);
       },
       apply(tr, hist, state) {
-        return applyTransaction(hist, state, tr, config);
+        return applyTransaction(hist, state, tr, config2);
       }
     },
-    config,
+    config: config2,
     props: {
       handleDOMEvents: {
         beforeinput(view, e) {
@@ -14392,8 +14392,8 @@ function isHistoryTransaction(tr) {
 }
 
 // node_modules/@tiptap/core/dist/index.js
-function createChainableState(config) {
-  const { state, transaction } = config;
+function createChainableState(config2) {
+  const { state, transaction } = config2;
   let { selection } = transaction;
   let { doc: doc3 } = transaction;
   let { storedMarks } = transaction;
@@ -14777,8 +14777,8 @@ var first = (commands) => (props) => {
 function isTextSelection(value) {
   return value instanceof TextSelection;
 }
-function minMax(value = 0, min3 = 0, max3 = 0) {
-  return Math.min(Math.max(value, min3), max3);
+function minMax(value = 0, min4 = 0, max4 = 0) {
+  return Math.min(Math.max(value, min4), max4);
 }
 function resolveFocusPosition(doc3, position = null) {
   if (!position) return null;
@@ -15119,15 +15119,15 @@ function normalizeKeyName2(name) {
   let shift3;
   let meta;
   for (let i = 0; i < parts.length - 1; i += 1) {
-    const mod = parts[i];
-    if (/^(cmd|meta|m)$/i.test(mod)) meta = true;
-    else if (/^a(lt)?$/i.test(mod)) alt = true;
-    else if (/^(c|ctrl|control)$/i.test(mod)) ctrl = true;
-    else if (/^s(hift)?$/i.test(mod)) shift3 = true;
-    else if (/^mod$/i.test(mod)) {
+    const mod2 = parts[i];
+    if (/^(cmd|meta|m)$/i.test(mod2)) meta = true;
+    else if (/^a(lt)?$/i.test(mod2)) alt = true;
+    else if (/^(c|ctrl|control)$/i.test(mod2)) ctrl = true;
+    else if (/^s(hift)?$/i.test(mod2)) shift3 = true;
+    else if (/^mod$/i.test(mod2)) {
       if (isiOS() || isMacOS()) meta = true;
       else ctrl = true;
-    } else throw new Error(`Unrecognized modifier name: ${mod}`);
+    } else throw new Error(`Unrecognized modifier name: ${mod2}`);
   }
   if (alt) result = `Alt-${result}`;
   if (ctrl) result = `Ctrl-${result}`;
@@ -15181,7 +15181,7 @@ function isNodeActive(state, typeOrName, attributes = {}) {
     return type.name === nodeRange.node.type.name;
   }).filter((nodeRange) => objectIncludes(nodeRange.node.attrs, attributes, { strict: false }));
   if (empty2) return !!matchedNodeRanges.length;
-  return matchedNodeRanges.reduce((sum, nodeRange) => sum + nodeRange.to - nodeRange.from, 0) >= selectionRange;
+  return matchedNodeRanges.reduce((sum2, nodeRange) => sum2 + nodeRange.to - nodeRange.from, 0) >= selectionRange;
 }
 var lift$1 = (typeOrName, attributes = {}) => ({ state, dispatch }) => {
   if (!isNodeActive(state, getNodeType(typeOrName, state.schema), attributes)) return false;
@@ -15429,30 +15429,30 @@ function structuralFields(spec, fields, path) {
     return [[name, value]];
   }));
 }
-function mergeType(name, local, external, fields) {
+function mergeType(name, local, external2, fields) {
   return {
     ...Object.fromEntries(Object.entries(local).filter(([key]) => key !== "attrs" && !Object.hasOwn(fields, key))),
-    ...structuralFields(external, fields, name),
-    attrs: external.attrs
+    ...structuralFields(external2, fields, name),
+    attrs: external2.attrs
   };
 }
-function checkTypes(local, external, kind) {
-  for (const name of Object.keys(external)) if (!Object.hasOwn(local, name)) throw new RangeError(`schemaSpec requires a local ${kind} extension named '${name}'`);
-  for (const name of Object.keys(local)) if (!Object.hasOwn(external, name)) throw new RangeError(`Local ${kind} extension '${name}' is not in schemaSpec`);
+function checkTypes(local, external2, kind) {
+  for (const name of Object.keys(external2)) if (!Object.hasOwn(local, name)) throw new RangeError(`schemaSpec requires a local ${kind} extension named '${name}'`);
+  for (const name of Object.keys(local)) if (!Object.hasOwn(external2, name)) throw new RangeError(`Local ${kind} extension '${name}' is not in schemaSpec`);
 }
-function mergeSchemaSpec(local, external) {
-  checkTypes(local.nodes, external.nodes, "node");
-  checkTypes(local.marks, external.marks, "mark");
-  let nodes = external.spec.nodes;
-  let marks = external.spec.marks;
-  external.spec.nodes.forEach((name, spec) => {
+function mergeSchemaSpec(local, external2) {
+  checkTypes(local.nodes, external2.nodes, "node");
+  checkTypes(local.marks, external2.marks, "mark");
+  let nodes = external2.spec.nodes;
+  let marks = external2.spec.marks;
+  external2.spec.nodes.forEach((name, spec) => {
     nodes = nodes.update(name, mergeType(name, local.nodes[name], spec, nodeSchemaFields));
   });
-  external.spec.marks.forEach((name, spec) => {
+  external2.spec.marks.forEach((name, spec) => {
     marks = marks.update(name, mergeType(name, local.marks[name], spec, markSchemaFields));
   });
   return {
-    topNode: external.topNodeType.name,
+    topNode: external2.topNodeType.name,
     nodes,
     marks
   };
@@ -15767,9 +15767,9 @@ function getSchemaByResolvedExtensions(extensions, editor, schemaSpec) {
   if (schemaSpec === void 0) return new Schema(getSchemaSpecByResolvedExtensions(extensions, editor));
   const duplicates = findDuplicates(extensions.filter((extension) => extension.type !== "extension").map((extension) => extension.name));
   if (duplicates.length) throw new RangeError(`Duplicate local schema types: ${duplicates.join(", ")}`);
-  const external = new Schema(schemaSpec);
-  const local = getSchemaSpecByResolvedExtensions(extensions, editor, getSchemaAttributes(getAttributesFromExtensions(extensions), external));
-  return new Schema(mergeSchemaSpec(local, external));
+  const external2 = new Schema(schemaSpec);
+  const local = getSchemaSpecByResolvedExtensions(extensions, editor, getSchemaAttributes(getAttributesFromExtensions(extensions), external2));
+  return new Schema(mergeSchemaSpec(local, external2));
 }
 function sortExtensions(extensions) {
   const defaultPriority = 100;
@@ -15983,11 +15983,11 @@ function isMarkActive(state, typeOrName, attributes = {}) {
   const matchedRange = markRanges.filter((markRange) => {
     if (!type) return true;
     return type.name === markRange.mark.type.name;
-  }).filter((markRange) => objectIncludes(markRange.mark.attrs, attributes, { strict: false })).reduce((sum, markRange) => sum + markRange.to - markRange.from, 0);
+  }).filter((markRange) => objectIncludes(markRange.mark.attrs, attributes, { strict: false })).reduce((sum2, markRange) => sum2 + markRange.to - markRange.from, 0);
   const excludedRange = markRanges.filter((markRange) => {
     if (!type) return true;
     return markRange.mark.type !== type && markRange.mark.type.excludes(type);
-  }).reduce((sum, markRange) => sum + markRange.to - markRange.from, 0);
+  }).reduce((sum2, markRange) => sum2 + markRange.to - markRange.from, 0);
   return (matchedRange > 0 ? matchedRange + excludedRange : matchedRange) >= selectionRange;
 }
 function isActive(state, name, attributes = {}) {
@@ -17585,15 +17585,15 @@ function parseContinuation(mainContent, nestedContent, lexer) {
     nestedContent: lines.slice(continuationLength).join("\n")
   };
 }
-function parseIndentedBlocks(src, config, lexer) {
+function parseIndentedBlocks(src, config2, lexer) {
   const lines = src.split("\n");
   const items = [];
   let totalRaw = "";
   let i = 0;
-  const baseIndentSize = config.baseIndentSize || 2;
+  const baseIndentSize = config2.baseIndentSize || 2;
   while (i < lines.length) {
     const currentLine = lines[i];
-    const itemMatch = currentLine.match(config.itemPattern);
+    const itemMatch = currentLine.match(config2.itemPattern);
     if (!itemMatch) {
       if (items.length > 0) break;
       else if (currentLine.trim() === "") {
@@ -17603,7 +17603,7 @@ function parseIndentedBlocks(src, config, lexer) {
         continue;
       } else return;
     }
-    const itemData = config.extractItemData(itemMatch);
+    const itemData = config2.extractItemData(itemMatch);
     const { indentLevel, mainContent } = itemData;
     totalRaw = `${totalRaw}${currentLine}
 `;
@@ -17638,11 +17638,11 @@ function parseIndentedBlocks(src, config, lexer) {
       itemData.mainContent = continuation.mainContent;
       const dedentedNested = continuation.nestedContent;
       if (dedentedNested.trim()) {
-        if (config.customNestedParser) nestedTokens = config.customNestedParser(dedentedNested);
+        if (config2.customNestedParser) nestedTokens = config2.customNestedParser(dedentedNested);
         else nestedTokens = lexer.blockTokens(dedentedNested);
       }
     }
-    const token = config.createToken(itemData, nestedTokens);
+    const token = config2.createToken(itemData, nestedTokens);
     items.push(token);
   }
   if (items.length === 0) return;
@@ -17719,11 +17719,11 @@ function updateMarkViewAttributes(checkMark, editor, attrs = {}) {
   if (tr.docChanged) editor.view.dispatch(tr);
 }
 var InputRule = class {
-  constructor(config) {
+  constructor(config2) {
     var _config$undoable;
-    this.find = config.find;
-    this.handler = config.handler;
-    this.undoable = (_config$undoable = config.undoable) !== null && _config$undoable !== void 0 ? _config$undoable : true;
+    this.find = config2.find;
+    this.handler = config2.handler;
+    this.undoable = (_config$undoable = config2.undoable) !== null && _config$undoable !== void 0 ? _config$undoable : true;
   }
 };
 var inputRuleMatcherHandler = (text, find2) => {
@@ -17740,8 +17740,8 @@ var inputRuleMatcherHandler = (text, find2) => {
   }
   return result;
 };
-function createRuleTransaction(config) {
-  const { editor, from: from3, to, text, insertText } = config;
+function createRuleTransaction(config2) {
+  const { editor, from: from3, to, text, insertText } = config2;
   if (!insertText) return {
     inputTransaction: null,
     tr: editor.view.state.tr
@@ -17756,8 +17756,8 @@ function createRuleTransaction(config) {
     }).tr
   };
 }
-function applyRule(config) {
-  const { editor, from: from3, to, text, rule, match, plugin, insertText } = config;
+function applyRule(config2) {
+  const { editor, from: from3, to, text, rule, match, plugin, insertText } = config2;
   const { view } = editor;
   const { inputTransaction, tr } = createRuleTransaction({
     editor,
@@ -17808,9 +17808,9 @@ function matchesDocument($from, match, text) {
   const matchStartOffset = $from.parentOffset - matchedDocLength;
   return matchStartOffset >= 0 && $from.parent.textBetween(matchStartOffset, $from.parentOffset) === match[0].slice(0, matchedDocLength);
 }
-function run$1(config) {
+function run$1(config2) {
   var _ref;
-  const { editor, from: from3, to, text, rules, plugin, insertText } = config;
+  const { editor, from: from3, to, text, rules, plugin, insertText } = config2;
   const { view } = editor;
   if (view.composing) return false;
   const $from = view.state.doc.resolve(from3);
@@ -17915,7 +17915,7 @@ function inputRulesPlugin(props) {
   return plugin;
 }
 var Extendable = class {
-  constructor(config = {}) {
+  constructor(config2 = {}) {
     this.type = "extendable";
     this.parent = null;
     this.child = null;
@@ -17923,7 +17923,7 @@ var Extendable = class {
     this.config = { name: this.name };
     this.config = {
       ...this.config,
-      ...config
+      ...config2
     };
     this.name = this.config.name;
   }
@@ -17968,8 +17968,8 @@ var Mark2 = class Mark3 extends Extendable {
   * Create a new Mark instance
   * @param config - Mark configuration object or a function that returns a configuration object
   */
-  static create(config = {}) {
-    const resolvedConfig = typeof config === "function" ? config() : config;
+  static create(config2 = {}) {
+    const resolvedConfig = typeof config2 === "function" ? config2() : config2;
     return new Mark3(resolvedConfig);
   }
   static handleExit({ editor, mark }) {
@@ -17995,9 +17995,9 @@ var Mark2 = class Mark3 extends Extendable {
   }
 };
 var PasteRule = class {
-  constructor(config) {
-    this.find = config.find;
-    this.handler = config.handler;
+  constructor(config2) {
+    this.find = config2.find;
+    this.handler = config2.handler;
   }
 };
 var pasteRuleMatcherHandler = (text, find2, event) => {
@@ -18016,8 +18016,8 @@ var pasteRuleMatcherHandler = (text, find2, event) => {
     return result;
   });
 };
-function run(config) {
-  const { editor, state, from: from3, to, rule, pasteEvent, dropEvent } = config;
+function run(config2) {
+  const { editor, state, from: from3, to, rule, pasteEvent, dropEvent } = config2;
   const { commands, chain, can } = new CommandManager({
     editor,
     state
@@ -18511,8 +18511,8 @@ var Extension = class Extension2 extends Extendable {
   * Create a new Extension instance
   * @param config - Extension configuration object or a function that returns a configuration object
   */
-  static create(config = {}) {
-    const resolvedConfig = typeof config === "function" ? config() : config;
+  static create(config2 = {}) {
+    const resolvedConfig = typeof config2 === "function" ? config2() : config2;
     return new Extension2(resolvedConfig);
   }
   configure(options) {
@@ -18833,11 +18833,11 @@ var TextDirection = Extension.create({
     })];
   }
 });
-function markInputRule(config) {
+function markInputRule(config2) {
   return new InputRule({
-    find: config.find,
+    find: config2.find,
     handler: ({ state, range, match }) => {
-      const attributes = callOrReturn(config.getAttributes, void 0, match);
+      const attributes = callOrReturn(config2.getAttributes, void 0, match);
       if (attributes === false || attributes === null) return null;
       const { tr } = state;
       const captureGroup = match[match.length - 1];
@@ -18847,27 +18847,27 @@ function markInputRule(config) {
         const textStart = range.from + fullMatch.indexOf(captureGroup);
         const textEnd = textStart + captureGroup.length;
         if (getMarksBetween(range.from, range.to, state.doc).filter((item) => {
-          return item.mark.type.excluded.find((type) => type === config.type && type !== item.mark.type);
+          return item.mark.type.excluded.find((type) => type === config2.type && type !== item.mark.type);
         }).filter((item) => item.to > textStart).length) return null;
         if (textEnd < range.to) tr.delete(textEnd, range.to);
         if (textStart > range.from) tr.delete(range.from + startSpaces, textStart);
         const markEnd = range.from + startSpaces + captureGroup.length;
-        tr.addMark(range.from + startSpaces, markEnd, config.type.create(attributes || {}));
-        tr.removeStoredMark(config.type);
+        tr.addMark(range.from + startSpaces, markEnd, config2.type.create(attributes || {}));
+        tr.removeStoredMark(config2.type);
       }
     },
-    undoable: config.undoable
+    undoable: config2.undoable
   });
 }
-function nodeInputRule(config) {
+function nodeInputRule(config2) {
   return new InputRule({
-    find: config.find,
+    find: config2.find,
     handler: ({ state, range, match }) => {
-      const attributes = callOrReturn(config.getAttributes, void 0, match) || {};
+      const attributes = callOrReturn(config2.getAttributes, void 0, match) || {};
       const { tr } = state;
       const start = range.from;
       let end = range.to;
-      const newNode = config.type.create(attributes);
+      const newNode = config2.type.create(attributes);
       if (match[1]) {
         let matchStart = start + match[0].lastIndexOf(match[1]);
         if (matchStart > end) matchStart = end;
@@ -18878,53 +18878,53 @@ function nodeInputRule(config) {
         }
         tr.replaceWith(matchStart, end, newNode);
       } else if (match[0]) {
-        const insertionStart = config.type.isInline ? start : start - 1;
-        tr.insert(insertionStart, config.type.create(attributes)).delete(tr.mapping.map(start), tr.mapping.map(end));
+        const insertionStart = config2.type.isInline ? start : start - 1;
+        tr.insert(insertionStart, config2.type.create(attributes)).delete(tr.mapping.map(start), tr.mapping.map(end));
       }
       tr.scrollIntoView();
     },
-    undoable: config.undoable
+    undoable: config2.undoable
   });
 }
-function textblockTypeInputRule(config) {
+function textblockTypeInputRule(config2) {
   return new InputRule({
-    find: config.find,
+    find: config2.find,
     handler: ({ state, range, match }) => {
       const $start = state.doc.resolve(range.from);
-      const attributes = callOrReturn(config.getAttributes, void 0, match) || {};
-      if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), config.type)) return null;
-      state.tr.delete(range.from, range.to).setBlockType(range.from, range.from, config.type, attributes);
+      const attributes = callOrReturn(config2.getAttributes, void 0, match) || {};
+      if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), config2.type)) return null;
+      state.tr.delete(range.from, range.to).setBlockType(range.from, range.from, config2.type, attributes);
     },
-    undoable: config.undoable
+    undoable: config2.undoable
   });
 }
-function wrappingInputRule(config) {
+function wrappingInputRule(config2) {
   return new InputRule({
-    find: config.find,
+    find: config2.find,
     handler: ({ state, range, match, chain }) => {
-      const attributes = callOrReturn(config.getAttributes, void 0, match) || {};
+      const attributes = callOrReturn(config2.getAttributes, void 0, match) || {};
       const tr = state.tr.delete(range.from, range.to);
       const blockRange = tr.doc.resolve(range.from).blockRange();
-      const wrapping = blockRange && findWrapping(blockRange, config.type, attributes);
+      const wrapping = blockRange && findWrapping(blockRange, config2.type, attributes);
       if (!wrapping) return null;
       tr.wrap(blockRange, wrapping);
-      if (config.keepMarks && config.editor) {
+      if (config2.keepMarks && config2.editor) {
         const { selection, storedMarks } = state;
-        const { splittableMarks } = config.editor.extensionManager;
+        const { splittableMarks } = config2.editor.extensionManager;
         const marks = storedMarks || selection.$to.parentOffset && selection.$from.marks();
         if (marks) {
           const filteredMarks = marks.filter((mark) => splittableMarks.includes(mark.type.name));
           tr.ensureMarks(filteredMarks);
         }
       }
-      if (config.keepAttributes) {
-        const nodeType = config.type.name === "bulletList" || config.type.name === "orderedList" ? "listItem" : "taskList";
+      if (config2.keepAttributes) {
+        const nodeType = config2.type.name === "bulletList" || config2.type.name === "orderedList" ? "listItem" : "taskList";
         chain().updateAttributes(nodeType, attributes).run();
       }
       const before = tr.doc.resolve(range.from - 1).nodeBefore;
-      if (before && before.type === config.type && canJoin(tr.doc, range.from - 1) && (!config.joinPredicate || config.joinPredicate(match, before))) tr.join(range.from - 1);
+      if (before && before.type === config2.type && canJoin(tr.doc, range.from - 1) && (!config2.joinPredicate || config2.joinPredicate(match, before))) tr.join(range.from - 1);
     },
-    undoable: config.undoable
+    undoable: config2.undoable
   });
 }
 var isTouchEvent = (e) => {
@@ -19389,8 +19389,8 @@ var Node3 = class Node4 extends Extendable {
   * Create a new Node instance
   * @param config - Node configuration object or a function that returns a configuration object
   */
-  static create(config = {}) {
-    const resolvedConfig = typeof config === "function" ? config() : config;
+  static create(config2 = {}) {
+    const resolvedConfig = typeof config2 === "function" ? config2() : config2;
     return new Node4(resolvedConfig);
   }
   configure(options) {
@@ -19401,11 +19401,11 @@ var Node3 = class Node4 extends Extendable {
     return super.extend(resolvedConfig);
   }
 };
-function markPasteRule(config) {
+function markPasteRule(config2) {
   return new PasteRule({
-    find: config.find,
+    find: config2.find,
     handler: ({ state, range, match, pasteEvent }) => {
-      const attributes = callOrReturn(config.getAttributes, void 0, match, pasteEvent);
+      const attributes = callOrReturn(config2.getAttributes, void 0, match, pasteEvent);
       if (attributes === false || attributes === null) return null;
       const { tr } = state;
       const captureGroup = match[match.length - 1];
@@ -19416,13 +19416,13 @@ function markPasteRule(config) {
         const textStart = range.from + fullMatch.indexOf(captureGroup);
         const textEnd = textStart + captureGroup.length;
         if (getMarksBetween(range.from, range.to, state.doc).filter((item) => {
-          return item.mark.type.excluded.find((type) => type === config.type && type !== item.mark.type);
+          return item.mark.type.excluded.find((type) => type === config2.type && type !== item.mark.type);
         }).filter((item) => item.to > textStart).length) return null;
         if (textEnd < range.to) tr.delete(textEnd, range.to);
         if (textStart > range.from) tr.delete(range.from + startSpaces, textStart);
         markEnd = range.from + startSpaces + captureGroup.length;
-        tr.addMark(range.from + startSpaces, markEnd, config.type.create(attributes || {}));
-        if (!(match.index !== void 0 && match.input !== void 0 && match.index + match[0].length >= match.input.length)) tr.removeStoredMark(config.type);
+        tr.addMark(range.from + startSpaces, markEnd, config2.type.create(attributes || {}));
+        if (!(match.index !== void 0 && match.input !== void 0 && match.index + match[0].length >= match.input.length)) tr.removeStoredMark(config2.type);
       }
     }
   });
@@ -20302,23 +20302,23 @@ function prosemirrorJSONToYXmlFragment(schema2, state, xmlFragment) {
 var readFromCache;
 var addToCache;
 if (typeof WeakMap != "undefined") {
-  let cache = /* @__PURE__ */ new WeakMap();
-  readFromCache = (key) => cache.get(key);
+  let cache2 = /* @__PURE__ */ new WeakMap();
+  readFromCache = (key) => cache2.get(key);
   addToCache = (key, value) => {
-    cache.set(key, value);
+    cache2.set(key, value);
     return value;
   };
 } else {
-  const cache = [];
+  const cache2 = [];
   const cacheSize = 10;
   let cachePos = 0;
   readFromCache = (key) => {
-    for (let i = 0; i < cache.length; i += 2) if (cache[i] == key) return cache[i + 1];
+    for (let i = 0; i < cache2.length; i += 2) if (cache2[i] == key) return cache2[i + 1];
   };
   addToCache = (key, value) => {
     if (cachePos == cacheSize) cachePos = 0;
-    cache[cachePos++] = key;
-    return cache[cachePos++] = value;
+    cache2[cachePos++] = key;
+    return cache2[cachePos++] = value;
   };
 }
 var TableMap = class {
@@ -20907,12 +20907,12 @@ function fixTable(state, table, tablePos, tr) {
   for (let i = 0, pos = tablePos + 1; i < map2.height; i++) {
     const row = table.child(i);
     const end = pos + row.nodeSize;
-    const add = mustAdd[i];
-    if (add > 0) {
+    const add2 = mustAdd[i];
+    if (add2 > 0) {
       let role = "cell";
       if (row.firstChild) role = row.firstChild.type.spec.tableRole;
       const nodes = [];
-      for (let j = 0; j < add; j++) {
+      for (let j = 0; j < add2; j++) {
         const node = tableNodeTypes(state.schema)[role].createAndFill();
         if (node) nodes.push(node);
       }
@@ -21471,10 +21471,10 @@ function growTable(tr, map2, table, start, width, height, mapFrom) {
     const rowNode = table.child(row);
     rowEnd += rowNode.nodeSize;
     const cells = [];
-    let add;
-    if (rowNode.lastChild == null || rowNode.lastChild.type == types.cell) add = empty2 || (empty2 = types.cell.createAndFill());
-    else add = emptyHead || (emptyHead = types.header_cell.createAndFill());
-    for (let i = map2.width; i < width; i++) cells.push(add);
+    let add2;
+    if (rowNode.lastChild == null || rowNode.lastChild.type == types.cell) add2 = empty2 || (empty2 = types.cell.createAndFill());
+    else add2 = emptyHead || (emptyHead = types.header_cell.createAndFill());
+    for (let i = map2.width; i < width; i++) cells.push(add2);
     tr.insert(tr.mapping.slice(mapFrom).map(rowEnd - 1 + start), cells);
   }
   if (height > map2.height) {
@@ -22040,38 +22040,38 @@ function flattenFragmentChildren(children) {
     return [child];
   });
 }
-function render(tag, attributes) {
-  if (tag === "slot") return 0;
-  if (tag instanceof Function) {
-    const result = tag(attributes);
+function render(tag2, attributes) {
+  if (tag2 === "slot") return 0;
+  if (tag2 instanceof Function) {
+    const result = tag2(attributes);
     if (Array.isArray(result) && !isJSXElement(result) && !jsxFragments.has(result)) return createJSXElement(result);
     return result;
   }
   const { children, ...rest } = attributes !== null && attributes !== void 0 ? attributes : {};
-  if (tag === "svg") throw new Error("SVG elements are not supported in the JSX syntax, use the array syntax instead");
+  if (tag2 === "svg") throw new Error("SVG elements are not supported in the JSX syntax, use the array syntax instead");
   if (Array.isArray(children)) {
     if (isJSXElement(children)) return createJSXElement([
-      tag,
+      tag2,
       rest,
       children
     ]);
-    if (children.length === 0) return createJSXElement([tag, rest]);
+    if (children.length === 0) return createJSXElement([tag2, rest]);
     const flattenedChildren = flattenFragmentChildren(children);
-    if (flattenedChildren.length === 0) return createJSXElement([tag, rest]);
+    if (flattenedChildren.length === 0) return createJSXElement([tag2, rest]);
     return createJSXElement([
-      tag,
+      tag2,
       rest,
       ...flattenedChildren
     ]);
   }
   if (children !== void 0 && children !== null) return createJSXElement([
-    tag,
+    tag2,
     rest,
     children
   ]);
-  return createJSXElement([tag, rest]);
+  return createJSXElement([tag2, rest]);
 }
-var h = (tag, attributes) => render(tag, attributes);
+var h = (tag2, attributes) => render(tag2, attributes);
 
 // node_modules/@tiptap/extension-blockquote/dist/index.js
 var handleBackspace = (editor, type) => {
@@ -23046,14 +23046,14 @@ function getMarkdownLinkAttributes(match) {
     title: (_match$data$title = (_match$data2 = match.data) === null || _match$data2 === void 0 ? void 0 : _match$data2.title) !== null && _match$data$title !== void 0 ? _match$data$title : null
   };
 }
-function markdownLinkInputRule(config) {
+function markdownLinkInputRule(config2) {
   const rule = markInputRule({
     find: (text) => {
       const match = MARKDOWN_LINK_INPUT_REGEX.exec(text);
-      if (!match || !isConvertibleLink(text, match, config.isAllowedHref)) return null;
+      if (!match || !isConvertibleLink(text, match, config2.isAllowedHref)) return null;
       return toRuleMatch(match);
     },
-    type: config.type,
+    type: config2.type,
     getAttributes: getMarkdownLinkAttributes
   });
   return new InputRule({
@@ -23065,16 +23065,16 @@ function markdownLinkInputRule(config) {
     }
   });
 }
-function markdownLinkPasteRule(config) {
+function markdownLinkPasteRule(config2) {
   const rule = markPasteRule({
     find: (text) => {
       var _config$findPlainUrls, _config$findPlainUrls2;
       const markdownMatches = [];
-      for (const match of text.matchAll(MARKDOWN_LINK_PASTE_REGEX)) if (isConvertibleLink(text, match, config.isAllowedHref)) markdownMatches.push(toRuleMatch(match));
-      const plainUrlMatches = ((_config$findPlainUrls = (_config$findPlainUrls2 = config.findPlainUrls) === null || _config$findPlainUrls2 === void 0 ? void 0 : _config$findPlainUrls2.call(config, text)) !== null && _config$findPlainUrls !== void 0 ? _config$findPlainUrls : []).filter((urlMatch) => !markdownMatches.some((markdownMatch) => matchesOverlap(markdownMatch, urlMatch)));
+      for (const match of text.matchAll(MARKDOWN_LINK_PASTE_REGEX)) if (isConvertibleLink(text, match, config2.isAllowedHref)) markdownMatches.push(toRuleMatch(match));
+      const plainUrlMatches = ((_config$findPlainUrls = (_config$findPlainUrls2 = config2.findPlainUrls) === null || _config$findPlainUrls2 === void 0 ? void 0 : _config$findPlainUrls2.call(config2, text)) !== null && _config$findPlainUrls !== void 0 ? _config$findPlainUrls : []).filter((urlMatch) => !markdownMatches.some((markdownMatch) => matchesOverlap(markdownMatch, urlMatch)));
       return [...markdownMatches, ...plainUrlMatches];
     },
-    type: config.type,
+    type: config2.type,
     getAttributes: getMarkdownLinkAttributes
   });
   return new PasteRule({
@@ -24113,10 +24113,10 @@ function parseListItems(items, helpers) {
   });
 }
 var ORDERED_LIST_SCAN_WINDOW = 64;
-function takeLines(source, max3) {
+function takeLines(source, max4) {
   const lines = [];
   let start = 0;
-  while (lines.length < max3) {
+  while (lines.length < max4) {
     const lineEnd = source.indexOf("\n", start);
     if (lineEnd === -1) {
       lines.push(source.slice(start));
@@ -26136,7 +26136,7 @@ function renderTableToMarkdown(node, h2, options = {}) {
     });
     rows.push(cells);
   });
-  const columnCount = rows.reduce((max3, r) => Math.max(max3, r.length), 0);
+  const columnCount = rows.reduce((max4, r) => Math.max(max4, r.length), 0);
   if (columnCount === 0) return "";
   const colWidths = Array.from({ length: columnCount }).fill(0);
   rows.forEach((r) => {
@@ -27062,13 +27062,13 @@ async function detectOverflow(state, options) {
   };
 }
 var MAX_RESET_COUNT = 50;
-var computePosition = async (reference, floating, config) => {
+var computePosition = async (reference, floating, config2) => {
   const {
     placement = "bottom",
     strategy = "absolute",
     middleware = [],
     platform: platform2
-  } = config;
+  } = config2;
   const platformWithDetectOverflow = platform2.detectOverflow ? platform2 : {
     ...platform2,
     detectOverflow
@@ -27756,8 +27756,8 @@ function getClientRectFromClippingAncestor(element, clippingAncestor, strategy) 
   }
   return rectToClientRect(rect);
 }
-function getClippingElementAncestors(element, cache) {
-  const cachedResult2 = cache.get(element);
+function getClippingElementAncestors(element, cache2) {
+  const cachedResult2 = cache2.get(element);
   if (cachedResult2) {
     return cachedResult2;
   }
@@ -27777,7 +27777,7 @@ function getClippingElementAncestors(element, cache) {
     }
     currentNode = getParentNode(currentNode);
   }
-  cache.set(element, result);
+  cache2.set(element, result);
   return result;
 }
 function getClippingRect(_ref) {
@@ -28074,12 +28074,12 @@ function autoUpdate(reference, floating, update, options) {
 var offset2 = offset;
 var flip2 = flip;
 var computePosition2 = (reference, floating, options) => {
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   const mergedOptions = options != null ? options : {};
   const platformWithCache = {
     ...platform,
     ...mergedOptions.platform,
-    _c: cache
+    _c: cache2
   };
   return computePosition(reference, floating, {
     ...mergedOptions,
@@ -28088,9 +28088,9 @@ var computePosition2 = (reference, floating, options) => {
 };
 
 // node_modules/@tiptap/suggestion/dist/index.js
-function findSuggestionMatch(config) {
+function findSuggestionMatch(config2) {
   var _$position$nodeBefore;
-  const { char, allowSpaces: allowSpacesOption, allowToIncludeChar, allowedPrefixes, startOfLine, $position } = config;
+  const { char, allowSpaces: allowSpacesOption, allowToIncludeChar, allowedPrefixes, startOfLine, $position } = config2;
   const allowSpaces = allowSpacesOption && !allowToIncludeChar;
   const escapedChar = escapeForRegEx(char);
   const suffix = new RegExp(`\\s${escapedChar}$`);
@@ -28387,7 +28387,7 @@ function resolveContainer(container) {
   }
   return document.body;
 }
-function createMount({ getReferenceRect, contextElement, config, container, dismissOnOutsideClick, dismiss }) {
+function createMount({ getReferenceRect, contextElement, config: config2, container, dismissOnOutsideClick, dismiss }) {
   return (element, options = {}) => {
     const reference = {
       getBoundingClientRect: () => {
@@ -28405,9 +28405,9 @@ function createMount({ getReferenceRect, contextElement, config, container, dism
     }
     const update = () => {
       computePosition2(reference, element, {
-        placement: config.placement,
-        strategy: config.strategy,
-        middleware: config.middleware
+        placement: config2.placement,
+        strategy: config2.strategy,
+        middleware: config2.middleware
       }).then(({ x, y, placement, strategy }) => {
         if (options.onPosition) {
           options.onPosition({
@@ -29148,6 +29148,21 @@ var ObtTable = Table.extend({
     return out;
   }
 });
+var ObtTableHeader = TableHeader.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      obtFormula: {
+        default: null,
+        parseHTML: (el) => (el.getAttribute("data-obt-formula") ?? el.querySelector(":scope > p.obt-formula")?.textContent ?? null)?.slice(0, 500) ?? null,
+        renderHTML: (a) => a.obtFormula === null ? {} : { "data-obt-formula": a.obtFormula }
+      }
+    };
+  },
+  parseHTML() {
+    return [...this.parent?.() || [], { tag: "th > p.obt-formula", ignore: true, priority: 70 }, { tag: "span.obt-calc", ignore: true, priority: 70 }];
+  }
+});
 var ObtAnchor = Node3.create({
   name: "obtAnchor",
   inline: true,
@@ -29757,7 +29772,7 @@ var utf8Length = (s) => {
   }
   return n;
 };
-var cleanText = (v, max3) => typeof v === "string" && v.length <= max3 && !/[\u0000-\u001f\u007f]/.test(v) && v === v.trim() ? v : null;
+var cleanText = (v, max4) => typeof v === "string" && v.length <= max4 && !/[\u0000-\u001f\u007f]/.test(v) && v === v.trim() ? v : null;
 var round1 = (x) => Math.round(x * 10) / 10;
 var finite = (x, lim = 1e7) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= lim;
 var json = (v) => JSON.stringify(v);
@@ -29930,13 +29945,13 @@ function normView(a) {
 }
 var AUTO_LABEL = "Automatic layout";
 function shownViews(children) {
-  const views = [], ids = /* @__PURE__ */ new Set(), bad = [];
+  const views = [], ids = /* @__PURE__ */ new Set(), bad2 = [];
   let unreadable = 0;
   for (const [i, c] of (children || []).entries()) {
     const v = normView(c);
     if (!v || ids.has(v.viewId)) {
       unreadable += 1;
-      bad.push(i);
+      bad2.push(i);
       continue;
     }
     ids.add(v.viewId);
@@ -29956,7 +29971,7 @@ function shownViews(children) {
     v.label = `${v.name} (${k})`;
     used.add(v.label);
   }
-  return { views, unreadable, bad };
+  return { views, unreadable, bad: bad2 };
 }
 var normNetwork = (a) => ({ elements: normElements(a?.elements), lastView: typeof a?.lastView === "string" && LOCAL_ID.test(a.lastView) ? a.lastView : null });
 var payload = (a, children) => {
@@ -30028,7 +30043,7 @@ function readBlock(el, kind) {
   return { title: t.textContent, data: d.textContent };
 }
 var noAttr = (def) => ({ default: def, parseHTML: () => void 0, renderHTML: () => ({}) });
-function blockNode(name, { attrs, parse, content }) {
+function blockNode(name, { attrs, parse: parse2, content }) {
   const kind = KIND[name];
   return Node3.create({
     name,
@@ -30047,13 +30062,13 @@ function blockNode(name, { attrs, parse, content }) {
         priority: 60,
         getAttrs: (el) => {
           const r = readBlock(el, kind);
-          const p = r && parse(r.data);
+          const p = r && parse2(r.data);
           if (!p) return false;
           const parts = blockParts({ type: name, attrs: p.attrs, content: (p.views || []).map((v) => ({ attrs: v })) });
           return parts.title === r.title && parts.data === r.data ? p.attrs : false;
         },
         ...content ? { getContent: (el, schema2) => {
-          const r = readBlock(el, kind), p = r && parse(r.data);
+          const r = readBlock(el, kind), p = r && parse2(r.data);
           return Fragment.from((p?.views || []).map((v) => schema2.nodes.obtNetworkView.create(v)));
         } } : {}
       }];
@@ -30123,7 +30138,7 @@ var ObtNetworkView = Node3.create({
 var scienceExtensions = () => [ObtStructure, ObtTimer, ObtAlignment, ObtNetwork, ObtNetworkView];
 
 // schema.js
-var SCHEMA_VERSION = 4;
+var SCHEMA_VERSION = 5;
 var schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDetails, science = scienceExtensions()) => [
   src_default2.configure({ undoRedo: false, link: false }),
   ObtLink.configure({ openOnClick: false, autolink: true }),
@@ -30131,7 +30146,7 @@ var schemaExtensions = (mention = ObtMention, image = ObtImage, details = ObtDet
   ObtTaskItem,
   ObtTable.configure({ resizable: false }),
   TableRow,
-  TableHeader,
+  ObtTableHeader,
   TableCell,
   src_default3.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right", "justify"] }),
   // TextStyleKit = text colour + highlight (Color, BackgroundColor) on our ObtTextStyle mark; font size / family / line height: later
@@ -30243,12 +30258,13 @@ function canon(html) {
           continue;
         }
         if (child.nodeType !== 1) continue;
-        const tag = child.tagName.toLowerCase();
-        if (tag === "br") {
+        const tag2 = child.tagName.toLowerCase();
+        if (tag2 === "br") {
           out.push({ t: "br" });
           continue;
         }
-        if (tag === "img") {
+        if (tag2 === "span" && child.getAttribute("class") === "obt-calc") continue;
+        if (tag2 === "img") {
           const token = child.getAttribute("data-mce-token");
           out.push({
             t: "img",
@@ -30261,46 +30277,46 @@ function canon(html) {
           });
           continue;
         }
-        if (tag === "a" && child.getAttribute("id")) out.push({ t: "anchor", id: child.getAttribute("id") });
-        if (tag === "a" && !child.getAttribute("href")) {
+        if (tag2 === "a" && child.getAttribute("id")) out.push({ t: "anchor", id: child.getAttribute("id") });
+        if (tag2 === "a" && !child.getAttribute("href")) {
           walk(child, marks, pre, parentTag);
           continue;
         }
-        if (tag === "col") {
+        if (tag2 === "col") {
           const st = normDecls(child.getAttribute("style"));
           if (st) out.push({ t: "col", s: st });
           continue;
         }
-        if (tag === "colgroup") {
+        if (tag2 === "colgroup") {
           walk(child, marks, pre, parentTag);
           continue;
         }
-        if (tag === "div" && /(^|\s)(obt-callout(__content)?(\s|$|--)|obt-block(\s|$))/.test(child.getAttribute("class") || "")) {
+        if (tag2 === "div" && /(^|\s)(obt-callout(__content)?(\s|$|--)|obt-block(\s|$))/.test(child.getAttribute("class") || "")) {
           out.push({ t: "open", tag: "div", cls: (child.getAttribute("class") || "").trim().replace(/\s+/g, " "), s: normDecls(child.getAttribute("style")) });
           walk(child, marks, pre, "div");
           out.push({ t: "close", tag: "div" });
           continue;
         }
-        if (BLOCK.has(tag)) {
-          const wrapper = tag === "p" && ["li", "td", "th"].includes(parentTag) && !child.getAttribute("style") && !child.getAttribute("dir");
+        if (BLOCK.has(tag2)) {
+          const wrapper = tag2 === "p" && ["li", "td", "th"].includes(parentTag) && !child.getAttribute("style") && !child.getAttribute("dir") && child.getAttribute("class") !== "obt-formula";
           if (!wrapper) {
             const attrs = { s: normDecls(child.getAttribute("style")), dir: child.getAttribute("dir") || "" };
-            if (tag === "ol") attrs.start = child.getAttribute("start") || "1";
-            if (tag === "li") {
+            if (tag2 === "ol") attrs.start = child.getAttribute("start") || "1";
+            if (tag2 === "li") {
               const c = ` ${child.getAttribute("class") || ""} `;
               attrs.task = c.includes(" task-list-item ") ? c.includes(" checked ") ? "done" : "open" : "";
             }
-            if (tag === "td" || tag === "th") {
+            if (tag2 === "td" || tag2 === "th") {
               attrs.cs = child.getAttribute("colspan") || "1";
               attrs.rs = child.getAttribute("rowspan") || "1";
             }
-            if (tag === "table") attrs.border = child.getAttribute("border") || "";
-            if (tag === "pre") attrs.cls = child.getAttribute("class") || "";
-            if (tag === "p" && child.getAttribute("class")) attrs.cls = child.getAttribute("class").trim().replace(/\s+/g, " ");
-            out.push({ t: "open", tag, ...attrs });
+            if (tag2 === "table") attrs.border = child.getAttribute("border") || "";
+            if (tag2 === "pre") attrs.cls = child.getAttribute("class") || "";
+            if (tag2 === "p" && child.getAttribute("class")) attrs.cls = child.getAttribute("class").trim().replace(/\s+/g, " ");
+            out.push({ t: "open", tag: tag2, ...attrs });
           } else if (out.length && out[out.length - 1].t !== "open") out.push({ t: "sep" });
-          walk(child, tag === "pre" ? /* @__PURE__ */ new Set() : marks, pre || tag === "pre", tag === "p" && wrapper ? parentTag : tag);
-          if (!wrapper) out.push({ t: "close", tag });
+          walk(child, tag2 === "pre" ? /* @__PURE__ */ new Set() : marks, pre || tag2 === "pre", tag2 === "p" && wrapper ? parentTag : tag2);
+          if (!wrapper) out.push({ t: "close", tag: tag2 });
           continue;
         }
         walk(child, marksOf(child, marks), pre, parentTag);
@@ -30329,6 +30345,2597 @@ function canonDiff(a, b) {
   }
   return null;
 }
+
+// node_modules/decimal.js/decimal.mjs
+var EXP_LIMIT = 9e15;
+var MAX_DIGITS = 1e9;
+var NUMERALS = "0123456789abcdef";
+var LN10 = "2.3025850929940456840179914546843642076011014886287729760333279009675726096773524802359972050895982983419677840422862486334095254650828067566662873690987816894829072083255546808437998948262331985283935053089653777326288461633662222876982198867465436674744042432743651550489343149393914796194044002221051017141748003688084012647080685567743216228355220114804663715659121373450747856947683463616792101806445070648000277502684916746550586856935673420670581136429224554405758925724208241314695689016758940256776311356919292033376587141660230105703089634572075440370847469940168269282808481184289314848524948644871927809676271275775397027668605952496716674183485704422507197965004714951050492214776567636938662976979522110718264549734772662425709429322582798502585509785265383207606726317164309505995087807523710333101197857547331541421808427543863591778117054309827482385045648019095610299291824318237525357709750539565187697510374970888692180205189339507238539205144634197265287286965110862571492198849978748873771345686209167058";
+var PI = "3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679821480865132823066470938446095505822317253594081284811174502841027019385211055596446229489549303819644288109756659334461284756482337867831652712019091456485669234603486104543266482133936072602491412737245870066063155881748815209209628292540917153643678925903600113305305488204665213841469519415116094330572703657595919530921861173819326117931051185480744623799627495673518857527248912279381830119491298336733624406566430860213949463952247371907021798609437027705392171762931767523846748184676694051320005681271452635608277857713427577896091736371787214684409012249534301465495853710507922796892589235420199561121290219608640344181598136297747713099605187072113499999983729780499510597317328160963185950244594553469083026425223082533446850352619311881710100031378387528865875332083814206171776691473035982534904287554687311595628638823537875937519577818577805321712268066130019278766111959092164201989380952572010654858632789";
+var DEFAULTS = {
+  // These values must be integers within the stated ranges (inclusive).
+  // Most of these values can be changed at run-time using the `Decimal.config` method.
+  // The maximum number of significant digits of the result of a calculation or base conversion.
+  // E.g. `Decimal.config({ precision: 20 });`
+  precision: 20,
+  // 1 to MAX_DIGITS
+  // The rounding mode used when rounding to `precision`.
+  //
+  // ROUND_UP         0 Away from zero.
+  // ROUND_DOWN       1 Towards zero.
+  // ROUND_CEIL       2 Towards +Infinity.
+  // ROUND_FLOOR      3 Towards -Infinity.
+  // ROUND_HALF_UP    4 Towards nearest neighbour. If equidistant, up.
+  // ROUND_HALF_DOWN  5 Towards nearest neighbour. If equidistant, down.
+  // ROUND_HALF_EVEN  6 Towards nearest neighbour. If equidistant, towards even neighbour.
+  // ROUND_HALF_CEIL  7 Towards nearest neighbour. If equidistant, towards +Infinity.
+  // ROUND_HALF_FLOOR 8 Towards nearest neighbour. If equidistant, towards -Infinity.
+  //
+  // E.g.
+  // `Decimal.rounding = 4;`
+  // `Decimal.rounding = Decimal.ROUND_HALF_UP;`
+  rounding: 4,
+  // 0 to 8
+  // The modulo mode used when calculating the modulus: a mod n.
+  // The quotient (q = a / n) is calculated according to the corresponding rounding mode.
+  // The remainder (r) is calculated as: r = a - n * q.
+  //
+  // UP         0 The remainder is positive if the dividend is negative, else is negative.
+  // DOWN       1 The remainder has the same sign as the dividend (JavaScript %).
+  // FLOOR      3 The remainder has the same sign as the divisor (Python %).
+  // HALF_EVEN  6 The IEEE 754 remainder function.
+  // EUCLID     9 Euclidian division. q = sign(n) * floor(a / abs(n)). Always positive.
+  //
+  // Truncated division (1), floored division (3), the IEEE 754 remainder (6), and Euclidian
+  // division (9) are commonly used for the modulus operation. The other rounding modes can also
+  // be used, but they may not give useful results.
+  modulo: 1,
+  // 0 to 9
+  // The exponent value at and beneath which `toString` returns exponential notation.
+  // JavaScript numbers: -7
+  toExpNeg: -7,
+  // 0 to -EXP_LIMIT
+  // The exponent value at and above which `toString` returns exponential notation.
+  // JavaScript numbers: 21
+  toExpPos: 21,
+  // 0 to EXP_LIMIT
+  // The minimum exponent value, beneath which underflow to zero occurs.
+  // JavaScript numbers: -324  (5e-324)
+  minE: -EXP_LIMIT,
+  // -1 to -EXP_LIMIT
+  // The maximum exponent value, above which overflow to Infinity occurs.
+  // JavaScript numbers: 308  (1.7976931348623157e+308)
+  maxE: EXP_LIMIT,
+  // 1 to EXP_LIMIT
+  // Whether to use cryptographically-secure random number generation, if available.
+  crypto: false
+  // true/false
+};
+var inexact;
+var quadrant;
+var external = true;
+var decimalError = "[DecimalError] ";
+var invalidArgument = decimalError + "Invalid argument: ";
+var precisionLimitExceeded = decimalError + "Precision limit exceeded";
+var cryptoUnavailable = decimalError + "crypto unavailable";
+var tag = "[object Decimal]";
+var mathfloor = Math.floor;
+var mathpow = Math.pow;
+var isBinary = /^0b([01]+(\.[01]*)?|\.[01]+)(p[+-]?\d+)?$/i;
+var isHex = /^0x([0-9a-f]+(\.[0-9a-f]*)?|\.[0-9a-f]+)(p[+-]?\d+)?$/i;
+var isOctal = /^0o([0-7]+(\.[0-7]*)?|\.[0-7]+)(p[+-]?\d+)?$/i;
+var isDecimal = /^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
+var BASE = 1e7;
+var LOG_BASE = 7;
+var MAX_SAFE_INTEGER2 = 9007199254740991;
+var LN10_PRECISION = LN10.length - 1;
+var PI_PRECISION = PI.length - 1;
+var P = { toStringTag: tag };
+P.absoluteValue = P.abs = function() {
+  var x = new this.constructor(this);
+  if (x.s < 0) x.s = 1;
+  return finalise(x);
+};
+P.ceil = function() {
+  return finalise(new this.constructor(this), this.e + 1, 2);
+};
+P.clampedTo = P.clamp = function(min4, max4) {
+  var k, x = this, Ctor = x.constructor;
+  min4 = new Ctor(min4);
+  max4 = new Ctor(max4);
+  if (!min4.s || !max4.s) return new Ctor(NaN);
+  if (min4.gt(max4)) throw Error(invalidArgument + max4);
+  k = x.cmp(min4);
+  return k < 0 ? min4 : x.cmp(max4) > 0 ? max4 : new Ctor(x);
+};
+P.comparedTo = P.cmp = function(y) {
+  var i, j, xdL, ydL, x = this, xd = x.d, yd = (y = new x.constructor(y)).d, xs = x.s, ys = y.s;
+  if (!xd || !yd) {
+    return !xs || !ys ? NaN : xs !== ys ? xs : xd === yd ? 0 : !xd ^ xs < 0 ? 1 : -1;
+  }
+  if (!xd[0] || !yd[0]) return xd[0] ? xs : yd[0] ? -ys : 0;
+  if (xs !== ys) return xs;
+  if (x.e !== y.e) return x.e > y.e ^ xs < 0 ? 1 : -1;
+  xdL = xd.length;
+  ydL = yd.length;
+  for (i = 0, j = xdL < ydL ? xdL : ydL; i < j; ++i) {
+    if (xd[i] !== yd[i]) return xd[i] > yd[i] ^ xs < 0 ? 1 : -1;
+  }
+  return xdL === ydL ? 0 : xdL > ydL ^ xs < 0 ? 1 : -1;
+};
+P.cosine = P.cos = function() {
+  var pr, rm2, x = this, Ctor = x.constructor;
+  if (!x.d) return new Ctor(NaN);
+  if (!x.d[0]) return new Ctor(1);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + Math.max(x.e, x.sd()) + LOG_BASE;
+  Ctor.rounding = 1;
+  x = cosine(Ctor, toLessThanHalfPi(Ctor, x));
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return finalise(quadrant == 2 || quadrant == 3 ? x.neg() : x, pr, rm2, true);
+};
+P.cubeRoot = P.cbrt = function() {
+  var e, m, n, r, rep, s, sd, t, t3, t3plusx, x = this, Ctor = x.constructor;
+  if (!x.isFinite() || x.isZero()) return new Ctor(x);
+  external = false;
+  s = x.s * mathpow(x.s * x, 1 / 3);
+  if (!s || Math.abs(s) == 1 / 0) {
+    n = digitsToString(x.d);
+    e = x.e;
+    if (s = (e - n.length + 1) % 3) n += s == 1 || s == -2 ? "0" : "00";
+    s = mathpow(n, 1 / 3);
+    e = mathfloor((e + 1) / 3) - (e % 3 == (e < 0 ? -1 : 2));
+    if (s == 1 / 0) {
+      n = "5e" + e;
+    } else {
+      n = s.toExponential();
+      n = n.slice(0, n.indexOf("e") + 1) + e;
+    }
+    r = new Ctor(n);
+    r.s = x.s;
+  } else {
+    r = new Ctor(s.toString());
+  }
+  sd = (e = Ctor.precision) + 3;
+  for (; ; ) {
+    t = r;
+    t3 = t.times(t).times(t);
+    t3plusx = t3.plus(x);
+    r = divide(t3plusx.plus(x).times(t), t3plusx.plus(t3), sd + 2, 1);
+    if (digitsToString(t.d).slice(0, sd) === (n = digitsToString(r.d)).slice(0, sd)) {
+      n = n.slice(sd - 3, sd + 1);
+      if (n == "9999" || !rep && n == "4999") {
+        if (!rep) {
+          finalise(t, e + 1, 0);
+          if (t.times(t).times(t).eq(x)) {
+            r = t;
+            break;
+          }
+        }
+        sd += 4;
+        rep = 1;
+      } else {
+        if (!+n || !+n.slice(1) && n.charAt(0) == "5") {
+          finalise(r, e + 1, 1);
+          m = !r.times(r).times(r).eq(x);
+        }
+        break;
+      }
+    }
+  }
+  external = true;
+  return finalise(r, e, Ctor.rounding, m);
+};
+P.decimalPlaces = P.dp = function() {
+  var w, d = this.d, n = NaN;
+  if (d) {
+    w = d.length - 1;
+    n = (w - mathfloor(this.e / LOG_BASE)) * LOG_BASE;
+    w = d[w];
+    if (w) for (; w % 10 == 0; w /= 10) n--;
+    if (n < 0) n = 0;
+  }
+  return n;
+};
+P.dividedBy = P.div = function(y) {
+  return divide(this, new this.constructor(y));
+};
+P.dividedToIntegerBy = P.divToInt = function(y) {
+  var x = this, Ctor = x.constructor;
+  return finalise(divide(x, new Ctor(y), 0, 1, 1), Ctor.precision, Ctor.rounding);
+};
+P.equals = P.eq = function(y) {
+  return this.cmp(y) === 0;
+};
+P.floor = function() {
+  return finalise(new this.constructor(this), this.e + 1, 3);
+};
+P.greaterThan = P.gt = function(y) {
+  return this.cmp(y) > 0;
+};
+P.greaterThanOrEqualTo = P.gte = function(y) {
+  var k = this.cmp(y);
+  return k == 1 || k === 0;
+};
+P.hyperbolicCosine = P.cosh = function() {
+  var k, n, pr, rm2, len, x = this, Ctor = x.constructor, one = new Ctor(1);
+  if (!x.isFinite()) return new Ctor(x.s ? 1 / 0 : NaN);
+  if (x.isZero()) return one;
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + Math.max(x.e, x.sd()) + 4;
+  Ctor.rounding = 1;
+  len = x.d.length;
+  if (len < 32) {
+    k = Math.ceil(len / 3);
+    n = (1 / tinyPow(4, k)).toString();
+  } else {
+    k = 16;
+    n = "2.3283064365386962890625e-10";
+  }
+  x = taylorSeries(Ctor, 1, x.times(n), new Ctor(1), true);
+  var cosh2_x, i = k, d8 = new Ctor(8);
+  for (; i--; ) {
+    cosh2_x = x.times(x);
+    x = one.minus(cosh2_x.times(d8.minus(cosh2_x.times(d8))));
+  }
+  return finalise(x, Ctor.precision = pr, Ctor.rounding = rm2, true);
+};
+P.hyperbolicSine = P.sinh = function() {
+  var k, pr, rm2, len, x = this, Ctor = x.constructor;
+  if (!x.isFinite() || x.isZero()) return new Ctor(x);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + Math.max(x.e, x.sd()) + 4;
+  Ctor.rounding = 1;
+  len = x.d.length;
+  if (len < 3) {
+    x = taylorSeries(Ctor, 2, x, x, true);
+  } else {
+    k = 1.4 * Math.sqrt(len);
+    k = k > 16 ? 16 : k | 0;
+    x = x.times(1 / tinyPow(5, k));
+    x = taylorSeries(Ctor, 2, x, x, true);
+    var sinh2_x, d5 = new Ctor(5), d16 = new Ctor(16), d20 = new Ctor(20);
+    for (; k--; ) {
+      sinh2_x = x.times(x);
+      x = x.times(d5.plus(sinh2_x.times(d16.times(sinh2_x).plus(d20))));
+    }
+  }
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return finalise(x, pr, rm2, true);
+};
+P.hyperbolicTangent = P.tanh = function() {
+  var pr, rm2, x = this, Ctor = x.constructor;
+  if (!x.isFinite()) return new Ctor(x.s);
+  if (x.isZero()) return new Ctor(x);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + 7;
+  Ctor.rounding = 1;
+  return divide(x.sinh(), x.cosh(), Ctor.precision = pr, Ctor.rounding = rm2);
+};
+P.inverseCosine = P.acos = function() {
+  var x = this, Ctor = x.constructor, k = x.abs().cmp(1), pr = Ctor.precision, rm2 = Ctor.rounding;
+  if (k !== -1) {
+    return k === 0 ? x.isNeg() ? getPi(Ctor, pr, rm2) : new Ctor(0) : new Ctor(NaN);
+  }
+  if (x.isZero()) return getPi(Ctor, pr + 4, rm2).times(0.5);
+  Ctor.precision = pr + 6;
+  Ctor.rounding = 1;
+  x = new Ctor(1).minus(x).div(x.plus(1)).sqrt().atan();
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return x.times(2);
+};
+P.inverseHyperbolicCosine = P.acosh = function() {
+  var pr, rm2, x = this, Ctor = x.constructor;
+  if (x.lte(1)) return new Ctor(x.eq(1) ? 0 : NaN);
+  if (!x.isFinite()) return new Ctor(x);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + Math.max(Math.abs(x.e), x.sd()) + 4;
+  Ctor.rounding = 1;
+  external = false;
+  x = x.times(x).minus(1).sqrt().plus(x);
+  external = true;
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return x.ln();
+};
+P.inverseHyperbolicSine = P.asinh = function() {
+  var pr, rm2, x = this, Ctor = x.constructor;
+  if (!x.isFinite() || x.isZero()) return new Ctor(x);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + 2 * Math.max(Math.abs(x.e), x.sd()) + 6;
+  Ctor.rounding = 1;
+  external = false;
+  x = x.times(x).plus(1).sqrt().plus(x);
+  external = true;
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return x.ln();
+};
+P.inverseHyperbolicTangent = P.atanh = function() {
+  var pr, rm2, wpr, xsd, x = this, Ctor = x.constructor;
+  if (!x.isFinite()) return new Ctor(NaN);
+  if (x.e >= 0) return new Ctor(x.abs().eq(1) ? x.s / 0 : x.isZero() ? x : NaN);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  xsd = x.sd();
+  if (Math.max(xsd, pr) < 2 * -x.e - 1) return finalise(new Ctor(x), pr, rm2, true);
+  Ctor.precision = wpr = xsd - x.e;
+  x = divide(x.plus(1), new Ctor(1).minus(x), wpr + pr, 1);
+  Ctor.precision = pr + 4;
+  Ctor.rounding = 1;
+  x = x.ln();
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return x.times(0.5);
+};
+P.inverseSine = P.asin = function() {
+  var halfPi, k, pr, rm2, x = this, Ctor = x.constructor;
+  if (x.isZero()) return new Ctor(x);
+  k = x.abs().cmp(1);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  if (k !== -1) {
+    if (k === 0) {
+      halfPi = getPi(Ctor, pr + 4, rm2).times(0.5);
+      halfPi.s = x.s;
+      return halfPi;
+    }
+    return new Ctor(NaN);
+  }
+  Ctor.precision = pr + 6;
+  Ctor.rounding = 1;
+  x = x.div(new Ctor(1).minus(x.times(x)).sqrt().plus(1)).atan();
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return x.times(2);
+};
+P.inverseTangent = P.atan = function() {
+  var i, j, k, n, px, t, r, wpr, x2, x = this, Ctor = x.constructor, pr = Ctor.precision, rm2 = Ctor.rounding;
+  if (!x.isFinite()) {
+    if (!x.s) return new Ctor(NaN);
+    if (pr + 4 <= PI_PRECISION) {
+      r = getPi(Ctor, pr + 4, rm2).times(0.5);
+      r.s = x.s;
+      return r;
+    }
+  } else if (x.isZero()) {
+    return new Ctor(x);
+  } else if (x.abs().eq(1) && pr + 4 <= PI_PRECISION) {
+    r = getPi(Ctor, pr + 4, rm2).times(0.25);
+    r.s = x.s;
+    return r;
+  }
+  Ctor.precision = wpr = pr + 10;
+  Ctor.rounding = 1;
+  k = Math.min(28, wpr / LOG_BASE + 2 | 0);
+  for (i = k; i; --i) x = x.div(x.times(x).plus(1).sqrt().plus(1));
+  external = false;
+  j = Math.ceil(wpr / LOG_BASE);
+  n = 1;
+  x2 = x.times(x);
+  r = new Ctor(x);
+  px = x;
+  for (; i !== -1; ) {
+    px = px.times(x2);
+    t = r.minus(px.div(n += 2));
+    px = px.times(x2);
+    r = t.plus(px.div(n += 2));
+    if (r.d[j] !== void 0) for (i = j; r.d[i] === t.d[i] && i--; ) ;
+  }
+  if (k) r = r.times(2 << k - 1);
+  external = true;
+  return finalise(r, Ctor.precision = pr, Ctor.rounding = rm2, true);
+};
+P.isFinite = function() {
+  return !!this.d;
+};
+P.isInteger = P.isInt = function() {
+  return !!this.d && mathfloor(this.e / LOG_BASE) > this.d.length - 2;
+};
+P.isNaN = function() {
+  return !this.s;
+};
+P.isNegative = P.isNeg = function() {
+  return this.s < 0;
+};
+P.isPositive = P.isPos = function() {
+  return this.s > 0;
+};
+P.isZero = function() {
+  return !!this.d && this.d[0] === 0;
+};
+P.lessThan = P.lt = function(y) {
+  return this.cmp(y) < 0;
+};
+P.lessThanOrEqualTo = P.lte = function(y) {
+  return this.cmp(y) < 1;
+};
+P.logarithm = P.log = function(base2) {
+  var isBase10, d, denominator, k, inf, num, sd, r, arg = this, Ctor = arg.constructor, pr = Ctor.precision, rm2 = Ctor.rounding, guard = 5;
+  if (base2 == null) {
+    base2 = new Ctor(10);
+    isBase10 = true;
+  } else {
+    base2 = new Ctor(base2);
+    d = base2.d;
+    if (base2.s < 0 || !d || !d[0] || base2.eq(1)) return new Ctor(NaN);
+    isBase10 = base2.eq(10);
+  }
+  d = arg.d;
+  if (arg.s < 0 || !d || !d[0] || arg.eq(1)) {
+    return new Ctor(d && !d[0] ? -1 / 0 : arg.s != 1 ? NaN : d ? 0 : 1 / 0);
+  }
+  if (isBase10) {
+    if (d.length > 1) {
+      inf = true;
+    } else {
+      for (k = d[0]; k % 10 === 0; ) k /= 10;
+      inf = k !== 1;
+    }
+  }
+  external = false;
+  sd = pr + guard;
+  num = naturalLogarithm(arg, sd);
+  denominator = isBase10 ? getLn10(Ctor, sd + 10) : naturalLogarithm(base2, sd);
+  r = divide(num, denominator, sd, 1);
+  if (checkRoundingDigits(r.d, k = pr, rm2)) {
+    do {
+      sd += 10;
+      num = naturalLogarithm(arg, sd);
+      denominator = isBase10 ? getLn10(Ctor, sd + 10) : naturalLogarithm(base2, sd);
+      r = divide(num, denominator, sd, 1);
+      if (!inf) {
+        if (+digitsToString(r.d).slice(k + 1, k + 15) + 1 == 1e14) {
+          r = finalise(r, pr + 1, 0);
+        }
+        break;
+      }
+    } while (checkRoundingDigits(r.d, k += 10, rm2));
+  }
+  external = true;
+  return finalise(r, pr, rm2);
+};
+P.minus = P.sub = function(y) {
+  var d, e, i, j, k, len, pr, rm2, xd, xe, xLTy, yd, x = this, Ctor = x.constructor;
+  y = new Ctor(y);
+  if (!x.d || !y.d) {
+    if (!x.s || !y.s) y = new Ctor(NaN);
+    else if (x.d) y.s = -y.s;
+    else y = new Ctor(y.d || x.s !== y.s ? x : NaN);
+    return y;
+  }
+  if (x.s != y.s) {
+    y.s = -y.s;
+    return x.plus(y);
+  }
+  xd = x.d;
+  yd = y.d;
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  if (!xd[0] || !yd[0]) {
+    if (yd[0]) y.s = -y.s;
+    else if (xd[0]) y = new Ctor(x);
+    else return new Ctor(rm2 === 3 ? -0 : 0);
+    return external ? finalise(y, pr, rm2) : y;
+  }
+  e = mathfloor(y.e / LOG_BASE);
+  xe = mathfloor(x.e / LOG_BASE);
+  xd = xd.slice();
+  k = xe - e;
+  if (k) {
+    xLTy = k < 0;
+    if (xLTy) {
+      d = xd;
+      k = -k;
+      len = yd.length;
+    } else {
+      d = yd;
+      e = xe;
+      len = xd.length;
+    }
+    i = Math.max(Math.ceil(pr / LOG_BASE), len) + 2;
+    if (k > i) {
+      k = i;
+      d.length = 1;
+    }
+    d.reverse();
+    for (i = k; i--; ) d.push(0);
+    d.reverse();
+  } else {
+    i = xd.length;
+    len = yd.length;
+    xLTy = i < len;
+    if (xLTy) len = i;
+    for (i = 0; i < len; i++) {
+      if (xd[i] != yd[i]) {
+        xLTy = xd[i] < yd[i];
+        break;
+      }
+    }
+    k = 0;
+  }
+  if (xLTy) {
+    d = xd;
+    xd = yd;
+    yd = d;
+    y.s = -y.s;
+  }
+  len = xd.length;
+  for (i = yd.length - len; i > 0; --i) xd[len++] = 0;
+  for (i = yd.length; i > k; ) {
+    if (xd[--i] < yd[i]) {
+      for (j = i; j && xd[--j] === 0; ) xd[j] = BASE - 1;
+      --xd[j];
+      xd[i] += BASE;
+    }
+    xd[i] -= yd[i];
+  }
+  for (; xd[--len] === 0; ) xd.pop();
+  for (; xd[0] === 0; xd.shift()) --e;
+  if (!xd[0]) return new Ctor(rm2 === 3 ? -0 : 0);
+  y.d = xd;
+  y.e = getBase10Exponent(xd, e);
+  return external ? finalise(y, pr, rm2) : y;
+};
+P.modulo = P.mod = function(y) {
+  var q, x = this, Ctor = x.constructor;
+  y = new Ctor(y);
+  if (!x.d || !y.s || y.d && !y.d[0]) return new Ctor(NaN);
+  if (!y.d || x.d && !x.d[0]) {
+    return finalise(new Ctor(x), Ctor.precision, Ctor.rounding);
+  }
+  external = false;
+  if (Ctor.modulo == 9) {
+    q = divide(x, y.abs(), 0, 3, 1);
+    q.s *= y.s;
+  } else {
+    q = divide(x, y, 0, Ctor.modulo, 1);
+  }
+  q = q.times(y);
+  external = true;
+  return x.minus(q);
+};
+P.naturalExponential = P.exp = function() {
+  return naturalExponential(this);
+};
+P.naturalLogarithm = P.ln = function() {
+  return naturalLogarithm(this);
+};
+P.negated = P.neg = function() {
+  var x = new this.constructor(this);
+  x.s = -x.s;
+  return finalise(x);
+};
+P.plus = P.add = function(y) {
+  var carry, d, e, i, k, len, pr, rm2, xd, yd, x = this, Ctor = x.constructor;
+  y = new Ctor(y);
+  if (!x.d || !y.d) {
+    if (!x.s || !y.s) y = new Ctor(NaN);
+    else if (!x.d) y = new Ctor(y.d || x.s === y.s ? x : NaN);
+    return y;
+  }
+  if (x.s != y.s) {
+    y.s = -y.s;
+    return x.minus(y);
+  }
+  xd = x.d;
+  yd = y.d;
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  if (!xd[0] || !yd[0]) {
+    if (!yd[0]) y = new Ctor(x);
+    return external ? finalise(y, pr, rm2) : y;
+  }
+  k = mathfloor(x.e / LOG_BASE);
+  e = mathfloor(y.e / LOG_BASE);
+  xd = xd.slice();
+  i = k - e;
+  if (i) {
+    if (i < 0) {
+      d = xd;
+      i = -i;
+      len = yd.length;
+    } else {
+      d = yd;
+      e = k;
+      len = xd.length;
+    }
+    k = Math.ceil(pr / LOG_BASE);
+    len = k > len ? k + 1 : len + 1;
+    if (i > len) {
+      i = len;
+      d.length = 1;
+    }
+    d.reverse();
+    for (; i--; ) d.push(0);
+    d.reverse();
+  }
+  len = xd.length;
+  i = yd.length;
+  if (len - i < 0) {
+    i = len;
+    d = yd;
+    yd = xd;
+    xd = d;
+  }
+  for (carry = 0; i; ) {
+    carry = (xd[--i] = xd[i] + yd[i] + carry) / BASE | 0;
+    xd[i] %= BASE;
+  }
+  if (carry) {
+    xd.unshift(carry);
+    ++e;
+  }
+  for (len = xd.length; xd[--len] == 0; ) xd.pop();
+  y.d = xd;
+  y.e = getBase10Exponent(xd, e);
+  return external ? finalise(y, pr, rm2) : y;
+};
+P.precision = P.sd = function(z) {
+  var k, x = this;
+  if (z !== void 0 && z !== !!z && z !== 1 && z !== 0) throw Error(invalidArgument + z);
+  if (x.d) {
+    k = getPrecision(x.d);
+    if (z && x.e + 1 > k) k = x.e + 1;
+  } else {
+    k = NaN;
+  }
+  return k;
+};
+P.round = function() {
+  var x = this, Ctor = x.constructor;
+  return finalise(new Ctor(x), x.e + 1, Ctor.rounding);
+};
+P.sine = P.sin = function() {
+  var pr, rm2, x = this, Ctor = x.constructor;
+  if (!x.isFinite()) return new Ctor(NaN);
+  if (x.isZero()) return new Ctor(x);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + Math.max(x.e, x.sd()) + LOG_BASE;
+  Ctor.rounding = 1;
+  x = sine(Ctor, toLessThanHalfPi(Ctor, x));
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return finalise(quadrant > 2 ? x.neg() : x, pr, rm2, true);
+};
+P.squareRoot = P.sqrt = function() {
+  var m, n, sd, r, rep, t, x = this, d = x.d, e = x.e, s = x.s, Ctor = x.constructor;
+  if (s !== 1 || !d || !d[0]) {
+    return new Ctor(!s || s < 0 && (!d || d[0]) ? NaN : d ? x : 1 / 0);
+  }
+  external = false;
+  s = Math.sqrt(+x);
+  if (s == 0 || s == 1 / 0) {
+    n = digitsToString(d);
+    if ((n.length + e) % 2 == 0) n += "0";
+    s = Math.sqrt(n);
+    e = mathfloor((e + 1) / 2) - (e < 0 || e % 2);
+    if (s == 1 / 0) {
+      n = "5e" + e;
+    } else {
+      n = s.toExponential();
+      n = n.slice(0, n.indexOf("e") + 1) + e;
+    }
+    r = new Ctor(n);
+  } else {
+    r = new Ctor(s.toString());
+  }
+  sd = (e = Ctor.precision) + 3;
+  for (; ; ) {
+    t = r;
+    r = t.plus(divide(x, t, sd + 2, 1)).times(0.5);
+    if (digitsToString(t.d).slice(0, sd) === (n = digitsToString(r.d)).slice(0, sd)) {
+      n = n.slice(sd - 3, sd + 1);
+      if (n == "9999" || !rep && n == "4999") {
+        if (!rep) {
+          finalise(t, e + 1, 0);
+          if (t.times(t).eq(x)) {
+            r = t;
+            break;
+          }
+        }
+        sd += 4;
+        rep = 1;
+      } else {
+        if (!+n || !+n.slice(1) && n.charAt(0) == "5") {
+          finalise(r, e + 1, 1);
+          m = !r.times(r).eq(x);
+        }
+        break;
+      }
+    }
+  }
+  external = true;
+  return finalise(r, e, Ctor.rounding, m);
+};
+P.tangent = P.tan = function() {
+  var pr, rm2, x = this, Ctor = x.constructor;
+  if (!x.isFinite()) return new Ctor(NaN);
+  if (x.isZero()) return new Ctor(x);
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  Ctor.precision = pr + 10;
+  Ctor.rounding = 1;
+  x = x.sin();
+  x.s = 1;
+  x = divide(x, new Ctor(1).minus(x.times(x)).sqrt(), pr + 10, 0);
+  Ctor.precision = pr;
+  Ctor.rounding = rm2;
+  return finalise(quadrant == 2 || quadrant == 4 ? x.neg() : x, pr, rm2, true);
+};
+P.times = P.mul = function(y) {
+  var carry, e, i, k, r, rL, t, xdL, ydL, x = this, Ctor = x.constructor, xd = x.d, yd = (y = new Ctor(y)).d;
+  y.s *= x.s;
+  if (!xd || !xd[0] || !yd || !yd[0]) {
+    return new Ctor(!y.s || xd && !xd[0] && !yd || yd && !yd[0] && !xd ? NaN : !xd || !yd ? y.s / 0 : y.s * 0);
+  }
+  e = mathfloor(x.e / LOG_BASE) + mathfloor(y.e / LOG_BASE);
+  xdL = xd.length;
+  ydL = yd.length;
+  if (xdL < ydL) {
+    r = xd;
+    xd = yd;
+    yd = r;
+    rL = xdL;
+    xdL = ydL;
+    ydL = rL;
+  }
+  r = [];
+  rL = xdL + ydL;
+  for (i = rL; i--; ) r.push(0);
+  for (i = ydL; --i >= 0; ) {
+    carry = 0;
+    for (k = xdL + i; k > i; ) {
+      t = r[k] + yd[i] * xd[k - i - 1] + carry;
+      r[k--] = t % BASE | 0;
+      carry = t / BASE | 0;
+    }
+    r[k] = (r[k] + carry) % BASE | 0;
+  }
+  for (; !r[--rL]; ) r.pop();
+  if (carry) ++e;
+  else r.shift();
+  y.d = r;
+  y.e = getBase10Exponent(r, e);
+  return external ? finalise(y, Ctor.precision, Ctor.rounding) : y;
+};
+P.toBinary = function(sd, rm2) {
+  return toStringBinary(this, 2, sd, rm2);
+};
+P.toDecimalPlaces = P.toDP = function(dp, rm2) {
+  var x = this, Ctor = x.constructor;
+  x = new Ctor(x);
+  if (dp === void 0) return x;
+  checkInt32(dp, 0, MAX_DIGITS);
+  if (rm2 === void 0) rm2 = Ctor.rounding;
+  else checkInt32(rm2, 0, 8);
+  return finalise(x, dp + x.e + 1, rm2);
+};
+P.toExponential = function(dp, rm2) {
+  var str, x = this, Ctor = x.constructor;
+  if (dp === void 0) {
+    str = finiteToString(x, true);
+  } else {
+    checkInt32(dp, 0, MAX_DIGITS);
+    if (rm2 === void 0) rm2 = Ctor.rounding;
+    else checkInt32(rm2, 0, 8);
+    x = finalise(new Ctor(x), dp + 1, rm2);
+    str = finiteToString(x, true, dp + 1);
+  }
+  return x.isNeg() && !x.isZero() ? "-" + str : str;
+};
+P.toFixed = function(dp, rm2) {
+  var str, y, x = this, Ctor = x.constructor;
+  if (dp === void 0) {
+    str = finiteToString(x);
+  } else {
+    checkInt32(dp, 0, MAX_DIGITS);
+    if (rm2 === void 0) rm2 = Ctor.rounding;
+    else checkInt32(rm2, 0, 8);
+    y = finalise(new Ctor(x), dp + x.e + 1, rm2);
+    str = finiteToString(y, false, dp + y.e + 1);
+  }
+  return x.isNeg() && !x.isZero() ? "-" + str : str;
+};
+P.toFraction = function(maxD) {
+  var d, d0, d1, d2, e, k, n, n0, n1, pr, q, r, x = this, xd = x.d, Ctor = x.constructor;
+  if (!xd) return new Ctor(x);
+  n1 = d0 = new Ctor(1);
+  d1 = n0 = new Ctor(0);
+  d = new Ctor(d1);
+  e = d.e = getPrecision(xd) - x.e - 1;
+  k = e % LOG_BASE;
+  d.d[0] = mathpow(10, k < 0 ? LOG_BASE + k : k);
+  if (maxD == null) {
+    maxD = e > 0 ? d : n1;
+  } else {
+    n = new Ctor(maxD);
+    if (!n.isInt() || n.lt(n1)) throw Error(invalidArgument + n);
+    maxD = n.gt(d) ? e > 0 ? d : n1 : n;
+  }
+  external = false;
+  n = new Ctor(digitsToString(xd));
+  pr = Ctor.precision;
+  Ctor.precision = e = xd.length * LOG_BASE * 2;
+  for (; ; ) {
+    q = divide(n, d, 0, 1, 1);
+    d2 = d0.plus(q.times(d1));
+    if (d2.cmp(maxD) == 1) break;
+    d0 = d1;
+    d1 = d2;
+    d2 = n1;
+    n1 = n0.plus(q.times(d2));
+    n0 = d2;
+    d2 = d;
+    d = n.minus(q.times(d2));
+    n = d2;
+  }
+  d2 = divide(maxD.minus(d0), d1, 0, 1, 1);
+  n0 = n0.plus(d2.times(n1));
+  d0 = d0.plus(d2.times(d1));
+  n0.s = n1.s = x.s;
+  r = divide(n1, d1, e, 1).minus(x).abs().cmp(divide(n0, d0, e, 1).minus(x).abs()) < 1 ? [n1, d1] : [n0, d0];
+  Ctor.precision = pr;
+  external = true;
+  return r;
+};
+P.toHexadecimal = P.toHex = function(sd, rm2) {
+  return toStringBinary(this, 16, sd, rm2);
+};
+P.toNearest = function(y, rm2) {
+  var x = this, Ctor = x.constructor;
+  x = new Ctor(x);
+  if (y == null) {
+    if (!x.d) return x;
+    y = new Ctor(1);
+    rm2 = Ctor.rounding;
+  } else {
+    y = new Ctor(y);
+    if (rm2 === void 0) {
+      rm2 = Ctor.rounding;
+    } else {
+      checkInt32(rm2, 0, 8);
+    }
+    if (!x.d) return y.s ? x : y;
+    if (!y.d) {
+      if (y.s) y.s = x.s;
+      return y;
+    }
+  }
+  if (y.d[0]) {
+    external = false;
+    x = divide(x, y, 0, rm2, 1).times(y);
+    external = true;
+    finalise(x);
+  } else {
+    y.s = x.s;
+    x = y;
+  }
+  return x;
+};
+P.toNumber = function() {
+  return +this;
+};
+P.toOctal = function(sd, rm2) {
+  return toStringBinary(this, 8, sd, rm2);
+};
+P.toPower = P.pow = function(y) {
+  var e, k, pr, r, rm2, s, x = this, Ctor = x.constructor, yn = +(y = new Ctor(y));
+  if (!x.d || !y.d || !x.d[0] || !y.d[0]) return new Ctor(mathpow(+x, yn));
+  x = new Ctor(x);
+  if (x.eq(1)) return x;
+  pr = Ctor.precision;
+  rm2 = Ctor.rounding;
+  if (y.eq(1)) return finalise(x, pr, rm2);
+  e = mathfloor(y.e / LOG_BASE);
+  if (e >= y.d.length - 1 && (k = yn < 0 ? -yn : yn) <= MAX_SAFE_INTEGER2) {
+    r = intPow(Ctor, x, k, pr);
+    return y.s < 0 ? new Ctor(1).div(r) : finalise(r, pr, rm2);
+  }
+  s = x.s;
+  if (s < 0) {
+    if (e < y.d.length - 1) return new Ctor(NaN);
+    if ((y.d[e] & 1) == 0) s = 1;
+    if (x.e == 0 && x.d[0] == 1 && x.d.length == 1) {
+      x.s = s;
+      return x;
+    }
+  }
+  k = mathpow(+x, yn);
+  e = k == 0 || !isFinite(k) ? mathfloor(yn * (Math.log("0." + digitsToString(x.d)) / Math.LN10 + x.e + 1)) : new Ctor(k + "").e;
+  if (e > Ctor.maxE + 1 || e < Ctor.minE - 1) return new Ctor(e > 0 ? s / 0 : 0);
+  external = false;
+  Ctor.rounding = x.s = 1;
+  k = Math.min(12, (e + "").length);
+  r = naturalExponential(y.times(naturalLogarithm(x, pr + k)), pr);
+  if (r.d) {
+    r = finalise(r, pr + 5, 1);
+    if (checkRoundingDigits(r.d, pr, rm2)) {
+      e = pr + 10;
+      r = finalise(naturalExponential(y.times(naturalLogarithm(x, e + k)), e), e + 5, 1);
+      if (+digitsToString(r.d).slice(pr + 1, pr + 15) + 1 == 1e14) {
+        r = finalise(r, pr + 1, 0);
+      }
+    }
+  }
+  r.s = s;
+  external = true;
+  Ctor.rounding = rm2;
+  return finalise(r, pr, rm2);
+};
+P.toPrecision = function(sd, rm2) {
+  var str, x = this, Ctor = x.constructor;
+  if (sd === void 0) {
+    str = finiteToString(x, x.e <= Ctor.toExpNeg || x.e >= Ctor.toExpPos);
+  } else {
+    checkInt32(sd, 1, MAX_DIGITS);
+    if (rm2 === void 0) rm2 = Ctor.rounding;
+    else checkInt32(rm2, 0, 8);
+    x = finalise(new Ctor(x), sd, rm2);
+    str = finiteToString(x, sd <= x.e || x.e <= Ctor.toExpNeg, sd);
+  }
+  return x.isNeg() && !x.isZero() ? "-" + str : str;
+};
+P.toSignificantDigits = P.toSD = function(sd, rm2) {
+  var x = this, Ctor = x.constructor;
+  if (sd === void 0) {
+    sd = Ctor.precision;
+    rm2 = Ctor.rounding;
+  } else {
+    checkInt32(sd, 1, MAX_DIGITS);
+    if (rm2 === void 0) rm2 = Ctor.rounding;
+    else checkInt32(rm2, 0, 8);
+  }
+  return finalise(new Ctor(x), sd, rm2);
+};
+P.toString = function() {
+  var x = this, Ctor = x.constructor, str = finiteToString(x, x.e <= Ctor.toExpNeg || x.e >= Ctor.toExpPos);
+  return x.isNeg() && !x.isZero() ? "-" + str : str;
+};
+P.truncated = P.trunc = function() {
+  return finalise(new this.constructor(this), this.e + 1, 1);
+};
+P.valueOf = P.toJSON = function() {
+  var x = this, Ctor = x.constructor, str = finiteToString(x, x.e <= Ctor.toExpNeg || x.e >= Ctor.toExpPos);
+  return x.isNeg() ? "-" + str : str;
+};
+function digitsToString(d) {
+  var i, k, ws, indexOfLastWord = d.length - 1, str = "", w = d[0];
+  if (indexOfLastWord > 0) {
+    str += w;
+    for (i = 1; i < indexOfLastWord; i++) {
+      ws = d[i] + "";
+      k = LOG_BASE - ws.length;
+      if (k) str += getZeroString(k);
+      str += ws;
+    }
+    w = d[i];
+    ws = w + "";
+    k = LOG_BASE - ws.length;
+    if (k) str += getZeroString(k);
+  } else if (w === 0) {
+    return "0";
+  }
+  for (; w % 10 === 0; ) w /= 10;
+  return str + w;
+}
+function checkInt32(i, min4, max4) {
+  if (i !== ~~i || i < min4 || i > max4) {
+    throw Error(invalidArgument + i);
+  }
+}
+function checkRoundingDigits(d, i, rm2, repeating) {
+  var di, k, r, rd;
+  for (k = d[0]; k >= 10; k /= 10) --i;
+  if (--i < 0) {
+    i += LOG_BASE;
+    di = 0;
+  } else {
+    di = Math.ceil((i + 1) / LOG_BASE);
+    i %= LOG_BASE;
+  }
+  k = mathpow(10, LOG_BASE - i);
+  rd = d[di] % k | 0;
+  if (repeating == null) {
+    if (i < 3) {
+      if (i == 0) rd = rd / 100 | 0;
+      else if (i == 1) rd = rd / 10 | 0;
+      r = rm2 < 4 && rd == 99999 || rm2 > 3 && rd == 49999 || rd == 5e4 || rd == 0;
+    } else {
+      r = (rm2 < 4 && rd + 1 == k || rm2 > 3 && rd + 1 == k / 2) && (d[di + 1] / k / 100 | 0) == mathpow(10, i - 2) - 1 || (rd == k / 2 || rd == 0) && (d[di + 1] / k / 100 | 0) == 0;
+    }
+  } else {
+    if (i < 4) {
+      if (i == 0) rd = rd / 1e3 | 0;
+      else if (i == 1) rd = rd / 100 | 0;
+      else if (i == 2) rd = rd / 10 | 0;
+      r = (repeating || rm2 < 4) && rd == 9999 || !repeating && rm2 > 3 && rd == 4999;
+    } else {
+      r = ((repeating || rm2 < 4) && rd + 1 == k || !repeating && rm2 > 3 && rd + 1 == k / 2) && (d[di + 1] / k / 1e3 | 0) == mathpow(10, i - 3) - 1;
+    }
+  }
+  return r;
+}
+function convertBase(str, baseIn, baseOut) {
+  var j, arr = [0], arrL, i = 0, strL = str.length;
+  for (; i < strL; ) {
+    for (arrL = arr.length; arrL--; ) arr[arrL] *= baseIn;
+    arr[0] += NUMERALS.indexOf(str.charAt(i++));
+    for (j = 0; j < arr.length; j++) {
+      if (arr[j] > baseOut - 1) {
+        if (arr[j + 1] === void 0) arr[j + 1] = 0;
+        arr[j + 1] += arr[j] / baseOut | 0;
+        arr[j] %= baseOut;
+      }
+    }
+  }
+  return arr.reverse();
+}
+function cosine(Ctor, x) {
+  var k, len, y;
+  if (x.isZero()) return x;
+  len = x.d.length;
+  if (len < 32) {
+    k = Math.ceil(len / 3);
+    y = (1 / tinyPow(4, k)).toString();
+  } else {
+    k = 16;
+    y = "2.3283064365386962890625e-10";
+  }
+  Ctor.precision += k;
+  x = taylorSeries(Ctor, 1, x.times(y), new Ctor(1));
+  for (var i = k; i--; ) {
+    var cos2x = x.times(x);
+    x = cos2x.times(cos2x).minus(cos2x).times(8).plus(1);
+  }
+  Ctor.precision -= k;
+  return x;
+}
+var divide = /* @__PURE__ */ function() {
+  function multiplyInteger(x, k, base2) {
+    var temp, carry = 0, i = x.length;
+    for (x = x.slice(); i--; ) {
+      temp = x[i] * k + carry;
+      x[i] = temp % base2 | 0;
+      carry = temp / base2 | 0;
+    }
+    if (carry) x.unshift(carry);
+    return x;
+  }
+  function compare(a, b, aL, bL) {
+    var i, r;
+    if (aL != bL) {
+      r = aL > bL ? 1 : -1;
+    } else {
+      for (i = r = 0; i < aL; i++) {
+        if (a[i] != b[i]) {
+          r = a[i] > b[i] ? 1 : -1;
+          break;
+        }
+      }
+    }
+    return r;
+  }
+  function subtract(a, b, aL, base2) {
+    var i = 0;
+    for (; aL--; ) {
+      a[aL] -= i;
+      i = a[aL] < b[aL] ? 1 : 0;
+      a[aL] = i * base2 + a[aL] - b[aL];
+    }
+    for (; !a[0] && a.length > 1; ) a.shift();
+  }
+  return function(x, y, pr, rm2, dp, base2) {
+    var cmp2, e, i, k, logBase, more, prod, prodL, q, qd, rem, remL, rem0, sd, t, xi, xL, yd0, yL, yz, Ctor = x.constructor, sign2 = x.s == y.s ? 1 : -1, xd = x.d, yd = y.d;
+    if (!xd || !xd[0] || !yd || !yd[0]) {
+      return new Ctor(
+        // Return NaN if either NaN, or both Infinity or 0.
+        !x.s || !y.s || (xd ? yd && xd[0] == yd[0] : !yd) ? NaN : (
+          // Return ±0 if x is 0 or y is ±Infinity, or return ±Infinity as y is 0.
+          xd && xd[0] == 0 || !yd ? sign2 * 0 : sign2 / 0
+        )
+      );
+    }
+    if (base2) {
+      logBase = 1;
+      e = x.e - y.e;
+    } else {
+      base2 = BASE;
+      logBase = LOG_BASE;
+      e = mathfloor(x.e / logBase) - mathfloor(y.e / logBase);
+    }
+    yL = yd.length;
+    xL = xd.length;
+    q = new Ctor(sign2);
+    qd = q.d = [];
+    for (i = 0; yd[i] == (xd[i] || 0); i++) ;
+    if (yd[i] > (xd[i] || 0)) e--;
+    if (pr == null) {
+      sd = pr = Ctor.precision;
+      rm2 = Ctor.rounding;
+    } else if (dp) {
+      sd = pr + (x.e - y.e) + 1;
+    } else {
+      sd = pr;
+    }
+    if (sd < 0) {
+      qd.push(1);
+      more = true;
+    } else {
+      sd = sd / logBase + 2 | 0;
+      i = 0;
+      if (yL == 1) {
+        k = 0;
+        yd = yd[0];
+        sd++;
+        for (; (i < xL || k) && sd--; i++) {
+          t = k * base2 + (xd[i] || 0);
+          qd[i] = t / yd | 0;
+          k = t % yd | 0;
+        }
+        more = k || i < xL;
+      } else {
+        k = base2 / (yd[0] + 1) | 0;
+        if (k > 1) {
+          yd = multiplyInteger(yd, k, base2);
+          xd = multiplyInteger(xd, k, base2);
+          yL = yd.length;
+          xL = xd.length;
+        }
+        xi = yL;
+        rem = xd.slice(0, yL);
+        remL = rem.length;
+        for (; remL < yL; ) rem[remL++] = 0;
+        yz = yd.slice();
+        yz.unshift(0);
+        yd0 = yd[0];
+        if (yd[1] >= base2 / 2) ++yd0;
+        do {
+          k = 0;
+          cmp2 = compare(yd, rem, yL, remL);
+          if (cmp2 < 0) {
+            rem0 = rem[0];
+            if (yL != remL) rem0 = rem0 * base2 + (rem[1] || 0);
+            k = rem0 / yd0 | 0;
+            if (k > 1) {
+              if (k >= base2) k = base2 - 1;
+              prod = multiplyInteger(yd, k, base2);
+              prodL = prod.length;
+              remL = rem.length;
+              cmp2 = compare(prod, rem, prodL, remL);
+              if (cmp2 == 1) {
+                k--;
+                subtract(prod, yL < prodL ? yz : yd, prodL, base2);
+              }
+            } else {
+              if (k == 0) cmp2 = k = 1;
+              prod = yd.slice();
+            }
+            prodL = prod.length;
+            if (prodL < remL) prod.unshift(0);
+            subtract(rem, prod, remL, base2);
+            if (cmp2 == -1) {
+              remL = rem.length;
+              cmp2 = compare(yd, rem, yL, remL);
+              if (cmp2 < 1) {
+                k++;
+                subtract(rem, yL < remL ? yz : yd, remL, base2);
+              }
+            }
+            remL = rem.length;
+          } else if (cmp2 === 0) {
+            k++;
+            rem = [0];
+          }
+          qd[i++] = k;
+          if (cmp2 && rem[0]) {
+            rem[remL++] = xd[xi] || 0;
+          } else {
+            rem = [xd[xi]];
+            remL = 1;
+          }
+        } while ((xi++ < xL || rem[0] !== void 0) && sd--);
+        more = rem[0] !== void 0;
+      }
+      if (!qd[0]) qd.shift();
+    }
+    if (logBase == 1) {
+      q.e = e;
+      inexact = more;
+    } else {
+      for (i = 1, k = qd[0]; k >= 10; k /= 10) i++;
+      q.e = i + e * logBase - 1;
+      finalise(q, dp ? pr + q.e + 1 : pr, rm2, more);
+    }
+    return q;
+  };
+}();
+function finalise(x, sd, rm2, isTruncated) {
+  var digits, i, j, k, rd, roundUp, w, xd, xdi, Ctor = x.constructor;
+  out: if (sd != null) {
+    xd = x.d;
+    if (!xd) return x;
+    for (digits = 1, k = xd[0]; k >= 10; k /= 10) digits++;
+    i = sd - digits;
+    if (i < 0) {
+      i += LOG_BASE;
+      j = sd;
+      w = xd[xdi = 0];
+      rd = w / mathpow(10, digits - j - 1) % 10 | 0;
+    } else {
+      xdi = Math.ceil((i + 1) / LOG_BASE);
+      k = xd.length;
+      if (xdi >= k) {
+        if (isTruncated) {
+          for (; k++ <= xdi; ) xd.push(0);
+          w = rd = 0;
+          digits = 1;
+          i %= LOG_BASE;
+          j = i - LOG_BASE + 1;
+        } else {
+          break out;
+        }
+      } else {
+        w = k = xd[xdi];
+        for (digits = 1; k >= 10; k /= 10) digits++;
+        i %= LOG_BASE;
+        j = i - LOG_BASE + digits;
+        rd = j < 0 ? 0 : w / mathpow(10, digits - j - 1) % 10 | 0;
+      }
+    }
+    isTruncated = isTruncated || sd < 0 || xd[xdi + 1] !== void 0 || (j < 0 ? w : w % mathpow(10, digits - j - 1));
+    roundUp = rm2 < 4 ? (rd || isTruncated) && (rm2 == 0 || rm2 == (x.s < 0 ? 3 : 2)) : rd > 5 || rd == 5 && (rm2 == 4 || isTruncated || rm2 == 6 && // Check whether the digit to the left of the rounding digit is odd.
+    (i > 0 ? j > 0 ? w / mathpow(10, digits - j) : 0 : xd[xdi - 1]) % 10 & 1 || rm2 == (x.s < 0 ? 8 : 7));
+    if (sd < 1 || !xd[0]) {
+      xd.length = 0;
+      if (roundUp) {
+        sd -= x.e + 1;
+        xd[0] = mathpow(10, (LOG_BASE - sd % LOG_BASE) % LOG_BASE);
+        x.e = -sd || 0;
+      } else {
+        xd[0] = x.e = 0;
+      }
+      return x;
+    }
+    if (i == 0) {
+      xd.length = xdi;
+      k = 1;
+      xdi--;
+    } else {
+      xd.length = xdi + 1;
+      k = mathpow(10, LOG_BASE - i);
+      xd[xdi] = j > 0 ? (w / mathpow(10, digits - j) % mathpow(10, j) | 0) * k : 0;
+    }
+    if (roundUp) {
+      for (; ; ) {
+        if (xdi == 0) {
+          for (i = 1, j = xd[0]; j >= 10; j /= 10) i++;
+          j = xd[0] += k;
+          for (k = 1; j >= 10; j /= 10) k++;
+          if (i != k) {
+            x.e++;
+            if (xd[0] == BASE) xd[0] = 1;
+          }
+          break;
+        } else {
+          xd[xdi] += k;
+          if (xd[xdi] != BASE) break;
+          xd[xdi--] = 0;
+          k = 1;
+        }
+      }
+    }
+    for (i = xd.length; xd[--i] === 0; ) xd.pop();
+  }
+  if (external) {
+    if (x.e > Ctor.maxE) {
+      x.d = null;
+      x.e = NaN;
+    } else if (x.e < Ctor.minE) {
+      x.e = 0;
+      x.d = [0];
+    }
+  }
+  return x;
+}
+function finiteToString(x, isExp, sd) {
+  if (!x.isFinite()) return nonFiniteToString(x);
+  var k, e = x.e, str = digitsToString(x.d), len = str.length;
+  if (isExp) {
+    if (sd && (k = sd - len) > 0) {
+      str = str.charAt(0) + "." + str.slice(1) + getZeroString(k);
+    } else if (len > 1) {
+      str = str.charAt(0) + "." + str.slice(1);
+    }
+    str = str + (x.e < 0 ? "e" : "e+") + x.e;
+  } else if (e < 0) {
+    str = "0." + getZeroString(-e - 1) + str;
+    if (sd && (k = sd - len) > 0) str += getZeroString(k);
+  } else if (e >= len) {
+    str += getZeroString(e + 1 - len);
+    if (sd && (k = sd - e - 1) > 0) str = str + "." + getZeroString(k);
+  } else {
+    if ((k = e + 1) < len) str = str.slice(0, k) + "." + str.slice(k);
+    if (sd && (k = sd - len) > 0) {
+      if (e + 1 === len) str += ".";
+      str += getZeroString(k);
+    }
+  }
+  return str;
+}
+function getBase10Exponent(digits, e) {
+  var w = digits[0];
+  for (e *= LOG_BASE; w >= 10; w /= 10) e++;
+  return e;
+}
+function getLn10(Ctor, sd, pr) {
+  if (sd > LN10_PRECISION) {
+    external = true;
+    if (pr) Ctor.precision = pr;
+    throw Error(precisionLimitExceeded);
+  }
+  return finalise(new Ctor(LN10), sd, 1, true);
+}
+function getPi(Ctor, sd, rm2) {
+  if (sd > PI_PRECISION) throw Error(precisionLimitExceeded);
+  return finalise(new Ctor(PI), sd, rm2, true);
+}
+function getPrecision(digits) {
+  var w = digits.length - 1, len = w * LOG_BASE + 1;
+  w = digits[w];
+  if (w) {
+    for (; w % 10 == 0; w /= 10) len--;
+    for (w = digits[0]; w >= 10; w /= 10) len++;
+  }
+  return len;
+}
+function getZeroString(k) {
+  var zs = "";
+  for (; k--; ) zs += "0";
+  return zs;
+}
+function intPow(Ctor, x, n, pr) {
+  var isTruncated, r = new Ctor(1), k = Math.ceil(pr / LOG_BASE + 4);
+  external = false;
+  for (; ; ) {
+    if (n % 2) {
+      r = r.times(x);
+      if (truncate(r.d, k)) isTruncated = true;
+    }
+    n = mathfloor(n / 2);
+    if (n === 0) {
+      n = r.d.length - 1;
+      if (isTruncated && r.d[n] === 0) ++r.d[n];
+      break;
+    }
+    x = x.times(x);
+    truncate(x.d, k);
+  }
+  external = true;
+  return r;
+}
+function isOdd(n) {
+  return n.d[n.d.length - 1] & 1;
+}
+function maxOrMin(Ctor, args2, n) {
+  var k, y, x = new Ctor(args2[0]), i = 0;
+  for (; ++i < args2.length; ) {
+    y = new Ctor(args2[i]);
+    if (!y.s) {
+      x = y;
+      break;
+    }
+    k = x.cmp(y);
+    if (k === n || k === 0 && x.s === n) {
+      x = y;
+    }
+  }
+  return x;
+}
+function naturalExponential(x, sd) {
+  var denominator, guard, j, pow2, sum2, t, wpr, rep = 0, i = 0, k = 0, Ctor = x.constructor, rm2 = Ctor.rounding, pr = Ctor.precision;
+  if (!x.d || !x.d[0] || x.e > 17) {
+    return new Ctor(x.d ? !x.d[0] ? 1 : x.s < 0 ? 0 : 1 / 0 : x.s ? x.s < 0 ? 0 : x : 0 / 0);
+  }
+  if (sd == null) {
+    external = false;
+    wpr = pr;
+  } else {
+    wpr = sd;
+  }
+  t = new Ctor(0.03125);
+  while (x.e > -2) {
+    x = x.times(t);
+    k += 5;
+  }
+  guard = Math.log(mathpow(2, k)) / Math.LN10 * 2 + 5 | 0;
+  wpr += guard;
+  denominator = pow2 = sum2 = new Ctor(1);
+  Ctor.precision = wpr;
+  for (; ; ) {
+    pow2 = finalise(pow2.times(x), wpr, 1);
+    denominator = denominator.times(++i);
+    t = sum2.plus(divide(pow2, denominator, wpr, 1));
+    if (digitsToString(t.d).slice(0, wpr) === digitsToString(sum2.d).slice(0, wpr)) {
+      j = k;
+      while (j--) sum2 = finalise(sum2.times(sum2), wpr, 1);
+      if (sd == null) {
+        if (rep < 3 && checkRoundingDigits(sum2.d, wpr - guard, rm2, rep)) {
+          Ctor.precision = wpr += 10;
+          denominator = pow2 = t = new Ctor(1);
+          i = 0;
+          rep++;
+        } else {
+          return finalise(sum2, Ctor.precision = pr, rm2, external = true);
+        }
+      } else {
+        Ctor.precision = pr;
+        return sum2;
+      }
+    }
+    sum2 = t;
+  }
+}
+function naturalLogarithm(y, sd) {
+  var c, c0, denominator, e, numerator, rep, sum2, t, wpr, x1, x2, n = 1, guard = 10, x = y, xd = x.d, Ctor = x.constructor, rm2 = Ctor.rounding, pr = Ctor.precision;
+  if (x.s < 0 || !xd || !xd[0] || !x.e && xd[0] == 1 && xd.length == 1) {
+    return new Ctor(xd && !xd[0] ? -1 / 0 : x.s != 1 ? NaN : xd ? 0 : x);
+  }
+  if (sd == null) {
+    external = false;
+    wpr = pr;
+  } else {
+    wpr = sd;
+  }
+  Ctor.precision = wpr += guard;
+  c = digitsToString(xd);
+  c0 = c.charAt(0);
+  if (Math.abs(e = x.e) < 15e14) {
+    while (c0 < 7 && c0 != 1 || c0 == 1 && c.charAt(1) > 3) {
+      x = x.times(y);
+      c = digitsToString(x.d);
+      c0 = c.charAt(0);
+      n++;
+    }
+    e = x.e;
+    if (c0 > 1) {
+      x = new Ctor("0." + c);
+      e++;
+    } else {
+      x = new Ctor(c0 + "." + c.slice(1));
+    }
+  } else {
+    t = getLn10(Ctor, wpr + 2, pr).times(e + "");
+    x = naturalLogarithm(new Ctor(c0 + "." + c.slice(1)), wpr - guard).plus(t);
+    Ctor.precision = pr;
+    return sd == null ? finalise(x, pr, rm2, external = true) : x;
+  }
+  x1 = x;
+  sum2 = numerator = x = divide(x.minus(1), x.plus(1), wpr, 1);
+  x2 = finalise(x.times(x), wpr, 1);
+  denominator = 3;
+  for (; ; ) {
+    numerator = finalise(numerator.times(x2), wpr, 1);
+    t = sum2.plus(divide(numerator, new Ctor(denominator), wpr, 1));
+    if (digitsToString(t.d).slice(0, wpr) === digitsToString(sum2.d).slice(0, wpr)) {
+      sum2 = sum2.times(2);
+      if (e !== 0) sum2 = sum2.plus(getLn10(Ctor, wpr + 2, pr).times(e + ""));
+      sum2 = divide(sum2, new Ctor(n), wpr, 1);
+      if (sd == null) {
+        if (checkRoundingDigits(sum2.d, wpr - guard, rm2, rep)) {
+          Ctor.precision = wpr += guard;
+          t = numerator = x = divide(x1.minus(1), x1.plus(1), wpr, 1);
+          x2 = finalise(x.times(x), wpr, 1);
+          denominator = rep = 1;
+        } else {
+          return finalise(sum2, Ctor.precision = pr, rm2, external = true);
+        }
+      } else {
+        Ctor.precision = pr;
+        return sum2;
+      }
+    }
+    sum2 = t;
+    denominator += 2;
+  }
+}
+function nonFiniteToString(x) {
+  return String(x.s * x.s / 0);
+}
+function parseDecimal(x, str) {
+  var e, i, len;
+  if ((e = str.indexOf(".")) > -1) str = str.replace(".", "");
+  if ((i = str.search(/e/i)) > 0) {
+    if (e < 0) e = i;
+    e += +str.slice(i + 1);
+    str = str.substring(0, i);
+  } else if (e < 0) {
+    e = str.length;
+  }
+  for (i = 0; str.charCodeAt(i) === 48; i++) ;
+  for (len = str.length; str.charCodeAt(len - 1) === 48; --len) ;
+  str = str.slice(i, len);
+  if (str) {
+    len -= i;
+    x.e = e = e - i - 1;
+    x.d = [];
+    i = (e + 1) % LOG_BASE;
+    if (e < 0) i += LOG_BASE;
+    if (i < len) {
+      if (i) x.d.push(+str.slice(0, i));
+      for (len -= LOG_BASE; i < len; ) x.d.push(+str.slice(i, i += LOG_BASE));
+      str = str.slice(i);
+      i = LOG_BASE - str.length;
+    } else {
+      i -= len;
+    }
+    for (; i--; ) str += "0";
+    x.d.push(+str);
+    if (external) {
+      if (x.e > x.constructor.maxE) {
+        x.d = null;
+        x.e = NaN;
+      } else if (x.e < x.constructor.minE) {
+        x.e = 0;
+        x.d = [0];
+      }
+    }
+  } else {
+    x.e = 0;
+    x.d = [0];
+  }
+  return x;
+}
+function parseOther(x, str) {
+  var base2, Ctor, divisor, i, isFloat, len, p, xd, xe;
+  if (str.indexOf("_") > -1) {
+    str = str.replace(/(\d)_(?=\d)/g, "$1");
+    if (isDecimal.test(str)) return parseDecimal(x, str);
+  } else if (str === "Infinity" || str === "NaN") {
+    if (!+str) x.s = NaN;
+    x.e = NaN;
+    x.d = null;
+    return x;
+  }
+  if (isHex.test(str)) {
+    base2 = 16;
+    str = str.toLowerCase();
+  } else if (isBinary.test(str)) {
+    base2 = 2;
+  } else if (isOctal.test(str)) {
+    base2 = 8;
+  } else {
+    throw Error(invalidArgument + str);
+  }
+  i = str.search(/p/i);
+  if (i > 0) {
+    p = +str.slice(i + 1);
+    str = str.substring(2, i);
+  } else {
+    str = str.slice(2);
+  }
+  i = str.indexOf(".");
+  isFloat = i >= 0;
+  Ctor = x.constructor;
+  if (isFloat) {
+    str = str.replace(".", "");
+    len = str.length;
+    i = len - i;
+    divisor = intPow(Ctor, new Ctor(base2), i, i * 2);
+  }
+  xd = convertBase(str, base2, BASE);
+  xe = xd.length - 1;
+  for (i = xe; xd[i] === 0; --i) xd.pop();
+  if (i < 0) return new Ctor(x.s * 0);
+  x.e = getBase10Exponent(xd, xe);
+  x.d = xd;
+  external = false;
+  if (isFloat) x = divide(x, divisor, len * 4);
+  if (p) x = x.times(Math.abs(p) < 54 ? mathpow(2, p) : Decimal.pow(2, p));
+  external = true;
+  return x;
+}
+function sine(Ctor, x) {
+  var k, len = x.d.length;
+  if (len < 3) {
+    return x.isZero() ? x : taylorSeries(Ctor, 2, x, x);
+  }
+  k = 1.4 * Math.sqrt(len);
+  k = k > 16 ? 16 : k | 0;
+  x = x.times(1 / tinyPow(5, k));
+  x = taylorSeries(Ctor, 2, x, x);
+  var sin2_x, d5 = new Ctor(5), d16 = new Ctor(16), d20 = new Ctor(20);
+  for (; k--; ) {
+    sin2_x = x.times(x);
+    x = x.times(d5.plus(sin2_x.times(d16.times(sin2_x).minus(d20))));
+  }
+  return x;
+}
+function taylorSeries(Ctor, n, x, y, isHyperbolic) {
+  var j, t, u, x2, i = 1, pr = Ctor.precision, k = Math.ceil(pr / LOG_BASE);
+  external = false;
+  x2 = x.times(x);
+  u = new Ctor(y);
+  for (; ; ) {
+    t = divide(u.times(x2), new Ctor(n++ * n++), pr, 1);
+    u = isHyperbolic ? y.plus(t) : y.minus(t);
+    y = divide(t.times(x2), new Ctor(n++ * n++), pr, 1);
+    t = u.plus(y);
+    if (t.d[k] !== void 0) {
+      for (j = k; t.d[j] === u.d[j] && j--; ) ;
+      if (j == -1) break;
+    }
+    j = u;
+    u = y;
+    y = t;
+    t = j;
+    i++;
+  }
+  external = true;
+  t.d.length = k + 1;
+  return t;
+}
+function tinyPow(b, e) {
+  var n = b;
+  while (--e) n *= b;
+  return n;
+}
+function toLessThanHalfPi(Ctor, x) {
+  var t, isNeg = x.s < 0, pi = getPi(Ctor, Ctor.precision, 1), halfPi = pi.times(0.5);
+  x = x.abs();
+  if (x.lte(halfPi)) {
+    quadrant = isNeg ? 4 : 1;
+    return x;
+  }
+  t = x.divToInt(pi);
+  if (t.isZero()) {
+    quadrant = isNeg ? 3 : 2;
+  } else {
+    x = x.minus(t.times(pi));
+    if (x.lte(halfPi)) {
+      quadrant = isOdd(t) ? isNeg ? 2 : 3 : isNeg ? 4 : 1;
+      return x;
+    }
+    quadrant = isOdd(t) ? isNeg ? 1 : 4 : isNeg ? 3 : 2;
+  }
+  return x.minus(pi).abs();
+}
+function toStringBinary(x, baseOut, sd, rm2) {
+  var base2, e, i, k, len, roundUp, str, xd, y, Ctor = x.constructor, isExp = sd !== void 0;
+  if (isExp) {
+    checkInt32(sd, 1, MAX_DIGITS);
+    if (rm2 === void 0) rm2 = Ctor.rounding;
+    else checkInt32(rm2, 0, 8);
+  } else {
+    sd = Ctor.precision;
+    rm2 = Ctor.rounding;
+  }
+  if (!x.isFinite()) {
+    str = nonFiniteToString(x);
+  } else {
+    str = finiteToString(x);
+    i = str.indexOf(".");
+    if (isExp) {
+      base2 = 2;
+      if (baseOut == 16) {
+        sd = sd * 4 - 3;
+      } else if (baseOut == 8) {
+        sd = sd * 3 - 2;
+      }
+    } else {
+      base2 = baseOut;
+    }
+    if (i >= 0) {
+      str = str.replace(".", "");
+      y = new Ctor(1);
+      y.e = str.length - i;
+      y.d = convertBase(finiteToString(y), 10, base2);
+      y.e = y.d.length;
+    }
+    xd = convertBase(str, 10, base2);
+    e = len = xd.length;
+    for (; xd[--len] == 0; ) xd.pop();
+    if (!xd[0]) {
+      str = isExp ? "0p+0" : "0";
+    } else {
+      if (i < 0) {
+        e--;
+      } else {
+        x = new Ctor(x);
+        x.d = xd;
+        x.e = e;
+        x = divide(x, y, sd, rm2, 0, base2);
+        xd = x.d;
+        e = x.e;
+        roundUp = inexact;
+      }
+      i = xd[sd];
+      k = base2 / 2;
+      roundUp = roundUp || xd[sd + 1] !== void 0;
+      roundUp = rm2 < 4 ? (i !== void 0 || roundUp) && (rm2 === 0 || rm2 === (x.s < 0 ? 3 : 2)) : i > k || i === k && (rm2 === 4 || roundUp || rm2 === 6 && xd[sd - 1] & 1 || rm2 === (x.s < 0 ? 8 : 7));
+      xd.length = sd;
+      if (roundUp) {
+        for (; ++xd[--sd] > base2 - 1; ) {
+          xd[sd] = 0;
+          if (!sd) {
+            ++e;
+            xd.unshift(1);
+          }
+        }
+      }
+      for (len = xd.length; !xd[len - 1]; --len) ;
+      for (i = 0, str = ""; i < len; i++) str += NUMERALS.charAt(xd[i]);
+      if (isExp) {
+        if (len > 1) {
+          if (baseOut == 16 || baseOut == 8) {
+            i = baseOut == 16 ? 4 : 3;
+            for (--len; len % i; len++) str += "0";
+            xd = convertBase(str, base2, baseOut);
+            for (len = xd.length; !xd[len - 1]; --len) ;
+            for (i = 1, str = "1."; i < len; i++) str += NUMERALS.charAt(xd[i]);
+          } else {
+            str = str.charAt(0) + "." + str.slice(1);
+          }
+        }
+        str = str + (e < 0 ? "p" : "p+") + e;
+      } else if (e < 0) {
+        for (; ++e; ) str = "0" + str;
+        str = "0." + str;
+      } else {
+        if (++e > len) for (e -= len; e--; ) str += "0";
+        else if (e < len) str = str.slice(0, e) + "." + str.slice(e);
+      }
+    }
+    str = (baseOut == 16 ? "0x" : baseOut == 2 ? "0b" : baseOut == 8 ? "0o" : "") + str;
+  }
+  return x.s < 0 ? "-" + str : str;
+}
+function truncate(arr, len) {
+  if (arr.length > len) {
+    arr.length = len;
+    return true;
+  }
+}
+function abs2(x) {
+  return new this(x).abs();
+}
+function acos(x) {
+  return new this(x).acos();
+}
+function acosh(x) {
+  return new this(x).acosh();
+}
+function add(x, y) {
+  return new this(x).plus(y);
+}
+function asin(x) {
+  return new this(x).asin();
+}
+function asinh(x) {
+  return new this(x).asinh();
+}
+function atan(x) {
+  return new this(x).atan();
+}
+function atanh(x) {
+  return new this(x).atanh();
+}
+function atan2(y, x) {
+  y = new this(y);
+  x = new this(x);
+  var r, pr = this.precision, rm2 = this.rounding, wpr = pr + 4;
+  if (!y.s || !x.s) {
+    r = new this(NaN);
+  } else if (!y.d && !x.d) {
+    r = getPi(this, wpr, 1).times(x.s > 0 ? 0.25 : 0.75);
+    r.s = y.s;
+  } else if (!x.d || y.isZero()) {
+    r = x.s < 0 ? getPi(this, pr, rm2) : new this(0);
+    r.s = y.s;
+  } else if (!y.d || x.isZero()) {
+    r = getPi(this, wpr, 1).times(0.5);
+    r.s = y.s;
+  } else if (x.s < 0) {
+    this.precision = wpr;
+    this.rounding = 1;
+    r = this.atan(divide(y, x, wpr, 1));
+    x = getPi(this, wpr, 1);
+    this.precision = pr;
+    this.rounding = rm2;
+    r = y.s < 0 ? r.minus(x) : r.plus(x);
+  } else {
+    r = this.atan(divide(y, x, wpr, 1));
+  }
+  return r;
+}
+function cbrt(x) {
+  return new this(x).cbrt();
+}
+function ceil(x) {
+  return finalise(x = new this(x), x.e + 1, 2);
+}
+function clamp2(x, min4, max4) {
+  return new this(x).clamp(min4, max4);
+}
+function config(obj) {
+  if (!obj || typeof obj !== "object") throw Error(decimalError + "Object expected");
+  var i, p, v, useDefaults = obj.defaults === true, ps = [
+    "precision",
+    1,
+    MAX_DIGITS,
+    "rounding",
+    0,
+    8,
+    "toExpNeg",
+    -EXP_LIMIT,
+    0,
+    "toExpPos",
+    0,
+    EXP_LIMIT,
+    "maxE",
+    0,
+    EXP_LIMIT,
+    "minE",
+    -EXP_LIMIT,
+    0,
+    "modulo",
+    0,
+    9
+  ];
+  for (i = 0; i < ps.length; i += 3) {
+    if (p = ps[i], useDefaults) this[p] = DEFAULTS[p];
+    if ((v = obj[p]) !== void 0) {
+      if (mathfloor(v) === v && v >= ps[i + 1] && v <= ps[i + 2]) this[p] = v;
+      else throw Error(invalidArgument + p + ": " + v);
+    }
+  }
+  if (p = "crypto", useDefaults) this[p] = DEFAULTS[p];
+  if ((v = obj[p]) !== void 0) {
+    if (v === true || v === false || v === 0 || v === 1) {
+      if (v) {
+        if (typeof crypto != "undefined" && crypto && (crypto.getRandomValues || crypto.randomBytes)) {
+          this[p] = true;
+        } else {
+          throw Error(cryptoUnavailable);
+        }
+      } else {
+        this[p] = false;
+      }
+    } else {
+      throw Error(invalidArgument + p + ": " + v);
+    }
+  }
+  return this;
+}
+function cos(x) {
+  return new this(x).cos();
+}
+function cosh(x) {
+  return new this(x).cosh();
+}
+function clone(obj) {
+  var i, p, ps;
+  function Decimal2(v) {
+    var e, i2, t, x = this;
+    if (!(x instanceof Decimal2)) return new Decimal2(v);
+    x.constructor = Decimal2;
+    if (isDecimalInstance(v)) {
+      x.s = v.s;
+      if (external) {
+        if (!v.d || v.e > Decimal2.maxE) {
+          x.e = NaN;
+          x.d = null;
+        } else if (v.e < Decimal2.minE) {
+          x.e = 0;
+          x.d = [0];
+        } else {
+          x.e = v.e;
+          x.d = v.d.slice();
+        }
+      } else {
+        x.e = v.e;
+        x.d = v.d ? v.d.slice() : v.d;
+      }
+      return;
+    }
+    t = typeof v;
+    if (t === "number") {
+      if (v === 0) {
+        x.s = 1 / v < 0 ? -1 : 1;
+        x.e = 0;
+        x.d = [0];
+        return;
+      }
+      if (v < 0) {
+        v = -v;
+        x.s = -1;
+      } else {
+        x.s = 1;
+      }
+      if (v === ~~v && v < 1e7) {
+        for (e = 0, i2 = v; i2 >= 10; i2 /= 10) e++;
+        if (external) {
+          if (e > Decimal2.maxE) {
+            x.e = NaN;
+            x.d = null;
+          } else if (e < Decimal2.minE) {
+            x.e = 0;
+            x.d = [0];
+          } else {
+            x.e = e;
+            x.d = [v];
+          }
+        } else {
+          x.e = e;
+          x.d = [v];
+        }
+        return;
+      }
+      if (v * 0 !== 0) {
+        if (!v) x.s = NaN;
+        x.e = NaN;
+        x.d = null;
+        return;
+      }
+      return parseDecimal(x, v.toString());
+    }
+    if (t === "string") {
+      if ((i2 = v.charCodeAt(0)) === 45) {
+        v = v.slice(1);
+        x.s = -1;
+      } else {
+        if (i2 === 43) v = v.slice(1);
+        x.s = 1;
+      }
+      return isDecimal.test(v) ? parseDecimal(x, v) : parseOther(x, v);
+    }
+    if (t === "bigint") {
+      if (v < 0) {
+        v = -v;
+        x.s = -1;
+      } else {
+        x.s = 1;
+      }
+      return parseDecimal(x, v.toString());
+    }
+    throw Error(invalidArgument + v);
+  }
+  Decimal2.prototype = P;
+  Decimal2.ROUND_UP = 0;
+  Decimal2.ROUND_DOWN = 1;
+  Decimal2.ROUND_CEIL = 2;
+  Decimal2.ROUND_FLOOR = 3;
+  Decimal2.ROUND_HALF_UP = 4;
+  Decimal2.ROUND_HALF_DOWN = 5;
+  Decimal2.ROUND_HALF_EVEN = 6;
+  Decimal2.ROUND_HALF_CEIL = 7;
+  Decimal2.ROUND_HALF_FLOOR = 8;
+  Decimal2.EUCLID = 9;
+  Decimal2.config = Decimal2.set = config;
+  Decimal2.clone = clone;
+  Decimal2.isDecimal = isDecimalInstance;
+  Decimal2.abs = abs2;
+  Decimal2.acos = acos;
+  Decimal2.acosh = acosh;
+  Decimal2.add = add;
+  Decimal2.asin = asin;
+  Decimal2.asinh = asinh;
+  Decimal2.atan = atan;
+  Decimal2.atanh = atanh;
+  Decimal2.atan2 = atan2;
+  Decimal2.cbrt = cbrt;
+  Decimal2.ceil = ceil;
+  Decimal2.clamp = clamp2;
+  Decimal2.cos = cos;
+  Decimal2.cosh = cosh;
+  Decimal2.div = div;
+  Decimal2.exp = exp;
+  Decimal2.floor = floor3;
+  Decimal2.hypot = hypot;
+  Decimal2.ln = ln;
+  Decimal2.log = log;
+  Decimal2.log10 = log10;
+  Decimal2.log2 = log2;
+  Decimal2.max = max3;
+  Decimal2.min = min3;
+  Decimal2.mod = mod;
+  Decimal2.mul = mul;
+  Decimal2.pow = pow;
+  Decimal2.random = random;
+  Decimal2.round = round2;
+  Decimal2.sign = sign;
+  Decimal2.sin = sin;
+  Decimal2.sinh = sinh;
+  Decimal2.sqrt = sqrt;
+  Decimal2.sub = sub;
+  Decimal2.sum = sum;
+  Decimal2.tan = tan;
+  Decimal2.tanh = tanh;
+  Decimal2.trunc = trunc;
+  if (obj === void 0) obj = {};
+  if (obj) {
+    if (obj.defaults !== true) {
+      ps = ["precision", "rounding", "toExpNeg", "toExpPos", "maxE", "minE", "modulo", "crypto"];
+      for (i = 0; i < ps.length; ) if (!obj.hasOwnProperty(p = ps[i++])) obj[p] = this[p];
+    }
+  }
+  Decimal2.config(obj);
+  return Decimal2;
+}
+function div(x, y) {
+  return new this(x).div(y);
+}
+function exp(x) {
+  return new this(x).exp();
+}
+function floor3(x) {
+  return finalise(x = new this(x), x.e + 1, 3);
+}
+function hypot() {
+  var i, n, t = new this(0);
+  external = false;
+  for (i = 0; i < arguments.length; ) {
+    n = new this(arguments[i++]);
+    if (!n.d) {
+      if (n.s) {
+        external = true;
+        return new this(1 / 0);
+      }
+      t = n;
+    } else if (t.d) {
+      t = t.plus(n.times(n));
+    }
+  }
+  external = true;
+  return t.sqrt();
+}
+function isDecimalInstance(obj) {
+  return obj instanceof Decimal || obj && obj.toStringTag === tag || false;
+}
+function ln(x) {
+  return new this(x).ln();
+}
+function log(x, y) {
+  return new this(x).log(y);
+}
+function log2(x) {
+  return new this(x).log(2);
+}
+function log10(x) {
+  return new this(x).log(10);
+}
+function max3() {
+  return maxOrMin(this, arguments, -1);
+}
+function min3() {
+  return maxOrMin(this, arguments, 1);
+}
+function mod(x, y) {
+  return new this(x).mod(y);
+}
+function mul(x, y) {
+  return new this(x).mul(y);
+}
+function pow(x, y) {
+  return new this(x).pow(y);
+}
+function random(sd) {
+  var d, e, k, n, i = 0, r = new this(1), rd = [];
+  if (sd === void 0) sd = this.precision;
+  else checkInt32(sd, 1, MAX_DIGITS);
+  k = Math.ceil(sd / LOG_BASE);
+  if (!this.crypto) {
+    for (; i < k; ) rd[i++] = Math.random() * 1e7 | 0;
+  } else if (crypto.getRandomValues) {
+    d = crypto.getRandomValues(new Uint32Array(k));
+    for (; i < k; ) {
+      n = d[i];
+      if (n >= 429e7) {
+        d[i] = crypto.getRandomValues(new Uint32Array(1))[0];
+      } else {
+        rd[i++] = n % 1e7;
+      }
+    }
+  } else if (crypto.randomBytes) {
+    d = crypto.randomBytes(k *= 4);
+    for (; i < k; ) {
+      n = d[i] + (d[i + 1] << 8) + (d[i + 2] << 16) + ((d[i + 3] & 127) << 24);
+      if (n >= 214e7) {
+        crypto.randomBytes(4).copy(d, i);
+      } else {
+        rd.push(n % 1e7);
+        i += 4;
+      }
+    }
+    i = k / 4;
+  } else {
+    throw Error(cryptoUnavailable);
+  }
+  k = rd[--i];
+  sd %= LOG_BASE;
+  if (k && sd) {
+    n = mathpow(10, LOG_BASE - sd);
+    rd[i] = (k / n | 0) * n;
+  }
+  for (; rd[i] === 0; i--) rd.pop();
+  if (i < 0) {
+    e = 0;
+    rd = [0];
+  } else {
+    e = -1;
+    for (; rd[0] === 0; e -= LOG_BASE) rd.shift();
+    for (k = 1, n = rd[0]; n >= 10; n /= 10) k++;
+    if (k < LOG_BASE) e -= LOG_BASE - k;
+  }
+  r.e = e;
+  r.d = rd;
+  return r;
+}
+function round2(x) {
+  return finalise(x = new this(x), x.e + 1, this.rounding);
+}
+function sign(x) {
+  x = new this(x);
+  return x.d ? x.d[0] ? x.s : 0 * x.s : x.s || NaN;
+}
+function sin(x) {
+  return new this(x).sin();
+}
+function sinh(x) {
+  return new this(x).sinh();
+}
+function sqrt(x) {
+  return new this(x).sqrt();
+}
+function sub(x, y) {
+  return new this(x).sub(y);
+}
+function sum() {
+  var i = 0, args2 = arguments, x = new this(args2[i]);
+  external = false;
+  for (; x.s && ++i < args2.length; ) x = x.plus(args2[i]);
+  external = true;
+  return finalise(x, this.precision, this.rounding);
+}
+function tan(x) {
+  return new this(x).tan();
+}
+function tanh(x) {
+  return new this(x).tanh();
+}
+function trunc(x) {
+  return finalise(x = new this(x), x.e + 1, 1);
+}
+P[Symbol.for("nodejs.util.inspect.custom")] = P.toString;
+P[Symbol.toStringTag] = "Decimal";
+var Decimal = P.constructor = clone(DEFAULTS);
+LN10 = new Decimal(LN10);
+PI = new Decimal(PI);
+var decimal_default = Decimal;
+
+// formula.js
+var D = decimal_default.clone({ precision: 34, rounding: decimal_default.ROUND_HALF_UP });
+var MAX_EXPRESSION = 500;
+var MAX_EXPONENT = 1e3;
+var FUNCTIONS = { IF: [2, 3], ISBLANK: [1, 1], ROUND: [1, 2], MIN: [1, 64], MAX: [1, 64], SUM: [1, 1], FILL: [1, 1] };
+var NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d{1,4})?$/;
+var FormulaError = class extends Error {
+};
+var err = (code) => ({ err: code });
+var TEXT = Object.freeze({ text: true });
+var isError = (v) => v !== null && typeof v.err === "string";
+function tokenize2(src) {
+  const re = /\s*(?:((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d{1,4})?)|\[([^\[\]|]*)\]|([A-Za-z]+)|(<>|<=|>=|[-+*/^=<>(),]))/y;
+  const tokens = [];
+  const end = src.replace(/\s+$/, "").length;
+  while (re.lastIndex < end) {
+    const at = re.lastIndex;
+    const m = re.exec(src);
+    if (!m) throw new FormulaError(`unexpected "${src.slice(at).trim().slice(0, 20)}"`);
+    const e = re.lastIndex;
+    if (m[1] !== void 0) tokens.push({ t: "num", v: m[1], s: e - m[1].length, e });
+    else if (m[2] !== void 0) tokens.push({ t: "col", v: m[2].trim(), s: e - m[2].length - 2, e });
+    else if (m[3] !== void 0) tokens.push({ t: "fn", v: m[3].toUpperCase(), s: e - m[3].length, e });
+    else tokens.push({ t: m[4], s: e - m[4].length, e });
+  }
+  return tokens;
+}
+function parse(expression) {
+  const src = String(expression);
+  if (src.length > MAX_EXPRESSION) throw new FormulaError(`formula longer than ${MAX_EXPRESSION} characters`);
+  const tokens = tokenize2(src);
+  let i = 0;
+  const peek = () => tokens[i]?.t;
+  const expect = (t) => {
+    if (peek() !== t) throw new FormulaError(tokens[i] ? `expected "${t}"` : `"${t}" is missing`);
+    i += 1;
+  };
+  const comparison = () => {
+    const a = sum2();
+    const op = peek();
+    if (!["=", "<>", "<", ">", "<=", ">="].includes(op)) return a;
+    i += 1;
+    return { k: "bin", op, a, b: sum2() };
+  };
+  const chain = (next, ops) => () => {
+    let a = next();
+    while (ops.includes(peek())) {
+      const op = tokens[i++].t;
+      a = { k: "bin", op, a, b: next() };
+    }
+    return a;
+  };
+  const unary = () => {
+    if (peek() === "-") {
+      i += 1;
+      return { k: "neg", a: unary() };
+    }
+    if (peek() === "+") {
+      i += 1;
+      return unary();
+    }
+    return power();
+  };
+  const power = () => {
+    const a = primary();
+    if (peek() !== "^") return a;
+    i += 1;
+    return { k: "bin", op: "^", a, b: unary() };
+  };
+  const primary = () => {
+    const tok = tokens[i++];
+    if (!tok) throw new FormulaError("formula is incomplete");
+    if (tok.t === "num") return { k: "num", v: tok.v };
+    if (tok.t === "col") {
+      if (!tok.v) throw new FormulaError("empty column name []");
+      return { k: "col", name: tok.v };
+    }
+    if (tok.t === "(") {
+      const a = comparison();
+      expect(")");
+      return a;
+    }
+    if (tok.t !== "fn") throw new FormulaError(`unexpected "${tok.t}"`);
+    const arity = Object.hasOwn(FUNCTIONS, tok.v) ? FUNCTIONS[tok.v] : null;
+    if (!arity) throw new FormulaError(`unknown word "${tok.v.slice(0, 20)}" (column names go in [ ])`);
+    expect("(");
+    const args2 = [];
+    if (peek() !== ")") {
+      args2.push(comparison());
+      while (peek() === ",") {
+        i += 1;
+        args2.push(comparison());
+      }
+    }
+    expect(")");
+    if (args2.length < arity[0] || args2.length > arity[1]) throw new FormulaError(`wrong number of arguments for ${tok.v}`);
+    if (tok.v === "SUM" && args2[0].k !== "col") throw new FormulaError("SUM takes one column: SUM([Name])");
+    return { k: "call", fn: tok.v, args: args2 };
+  };
+  const product = chain(unary, ["*", "/"]);
+  const sum2 = chain(product, ["+", "-"]);
+  if (!tokens.length) throw new FormulaError("formula is empty");
+  const ast = comparison();
+  if (i < tokens.length) throw new FormulaError("unexpected text after the formula");
+  checkFill(ast, true);
+  return ast;
+}
+function checkFill(node, allowed) {
+  if (node.k === "neg") checkFill(node.a, false);
+  if (node.k === "bin") {
+    checkFill(node.a, false);
+    checkFill(node.b, false);
+  }
+  if (node.k !== "call") return;
+  if (node.fn === "FILL" && !allowed) throw new FormulaError("FILL must be the whole formula or a branch of IF");
+  node.args.forEach((a, n) => checkFill(a, allowed && node.fn === "IF" && n > 0));
+}
+function references(ast, into = /* @__PURE__ */ new Set()) {
+  if (ast.k === "col") into.add(ast.name);
+  if (ast.k === "neg") references(ast.a, into);
+  if (ast.k === "bin") {
+    references(ast.a, into);
+    references(ast.b, into);
+  }
+  if (ast.k === "call") ast.args.forEach((a) => references(a, into));
+  return into;
+}
+function cellValue(raw) {
+  const s = raw === null || raw === void 0 ? "" : String(raw).trim();
+  if (s === "") return null;
+  if (!NUMBER.test(s)) return TEXT;
+  return bounded(new D(s));
+}
+function bounded(d) {
+  if (!d.isFinite() || Math.abs(d.e) > MAX_EXPONENT) return err("#VALUE");
+  return d;
+}
+function bad(...values) {
+  return values.find((v) => v !== null && isError(v)) || (values.includes(TEXT) ? err("#VALUE") : void 0);
+}
+var truth = (b) => new D(b ? 1 : 0);
+function operate(op, a, b) {
+  const wrong = bad(a, b);
+  if (wrong) return wrong;
+  if (a === null || b === null) return null;
+  switch (op) {
+    case "+":
+      return bounded(a.plus(b));
+    case "-":
+      return bounded(a.minus(b));
+    case "*":
+      return bounded(a.times(b));
+    case "/":
+      return b.isZero() ? err("#DIV/0") : bounded(a.div(b));
+    case "^":
+      if (!b.isInteger() || b.abs().gt(100)) return err("#VALUE");
+      return a.isZero() && b.isNegative() ? err("#DIV/0") : bounded(a.pow(b));
+    case "=":
+      return truth(a.eq(b));
+    case "<>":
+      return truth(!a.eq(b));
+    case "<":
+      return truth(a.lt(b));
+    case ">":
+      return truth(a.gt(b));
+    case "<=":
+      return truth(a.lte(b));
+    default:
+      return truth(a.gte(b));
+  }
+}
+function evaluate2(node, ctx) {
+  if (node.k === "num") return bounded(new D(node.v));
+  if (node.k === "col") return ctx.value(node.name);
+  if (node.k === "neg") {
+    const a = evaluate2(node.a, ctx);
+    return bad(a) || (a === null ? null : a.neg());
+  }
+  if (node.k === "bin") return operate(node.op, evaluate2(node.a, ctx), evaluate2(node.b, ctx));
+  const { fn, args: args2 } = node;
+  if (fn === "IF") {
+    const c = evaluate2(args2[0], ctx);
+    const wrong2 = bad(c);
+    if (wrong2) return wrong2;
+    if (c === null) return null;
+    if (!c.isZero()) return evaluate2(args2[1], ctx);
+    return args2[2] ? evaluate2(args2[2], ctx) : null;
+  }
+  if (fn === "SUM") {
+    const values2 = ctx.column(args2[0].name);
+    if (!Array.isArray(values2)) return values2;
+    return bad(...values2) || bounded(values2.reduce((s, v) => v === null ? s : s.plus(v), new D(0)));
+  }
+  const values = args2.map((a) => evaluate2(a, ctx));
+  if (fn === "ISBLANK") return isError(values[0]) ? values[0] : truth(values[0] === null);
+  if (values.some((v) => v?.fill)) return err("#VALUE");
+  const wrong = bad(...values);
+  if (wrong) return wrong;
+  if (fn === "MIN" || fn === "MAX") {
+    const numbers = values.filter((v) => v !== null);
+    return numbers.length ? D[fn === "MIN" ? "min" : "max"](...numbers) : null;
+  }
+  if (fn === "FILL") return values[0] === null ? null : { fill: values[0] };
+  const [x, places = new D(0)] = values;
+  if (x === null || places === null) return null;
+  if (!places.isInteger() || places.abs().gt(100)) return err("#VALUE");
+  const factor = new D(10).pow(places);
+  return bounded(x.times(factor).toDecimalPlaces(0, D.ROUND_HALF_UP).div(factor));
+}
+function format(value, rounded = false) {
+  if (value === null) return "";
+  if (isError(value)) return value.err;
+  const d = rounded ? value : value.toSignificantDigits(6, D.ROUND_HALF_UP);
+  return d.isZero() ? "0" : d.toString();
+}
+var trimmed = (v) => v === null || v === void 0 ? "" : String(v).trim();
+function computeColumns({ header, rows, columns }) {
+  const names = (header || []).map(trimmed);
+  const index = /* @__PURE__ */ new Map();
+  names.forEach((n, i) => {
+    if (n !== "") index.set(n, index.has(n) ? -1 : i);
+  });
+  const problems = [];
+  const problem = (column, code, message) => problems.push({ column, code, message });
+  const formulas = /* @__PURE__ */ new Map();
+  for (const [name, expr] of Object.entries(columns || {})) {
+    const at = names.map((n, i) => n === name ? i : -1).filter((i) => i >= 0);
+    const formula = { at };
+    if (!at.length) problem(name, "#REF", `no column named "${name}" in the header row`);
+    if (at.length > 1) {
+      formula.error = "#REF";
+      problem(name, "#REF", `two columns are named "${name}"`);
+    }
+    try {
+      formula.ast = parse(expr);
+    } catch (e) {
+      if (!(e instanceof FormulaError)) throw e;
+      formula.error = "#VALUE";
+      problem(name, "#SYNTAX", e.message);
+    }
+    formulas.set(name, formula);
+  }
+  const deps = new Map([...formulas].map(([name, f]) => [name, f.ast ? [...references(f.ast)] : []]));
+  for (const [name, list] of deps) {
+    for (const ref of list) {
+      if (!index.has(ref)) problem(name, "#REF", `unknown column [${ref}]`);
+      else if (index.get(ref) < 0) problem(name, "#REF", `two columns are named "${ref}"`);
+    }
+  }
+  const reaches = (from3, to) => {
+    const seen = /* @__PURE__ */ new Set();
+    const stack = [...deps.get(from3)];
+    while (stack.length) {
+      const n = stack.pop();
+      if (n === to) return true;
+      if (!seen.has(n) && deps.has(n)) {
+        seen.add(n);
+        stack.push(...deps.get(n));
+      }
+    }
+    return false;
+  };
+  for (const [name, f] of formulas) {
+    if (!f.error && reaches(name, name)) {
+      f.error = "#CYCLE";
+      problem(name, "#CYCLE", `"${name}" depends on itself`);
+    }
+  }
+  const formulaAt = new Set([...formulas.values()].flatMap((f) => f.at));
+  const plain = names.map((_, i) => i).filter((i) => !formulaAt.has(i));
+  const width = Math.max(names.length, 0);
+  const inputs = (rows || []).map((row) => Array.from({ length: width }, (_, i) => trimmed(row?.[i])));
+  const blankRow = inputs.map((row) => plain.length > 0 && plain.every((i) => row[i] === ""));
+  const computed = /* @__PURE__ */ new Map();
+  const read = /* @__PURE__ */ new Map();
+  const columnValues = (name) => {
+    const at = index.get(name);
+    if (at === void 0 || at < 0) return err("#REF");
+    if (formulas.has(name)) return compute(name);
+    if (!read.has(at)) read.set(at, inputs.map((row) => cellValue(row[at])));
+    return read.get(at);
+  };
+  function compute(name) {
+    if (computed.has(name)) return computed.get(name);
+    const f = formulas.get(name);
+    const out = inputs.map((_, r) => {
+      if (blankRow[r]) return null;
+      if (f.error) return err(f.error);
+      const v = evaluate2(f.ast, {
+        value: (ref) => {
+          const values2 = columnValues(ref);
+          return Array.isArray(values2) ? values2[r] : values2;
+        },
+        column: columnValues
+      });
+      return v === TEXT ? err("#VALUE") : v;
+    });
+    const fills = out.map((v, r) => v?.fill ? r : -1).filter((r) => r >= 0);
+    if (fills.length > 1) {
+      fills.forEach((r) => {
+        out[r] = err("#VALUE");
+      });
+    } else if (fills.length === 1) {
+      const rest = out.filter((v) => !v?.fill);
+      out[fills[0]] = bad(...rest) || bounded(rest.reduce((t, v) => v === null ? t : t.minus(v), out[fills[0]].fill));
+    }
+    computed.set(name, out);
+    return out;
+  }
+  const values = {};
+  for (const [name, f] of formulas) {
+    if (!f.at.length) continue;
+    const rounded = f.ast?.k === "call" && f.ast.fn === "ROUND";
+    const strings = compute(name).map((v) => format(v, rounded));
+    f.at.forEach((i) => {
+      values[i] = strings;
+    });
+  }
+  return { values, problems };
+}
+
+// formula-notes.js
+var cache = /* @__PURE__ */ new WeakMap();
+function cellText(cell) {
+  let script = false;
+  cell.descendants((n) => {
+    if (n.marks.some((m) => m.type.name === "superscript" || m.type.name === "subscript")) script = true;
+  });
+  const text = cell.textBetween(0, cell.content.size, "\n", "\uFFFC").trim();
+  return script ? `${text}\uFFFC` : text;
+}
+function tableModel(table) {
+  if (cache.has(table)) return cache.get(table);
+  const model = build(table);
+  cache.set(table, model);
+  return model;
+}
+function build(table) {
+  const map2 = TableMap.get(table);
+  const { width, height } = map2;
+  const at = (row, col) => map2.map[row * width + col];
+  const formulas = /* @__PURE__ */ new Map();
+  const head = /* @__PURE__ */ new Map();
+  for (let col = 0; col < width; col++) {
+    const offset3 = at(0, col);
+    const cell = table.nodeAt(offset3);
+    if (cell.type.name !== "tableHeader" || cell.attrs.obtFormula === null || cell.attrs.obtFormula === void 0 || head.has(offset3)) continue;
+    formulas.set(col, String(cell.attrs.obtFormula));
+    head.set(offset3, col);
+  }
+  if (!formulas.size) return null;
+  let invalid = null;
+  table.descendants((n) => {
+    if (n.type.name === "tableCell" || n.type.name === "tableHeader") {
+      if (n.attrs.colspan > 1 || n.attrs.rowspan > 1) invalid = "merged cells";
+      return false;
+    }
+    return true;
+  });
+  for (let row = 1; row < height && !invalid; row++) if (table.nodeAt(at(row, 0))?.type.name === "tableHeader") invalid = "a header column";
+  const names = Array.from({ length: width }, (_, col) => cellText(table.nodeAt(at(0, col))));
+  const rows = Array.from({ length: height - 1 }, (_, i) => Array.from({ length: width }, (_2, col) => {
+    const cell = table.nodeAt(at(i + 1, col));
+    return cell ? cellText(cell) : "";
+  }));
+  let values = {};
+  if (!invalid) {
+    const columns = {};
+    for (const [col, expr] of formulas) columns[names[col]] = expr;
+    ({ values } = computeColumns({ header: names, rows, columns }));
+  }
+  const computed = /* @__PURE__ */ new Map();
+  for (const col of formulas.keys()) {
+    for (let row = 1; row < height; row++) {
+      const offset3 = at(row, col);
+      if (offset3 === void 0 || computed.has(offset3)) continue;
+      computed.set(offset3, { col, row, value: values[col]?.[row - 1] ?? "#REF" });
+    }
+  }
+  return { invalid, width, names, formulas, head, computed };
+}
+function mapFormulaTables(schema2, json2, edit) {
+  if (json2.type === "table") {
+    const node = schema2.nodeFromJSON(json2);
+    const model = tableModel(node);
+    const content = (json2.content || []).map((row) => ({ ...row, content: (row.content || []).map((c) => mapInside(schema2, c, edit)) }));
+    if (model) {
+      const map2 = TableMap.get(node);
+      const offsets = /* @__PURE__ */ new Set();
+      const order = [];
+      for (const offset3 of map2.map) if (!offsets.has(offset3)) {
+        offsets.add(offset3);
+        order.push(offset3);
+      }
+      order.sort((a, b) => a - b);
+      let i = 0;
+      for (const row of content) {
+        row.content = row.content.map((cell) => {
+          const offset3 = order[i++];
+          if (model.head.has(offset3)) {
+            const col = model.head.get(offset3);
+            return edit(cell, { header: true, expr: model.formulas.get(col), name: model.names[col] });
+          }
+          if (model.computed.has(offset3)) return edit(cell, { header: false, value: model.computed.get(offset3).value });
+          return cell;
+        });
+      }
+    }
+    return { ...json2, content };
+  }
+  return mapInside(schema2, json2, edit);
+}
+var mapInside = (schema2, json2, edit) => json2.content ? { ...json2, content: json2.content.map((c) => mapFormulaTables(schema2, c, edit)) } : json2;
 
 // tokens.js
 var TOKEN2 = /\[@[^~\]\n]*~([0-9a-zA-Z]{1,12})\]|\[#[^~\]\n]*~rep_item~([0-9a-zA-Z]{1,12})\]/g;
@@ -30359,8 +32966,8 @@ function splitTokens(node, parentType) {
 
 // convert.js
 var SCHEMA_FP = schemaFingerprint();
-var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2"];
-var CONVERT_VERSION = 3;
+var COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2", "d2fd55d5fba50a83"];
+var CONVERT_VERSION = 4;
 var canonApi = { canon, canonDiff };
 var MirrorMention = ObtMention.configure({
   renderHTML: ({ node }) => validMention(node.attrs.kind, node.attrs.id) ? tokenFor(node.attrs.kind, node.attrs.id) : ""
@@ -30376,7 +32983,7 @@ var INLINE_STYLE_PROPS = /* @__PURE__ */ new Set(["color", "background-color", "
 var BLOCK_ATTRS = ["style=block", "dir"];
 var CELL = ["colspan", "rowspan", "colwidth", "data-colwidth", ...BLOCK_ATTRS];
 var SUPPORTED = {
-  p: [...BLOCK_ATTRS, "class=callout-summary", "class=block-title"],
+  p: [...BLOCK_ATTRS, "class=callout-summary", "class=block-title", "class=formula"],
   h1: BLOCK_ATTRS,
   h2: BLOCK_ATTRS,
   h3: BLOCK_ATTRS,
@@ -30413,21 +33020,21 @@ var SUPPORTED = {
   td: CELL,
   colgroup: [],
   col: ["style=width"],
-  span: ["data-type", "data-kind", "data-id", "class=obt-mention", "style=inline"]
+  span: ["data-type", "data-kind", "data-id", "class=obt-mention", "class=calc", "style=inline"]
 };
 var declsOk = (value, pred) => parseDecls(value).every(([prop, v]) => pred(prop, v));
 function conversionIssues(root) {
   const issues = /* @__PURE__ */ new Set();
   for (const el of root.querySelectorAll("*")) {
-    const tag = el.tagName.toLowerCase(), allowed = SUPPORTED[tag];
+    const tag2 = el.tagName.toLowerCase(), allowed = SUPPORTED[tag2];
     if (!allowed) {
-      issues.add(tag);
+      issues.add(tag2);
       continue;
     }
     for (const { name, value } of [...el.attributes]) {
-      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "class" && allowed.includes("class=callout") && /^obt-callout( obt-callout--(critical|pause))?$|^obt-callout__content$/.test(value.trim()) || name === "class" && allowed.includes("class=callout-summary") && /^obt-callout__(summary|label)$/.test(value.trim()) || name === "class" && allowed.includes("class=block") && /^obt-block obt-block--(structure|alignment|timer|network)$/.test(value) || name === "class" && allowed.includes("class=block-title") && value === "obt-block__title" || name === "class" && allowed.includes("class=block-data") && value === "obt-block__data" || name === "class" && allowed.includes("class=language-under-pre") && el.parentElement?.tagName.toLowerCase() === "pre" && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
-      if (!ok) issues.add(`${tag}[${name}]`);
-      if (tag === "img" && name === "src" && /^data:/i.test(value)) issues.add("img[src=data:]");
+      const ok = allowed.includes(name) || name === "style" && allowed.includes("style=block") && declsOk(value, (prop) => PRESERVED_PROPS.has(prop) || prop === "min-width") || name === "style" && allowed.includes("style=inline") && declsOk(value, (prop, v) => INLINE_STYLE_PROPS.has(prop) && (prop !== "text-decoration" || /^(underline|line-through)$/.test(v))) || name === "class" && allowed.includes("class=callout") && /^obt-callout( obt-callout--(critical|pause))?$|^obt-callout__content$/.test(value.trim()) || name === "class" && allowed.includes("class=callout-summary") && /^obt-callout__(summary|label)$/.test(value.trim()) || name === "class" && allowed.includes("class=block") && /^obt-block obt-block--(structure|alignment|timer|network)$/.test(value) || name === "class" && allowed.includes("class=block-title") && value === "obt-block__title" || name === "class" && allowed.includes("class=block-data") && value === "obt-block__data" || name === "class" && allowed.includes("class=language-under-pre") && el.parentElement?.tagName.toLowerCase() === "pre" && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "style" && allowed.includes("style=width") && (value.trim() === "" || WIDTH_STYLE.test(value)) || name === "class" && allowed.includes("class=obt-mention") && value.trim() === "obt-mention" || name === "class" && allowed.includes("class=language") && /^language-[\w+-]{1,30}$/.test(value.trim()) || name === "class" && allowed.includes("class=img-responsive") && value.trim() === "img-responsive" || name === "class" && allowed.includes("class=formula") && value === "obt-formula" && el.parentElement?.tagName.toLowerCase() === "th" || name === "class" && allowed.includes("class=calc") && value === "obt-calc" || name === "class" && allowed.includes("class=task") && /^task-list-item( checked)?$/.test(value.trim());
+      if (!ok) issues.add(`${tag2}[${name}]`);
+      if (tag2 === "img" && name === "src" && /^data:/i.test(value)) issues.add("img[src=data:]");
     }
   }
   return [...issues].sort();
@@ -30466,6 +33073,7 @@ function htmlToUpdate(html) {
     box.innerHTML = src;
     unsupported = conversionIssues(box);
     box.querySelectorAll("div.obt-callout > p.obt-callout__label").forEach((n) => n.remove());
+    box.querySelectorAll("th > p.obt-formula, span.obt-calc").forEach((n) => n.remove());
     srcText = norm(box.textContent.replace(TOKEN2, " "));
   } finally {
     win.happyDOM.close();
@@ -30529,13 +33137,21 @@ function schemaIssues(ydoc) {
 }
 function mentionedUsers(ydoc) {
   const ids = /* @__PURE__ */ new Set();
-  const walk = (el) => {
-    for (const c of el.toArray()) if (c instanceof Y2.XmlElement) {
-      if (c.nodeName === "mention" && c.getAttribute("kind") === "user" && /^[0-9a-zA-Z]{1,12}$/.test(String(c.getAttribute("id") || ""))) ids.add(String(c.getAttribute("id")));
-      walk(c);
-    }
+  let skip = /* @__PURE__ */ new Set();
+  const json2 = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
+  const visit = (n) => {
+    if (skip.has(n)) return;
+    if (n.type === "mention" && n.attrs?.kind === "user" && /^[0-9a-zA-Z]{1,12}$/.test(String(n.attrs.id || ""))) ids.add(String(n.attrs.id));
+    (n.content || []).forEach(visit);
   };
-  walk(ydoc.getXmlFragment(FIELD));
+  let doc3 = json2;
+  if (hasFormulas(json2)) {
+    try {
+      doc3 = mapFormulaTables(schema, json2, (cell, c) => c.header ? cell : { ...cell, content: [{ type: "paragraph" }] });
+    } catch {
+    }
+  }
+  visit(doc3);
   return [...ids];
 }
 function restoredState(versionState) {
@@ -30557,7 +33173,16 @@ function restoredState(versionState) {
 }
 var ydocToJson = (ydoc) => yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
 function ydocToHtml(ydoc) {
-  return withLabels(generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions));
+  const json2 = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
+  return hasFormulas(json2) ? formulaHtml(json2) : withLabels(generateHTML(json2, mirrorExtensions));
+}
+var hasFormulas = (json2) => (json2.attrs?.obtFormula ?? null) !== null || (json2.content || []).some(hasFormulas);
+var escapeText = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function formulaHtml(json2) {
+  const parts = [];
+  const mark = (html, attrs) => ({ type: "paragraph", attrs, content: [{ type: "text", text: `\uFDD0${parts.push(html) - 1}\uFDD1` }] });
+  const marked = mapFormulaTables(schema, json2, (cell, c) => c.header ? { ...cell, attrs: { ...cell.attrs, obtFormula: null }, content: [...cell.content, mark(`<p class="obt-formula">${escapeText(c.expr)}</p>`)] } : { ...cell, content: [mark(`<p><span class="obt-calc">${escapeText(c.value)}</span></p>`)] });
+  return withLabels(generateHTML(marked, mirrorExtensions)).replace(/<p>\uFDD0(\d+)\uFDD1<\/p>/g, (_, i) => parts[i]);
 }
 export {
   COMPATIBLE_SCHEMA_FPS,

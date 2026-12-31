@@ -80,6 +80,24 @@ export const ObtTable = Table.extend({
   }
 });
 
+// ---- column formulas (formula-notes.js): an attribute of a header cell. The server's mirror writes it as <p class="obt-formula"> in the
+// header cell and the values as <span class="obt-calc"> in the (empty) computed cells: both are read back / dropped here.
+export const ObtTableHeader = TableHeader.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      obtFormula: {
+        default: null,
+        parseHTML: (el) => (el.getAttribute('data-obt-formula') ?? el.querySelector(':scope > p.obt-formula')?.textContent ?? null)?.slice(0, 500) ?? null,
+        renderHTML: (a) => (a.obtFormula === null ? {} : { 'data-obt-formula': a.obtFormula })
+      }
+    };
+  },
+  parseHTML() {
+    return [...(this.parent?.() || []), { tag: 'th > p.obt-formula', ignore: true, priority: 70 }, { tag: 'span.obt-calc', ignore: true, priority: 70 }];
+  }
+});
+
 // ---- anchors: TinyMCE inserts empty <a id="..."></a> targets ---------------------------------------------------------------------
 export const ObtAnchor = Node.create({
   name: 'obtAnchor',
@@ -132,6 +150,7 @@ export const ObtTextStyle = TextStyle.extend({
 
 // ---- links: TinyMCE links may also carry an id (a fragment target): kept, so links to it keep working
 import Link from '@tiptap/extension-link';
+import { TableHeader } from '@tiptap/extension-table';
 export const ObtLink = Link.extend({
   addAttributes() {
     return { ...this.parent?.(), id: { default: null, parseHTML: (el) => (/^[A-Za-z][\w:.-]{0,63}$/.test(el.getAttribute('id') || '') ? el.getAttribute('id') : null),

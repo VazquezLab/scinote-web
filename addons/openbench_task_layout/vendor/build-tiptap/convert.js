@@ -15,16 +15,18 @@ import { schemaExtensions, schemaFingerprint, SCHEMA_VERSION, FIELD } from './sc
 export const SCHEMA_FP = schemaFingerprint();
 // Fingerprints of EARLIER schemas whose stored notes have been VERIFIED to be edited safely by this one (add one only after checking
 // that its attribute semantics are unchanged); any other recorded fingerprint locks the note read-only.
-export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2"];   // + v3 (schema v4 only adds the five science node types: test/schema_compat_unit.mjs)   // + v2 (schema v3 only adds the three callout node types: checked by test/schema_compat_unit.mjs)   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
+export const COMPATIBLE_SCHEMA_FPS = ["d621a1f977fb281b", "bfef369b95e2b5a5", "6cf854d19eb6d40b", "e5d612e09b9091c2", "d2fd55d5fba50a83"];   // + v4 (v5 only adds tableHeader.obtFormula)   // + v3 (schema v4 only adds the five science node types: test/schema_compat_unit.mjs)   // + v2 (schema v3 only adds the three callout node types: checked by test/schema_compat_unit.mjs)   // v1 and v2-before-checklists: additions only   // schema v1 (P1 steps 1-3): v2 only ADDS node types and attributes
 // EXPLICIT conversion version: bump on ANY change to how HTML becomes a document (parse rules, token handling, normalization).
 // It is part of the room identity, so a different conversion of the same HTML is a different note history (never merged).
-export const CONVERT_VERSION = 3;   // 2: Critical / Pause callout markup (callout.js) parses to details nodes
+export const CONVERT_VERSION = 4;   // 2: Critical / Pause callout markup (callout.js) parses to details nodes
                                     // 3: science block markup (science.js) parses to block nodes
+                                    // 4: column formula markup (legacy.js) parses to header cell attributes; computed values are dropped
 import { ObtMention, validMention, tokenFor } from './mention-node.js';
 import { PRESERVED_PROPS, parseDecls } from './legacy.js';
 import { canon, canonDiff } from './canon.js';
 import { withLabels } from './callout.js';
 import { BLOCK_TYPES, blockParts } from './science.js';
+import { mapFormulaTables } from './formula-notes.js';
 export const canonApi = { canon, canonDiff };
 
 // The mirror writes mentions as SciNote's own token text, which core renders/links with its own permission checks.
@@ -54,13 +56,13 @@ const INLINE_STYLE_PROPS = new Set(['color', 'background-color', 'text-decoratio
 const BLOCK_ATTRS = ['style=block', 'dir'];
 const CELL = ['colspan', 'rowspan', 'colwidth', 'data-colwidth', ...BLOCK_ATTRS];
 const SUPPORTED = {
-  p: [...BLOCK_ATTRS, 'class=callout-summary', 'class=block-title'], h1: BLOCK_ATTRS, h2: BLOCK_ATTRS, h3: BLOCK_ATTRS, h4: BLOCK_ATTRS, h5: BLOCK_ATTRS, h6: BLOCK_ATTRS,
+  p: [...BLOCK_ATTRS, 'class=callout-summary', 'class=block-title', 'class=formula'], h1: BLOCK_ATTRS, h2: BLOCK_ATTRS, h3: BLOCK_ATTRS, h4: BLOCK_ATTRS, h5: BLOCK_ATTRS, h6: BLOCK_ATTRS,
   blockquote: BLOCK_ATTRS, ul: BLOCK_ATTRS, ol: ['start', 'type', ...BLOCK_ATTRS], li: [...BLOCK_ATTRS, 'class=task'], hr: [], br: [], div: ['class=callout', 'class=block'],
   strong: [], b: [], em: [], i: [], s: [], strike: [], del: [], u: [], sub: [], sup: [], code: ['class=language-under-pre'], pre: ['class=language', 'class=block-data'],
   a: ['href', 'target', 'rel', 'id'], img: ['src', 'alt', 'title', 'width', 'height', 'data-mce-token', 'data-source-type', 'class=img-responsive'],
   table: ['style=block', 'border'], thead: [], tbody: [], tfoot: [], tr: ['style=block'], th: CELL, td: CELL,
   colgroup: [], col: ['style=width'],
-  span: ['data-type', 'data-kind', 'data-id', 'class=obt-mention', 'style=inline']
+  span: ['data-type', 'data-kind', 'data-id', 'class=obt-mention', 'class=calc', 'style=inline']
 };
 const declsOk = (value, pred) => parseDecls(value).every(([prop, v]) => pred(prop, v));
 function conversionIssues(root) {
@@ -82,6 +84,8 @@ function conversionIssues(root) {
         || (name === 'class' && allowed.includes('class=obt-mention') && value.trim() === 'obt-mention')
         || (name === 'class' && allowed.includes('class=language') && /^language-[\w+-]{1,30}$/.test(value.trim()))
         || (name === 'class' && allowed.includes('class=img-responsive') && value.trim() === 'img-responsive')   // added by core on save
+        || (name === 'class' && allowed.includes('class=formula') && value === 'obt-formula' && el.parentElement?.tagName.toLowerCase() === 'th')   // column formulas
+        || (name === 'class' && allowed.includes('class=calc') && value === 'obt-calc')
         || (name === 'class' && allowed.includes('class=task') && /^task-list-item( checked)?$/.test(value.trim()));   // checklists
       if (!ok) issues.add(`${tag}[${name}]`);
       if (tag === 'img' && name === 'src' && /^data:/i.test(value)) issues.add('img[src=data:]');   // never kept (see legacy.js)
@@ -125,6 +129,7 @@ export function htmlToUpdate(html) {
     const box = win.document.createElement('div'); box.innerHTML = src;
     unsupported = conversionIssues(box);
     box.querySelectorAll('div.obt-callout > p.obt-callout__label').forEach((n) => n.remove());   // generated, never content (canon checks it)
+    box.querySelectorAll('th > p.obt-formula, span.obt-calc').forEach((n) => n.remove());   // a formula is an attribute, values are generated
     srcText = norm(box.textContent.replace(TOKEN, ' '));
   } finally { win.happyDOM.close(); }
   const outText = norm(jsonText(json));
@@ -176,11 +181,18 @@ export function schemaIssues(ydoc) {
 // text, not a mention node, so it never notifies anyone).
 export function mentionedUsers(ydoc) {
   const ids = new Set();
-  const walk = (el) => { for (const c of el.toArray()) if (c instanceof Y.XmlElement) {
-    if (c.nodeName === 'mention' && c.getAttribute('kind') === 'user' && /^[0-9a-zA-Z]{1,12}$/.test(String(c.getAttribute('id') || ''))) ids.add(String(c.getAttribute('id')));
-    walk(c);
-  } };
-  walk(ydoc.getXmlFragment(FIELD));
+  let skip = new Set();                          // content of computed cells is ignored everywhere, mentions too
+  const json = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
+  const visit = (n) => {
+    if (skip.has(n)) return;
+    if (n.type === 'mention' && n.attrs?.kind === 'user' && /^[0-9a-zA-Z]{1,12}$/.test(String(n.attrs.id || ''))) ids.add(String(n.attrs.id));
+    (n.content || []).forEach(visit);
+  };
+  let doc = json;
+  if (hasFormulas(json)) {
+    try { doc = mapFormulaTables(schema, json, (cell, c) => (c.header ? cell : { ...cell, content: [{ type: 'paragraph' }] })); } catch { /* not a valid document: nothing to skip */ }
+  }
+  visit(doc);
   return [...ids];
 }
 
@@ -207,5 +219,21 @@ export function restoredState(versionState) {
 export const ydocToJson = (ydoc) => yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
 
 export function ydocToHtml(ydoc) {
-  return withLabels(generateHTML(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD)), mirrorExtensions));
+  const json = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FIELD));
+  return hasFormulas(json) ? formulaHtml(json) : withLabels(generateHTML(json, mirrorExtensions));
+}
+
+const hasFormulas = (json) => (json.attrs?.obtFormula ?? null) !== null || (json.content || []).some(hasFormulas);
+const escapeText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// Column formulas in the mirror: the formula as a line of its header cell, the computed values in the body cells (which are empty
+// in the document; anything a concurrent edit left there is never written). Placeholders (noncharacters, which no text holds)
+// are generated through the schema and then replaced, so the rest of the mirror is rendered as always.
+function formulaHtml(json) {
+  const parts = [];
+  const mark = (html, attrs) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: `\uFDD0${parts.push(html) - 1}\uFDD1` }] });
+  const marked = mapFormulaTables(schema, json, (cell, c) => (c.header
+    ? { ...cell, attrs: { ...cell.attrs, obtFormula: null }, content: [...cell.content, mark(`<p class="obt-formula">${escapeText(c.expr)}</p>`)] }
+    : { ...cell, content: [mark(`<p><span class="obt-calc">${escapeText(c.value)}</span></p>`)] }));
+  return withLabels(generateHTML(marked, mirrorExtensions)).replace(/<p>\uFDD0(\d+)\uFDD1<\/p>/g, (_, i) => parts[i]);
 }

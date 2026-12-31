@@ -27,5 +27,11 @@
   #repositoryTable .ag-cell {
     font-family: "MesloLGS Nerd Font Mono", Menlo, Monaco, Consolas, "Courier New", monospace;
   }
+  /* Column formulas in saved Notes HTML (read-only views, versions viewer): on screen the header shows the name and an icon;
+     the formula line stays in print and DOCX. */
+  @media screen {
+    p.obt-formula { display: none; }
+    :not(.ProseMirror) th:has(> p.obt-formula) > p:first-child::after { content: ' \F0FC9'; font-family: "MesloLGS Nerd Font Mono", monospace; font-weight: normal; }
+  }
 </style>
 <% end %>

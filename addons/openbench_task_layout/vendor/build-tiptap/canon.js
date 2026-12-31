@@ -67,6 +67,7 @@ export function canon(html) {
         if (child.nodeType !== 1) continue;
         const tag = child.tagName.toLowerCase();
         if (tag === 'br') { out.push({ t: 'br' }); continue; }
+        if (tag === 'span' && child.getAttribute('class') === 'obt-calc') continue;   // generated column-formula values: not content
         if (tag === 'img') {
           const token = child.getAttribute('data-mce-token');
           out.push({ t: 'img', token: token || null, src: token ? null : child.getAttribute('src'), alt: child.getAttribute('alt') || null,
@@ -90,7 +91,8 @@ export function canon(html) {
         }
         if (BLOCK.has(tag)) {
           // a single wrapper paragraph inside a list item / cell is not structure (Tiptap always wraps; TinyMCE often does not)
-          const wrapper = tag === 'p' && ['li', 'td', 'th'].includes(parentTag) && !child.getAttribute('style') && !child.getAttribute('dir');
+          const wrapper = tag === 'p' && ['li', 'td', 'th'].includes(parentTag) && !child.getAttribute('style') && !child.getAttribute('dir')
+            && child.getAttribute('class') !== 'obt-formula';
           if (!wrapper) {
             const attrs = { s: normDecls(child.getAttribute('style')), dir: child.getAttribute('dir') || '' };
             if (tag === 'ol') attrs.start = child.getAttribute('start') || '1';
