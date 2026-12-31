@@ -8,7 +8,7 @@ module OpenbenchTaskLayout
     WEEKS = 52
 
     # task_protocol + task_results without save-to-template (236) and link sharing (246-248), plus: task description (12),
-    # start / uncheck step (35, 36), task results comments etc. (53), inventory items assigned (55), status (148), stock use (183).
+    # task comment added / edited (35, 36), task completed (53), inventory item assigned (55), status (148), stock use (183).
     # Delete and archive types stay in: it is still notebook work, and each person/task/day counts once.
     def self.activity_types
       ::Extends::ACTIVITY_GROUPS[:task_protocol] + ::Extends::ACTIVITY_GROUPS[:task_results] -
