@@ -133,8 +133,21 @@ json.custom_columns do
 
     options = case repository_column.data_type
               when 'RepositoryListValue'
+                list_settings = if repository_column.tree.present? || repository_column.open
+                                  # nested menu / open list (fork): raw labels (Vue escapes when rendering) so they match the tree
+                                  {
+                                    tree: repository_column.tree,
+                                    open: repository_column.open ? true : false,
+                                    items: repository_column.repository_list_items.map { |i| [i.id, i.data] },
+                                    add_option_path: (if repository_column.open
+                                                        options_repository_repository_columns_list_column_path(@repository,
+                                                                                                               repository_column)
+                                                      end)
+                                  }
+                                end
                 {
-                  options_path: items_repository_repository_columns_list_column_path(@repository, repository_column)
+                  options_path: items_repository_repository_columns_list_column_path(@repository, repository_column),
+                  list_settings: list_settings
                 }
               when 'RepositoryStatusValue'
                 {

@@ -2491,6 +2491,20 @@ en:
       success_flash: "Table result successfully deleted."
 
   repositories:
+    # fork: nested menus / open lists (owner 2026-12-30)
+    list_options:
+      blank: "Type a value first."
+      too_long: "That value is too long."
+      full: "This list already has %{count} options; ask someone who manages the columns to remove some."
+      add: "Add \"%{value}\""
+      search: "Search"
+      no_match: "No match"
+      other_group: "Other"
+      type_to_search: "Type to see suggestions"
+      grouped_hint: "Grouped options (nested menu). Edit the groups in the lab layout file."
+      open_hint: "Open list: anyone who can edit items can add new options. Change this in the lab layout file."
+      expand: "Show %{group}"
+      collapse: "Hide %{group}"
     private: "Private inventory"
     repository: "Inventory: %{name}"
     snapshot_failed: "Snapshot failed"

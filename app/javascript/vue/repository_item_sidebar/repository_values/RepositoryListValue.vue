@@ -4,8 +4,21 @@
       {{ colName }}
     </div>
     <div>
+      <ListValueEditor
+        v-if="listSettings && permissions?.can_manage && !inArchivedRepositoryRow"
+        :items="settingsItems"
+        :metadata="{ tree: listSettings.tree, open: listSettings.open }"
+        :value="selected"
+        :addOptionUrl="listSettings.add_option_path"
+        :clearable="true"
+        size="sm"
+        :placeholder="i18n.t('repositories.item_card.dropdown_placeholder')"
+        :data-e2e="'e2e-IF-repoItemSBcustomColumns-input' + colId"
+        @change="changeSelected"
+        @optionAdded="optionAdded"
+      />
       <SelectDropdown
-        v-if="permissions?.can_manage && !inArchivedRepositoryRow"
+        v-else-if="permissions?.can_manage && !inArchivedRepositoryRow"
         ref="DropdownSelector"
         @change="changeSelected"
         :value="selected"
@@ -34,12 +47,15 @@
 <script>
 import axios from '../../../packs/custom_axios';
 import SelectDropdown from '../../shared/select_dropdown.vue';
+import ListValueEditor from '../../repository/list_value_editor.vue';
+import { LIST_OPTION_ADDED } from '../../repository/renderers/custom_cells_renderer/list_value.vue';
 import repositoryValueMixin from './mixins/repository_value.js';
 
 export default {
   name: 'RepositoryListValue',
   components: {
-    SelectDropdown
+    SelectDropdown,
+    ListValueEditor
   },
   mixins: [repositoryValueMixin],
   props: {
@@ -48,6 +64,7 @@ export default {
     colName: String,
     colVal: Object,
     optionsPath: String,
+    listSettings: { type: Object, default: null }, // fork: nested menu / open list (raw labels, add path)
     permissions: null,
     inArchivedRepositoryRow: Boolean
   },
@@ -57,12 +74,14 @@ export default {
       text: null,
       selected: null,
       isLoading: true,
-      options: []
+      options: [],
+      settingsItems: []
     };
   },
   created() {
     this.id = this.colVal?.id;
     this.text = this.colVal?.text;
+    this.settingsItems = (this.listSettings?.items || []).slice();
   },
   mounted() {
     this.isLoading = true;
@@ -84,6 +103,11 @@ export default {
     });
   },
   methods: {
+    optionAdded(option) {
+      if (!this.settingsItems.some((item) => item[0] === option[0])) this.settingsItems = this.settingsItems.concat([option]);
+      // the open inventory table offers it at once too
+      window.dispatchEvent(new CustomEvent(LIST_OPTION_ADDED, { detail: { columnId: String(this.colId), option } }));
+    },
     changeSelected(value) {
       this.selected = value;
       this.update(value);

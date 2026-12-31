@@ -11,8 +11,6 @@ module RepositoryColumns
     def call
       return self unless valid?
 
-      @column.lock!
-
       updating_items_names = @params[:repository_list_items_attributes].to_a.map { |e| e[:data] }
       existing_items_names = @column.repository_list_items.pluck(:data)
       to_be_deleted = existing_items_names - updating_items_names
@@ -25,10 +23,9 @@ module RepositoryColumns
       end
       return self unless valid?
 
-      @errors[:repository_column] = @column.errors.messages unless @column.update(@params.slice(:name, :metadata, :description, :wrap, :width))
-      return self unless valid?
-
+      # Items first, then the column (its nested-menu tree is validated against the new options), all in one transaction (fork).
       ActiveRecord::Base.transaction do
+        @column.lock!
         to_be_deleted.each do |item|
           @column.repository_list_items.find_by(data: item).destroy!
         end
@@ -40,6 +37,11 @@ module RepositoryColumns
             created_by: @user,
             last_modified_by: @user
           )
+        end
+        @column.reload # the new/deleted options and a pruned tree (still locked: same transaction)
+        unless @column.update(@params.slice(:name, :metadata, :description, :wrap, :width))
+          @errors[:repository_column] = @column.errors.messages
+          raise ActiveRecord::Rollback
         end
       rescue ActiveRecord::RecordInvalid => e
         @errors[:repository_column] = { repository_list_item: e.message }

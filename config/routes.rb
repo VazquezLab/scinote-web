@@ -1015,6 +1015,7 @@ Rails.application.routes.draw do
         resources :list_columns, only: %i(create update) do
           member do
             get 'items'
+            post 'options', action: :add_option # open lists: add an option while editing an item (fork)
           end
         end
         resources :checklist_columns, only: %i(create update) do

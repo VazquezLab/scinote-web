@@ -29,13 +29,20 @@ class RepositoryColumn < ApplicationRecord
   store_accessor :metadata, %i(reminder_value reminder_unit reminder_message)
   # Column description (shown when hovering over the column name) and "wrap long values" (fork, owner 2026-12-29).
   store_accessor :metadata, %i(description wrap width)
+  # Nested menu (`tree`: ordered groups of option labels) or open list (`open`: item editors may add options) for single-select list
+  # columns (fork, owner 2026-12-30). A column has one or the other, never both.
+  store_accessor :metadata, %i(tree open)
+  TREE_LABEL_MAX_LENGTH = 100
+  TREE_OTHER_LABEL = 'Other'
   DESCRIPTION_MAX_LENGTH = 500
   WIDTH_RANGE = (60..1200) # minimum column width in px (owner 2026-12-30); nil = none
 
   validate :description_is_plain_text
   validate :width_in_range
+  validate :tree_and_open_valid
   before_validation :normalize_wrap
   before_validation :normalize_width
+  before_validation :normalize_open
 
   validates :data_type, uniqueness: { if: :repository_stock_value?, scope: :repository_id }
   validates :data_type, uniqueness: { if: :repository_stock_consumption_value?, scope: :repository_id }
@@ -126,6 +133,61 @@ class RepositoryColumn < ApplicationRecord
       return
     end
     errors.add(:description, :too_long, count: DESCRIPTION_MAX_LENGTH) if description.length > DESCRIPTION_MAX_LENGTH
+  end
+
+  # Leaves of the tree (option labels), in tree order.
+  def tree_leaves(groups = tree)
+    Array(groups).flat_map { |g| g.is_a?(Hash) ? Array(g['items']) + tree_leaves(g['groups']) : [] }
+  end
+
+  def tree_and_open_valid
+    return if tree.nil? && !open
+
+    unless repository_list_value?
+      errors.add(:metadata, 'a nested menu or open list is only for single-select list columns')
+      return
+    end
+    errors.add(:metadata, 'a column cannot be both grouped and open') if !tree.nil? && open
+    return if tree.nil?
+
+    problem = tree_problem(tree, 1)
+    return errors.add(:metadata, "tree: #{problem}") if problem
+
+    leaves = tree_leaves
+    errors.add(:metadata, 'tree: an option appears more than once') if leaves.uniq.size != leaves.size
+    labels = repository_list_items.reject(&:marked_for_destruction?).map(&:data)
+    missing = leaves - labels
+    errors.add(:metadata, "tree: not an option of this column: #{missing.first(3).join(', ')}") if missing.any?
+  end
+
+  def tree_problem(groups, depth)
+    return 'must be a list of groups' unless groups.is_a?(Array)
+
+    groups.each do |g|
+      return 'each group needs a label and items' unless g.is_a?(Hash) && g['label'].is_a?(String) && g['label'].strip.present?
+      return "group label too long: #{g['label'][0, 40]}" if g['label'].length > TREE_LABEL_MAX_LENGTH
+      return "unknown key in group #{g['label']}" if (g.keys - %w(label items groups)).any?
+      return "items of #{g['label']} must be a list of option labels" unless g['items'].nil? || (g['items'].is_a?(Array) && g['items'].all?(String))
+      next if g['groups'].nil?
+      return 'at most two levels of groups' if depth >= 2
+
+      problem = tree_problem(g['groups'], depth + 1)
+      return problem if problem
+    end
+    nil
+  end
+
+  # Stored as a real boolean; false/"" clears it. tree: nil / open: nil remove the keys (a store accessor writes nil, it never deletes).
+  def normalize_open
+    metadata.delete('tree') if metadata.key?('tree') && tree.nil?
+    metadata.delete('open') if metadata.key?('open') && open.nil?
+    return if open.nil?
+
+    if ActiveModel::Type::Boolean.new.cast(open)
+      self.open = true
+    else
+      metadata.delete('open')
+    end
   end
 
   def width_in_range

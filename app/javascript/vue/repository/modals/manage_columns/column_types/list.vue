@@ -24,6 +24,9 @@
       :isEditing="!!column"
       :changeWarning="i18n.t('libraries.manange_modal_column.change_multi_select_items_warning')"
     />
+    <!-- fork: nested menu / open list are set in the lab layout file (read-only here) -->
+    <p v-if="hasTree" class="text-sn-grey text-sm" data-obt-list-hint="tree">{{ i18n.t('repositories.list_options.grouped_hint') }}</p>
+    <p v-if="isOpen" class="text-sn-grey text-sm" data-obt-list-hint="open">{{ i18n.t('repositories.list_options.open_hint') }}</p>
   </div>
 </template>
 
@@ -50,6 +53,14 @@ export default {
     };
   },
   computed: {
+    hasTree() {
+      const tree = this.column?.cellRendererParams?.metadata?.tree;
+      return Array.isArray(tree) && tree.length > 0;
+    },
+    isOpen() {
+      const open = this.column?.cellRendererParams?.metadata?.open;
+      return open === true || open === 'true';
+    },
     DelimiterOption: () => DelimiterOption,
     delimiterOptions() {
       return delimiterOptions(this.i18n);

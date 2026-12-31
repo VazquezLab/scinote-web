@@ -11,6 +11,7 @@
     </div>
     <SelectDropdown
       :multiple="true"
+      :searchable="true"
       :withCheckboxes="true"
       :value="this.value"
       :options="this.filter.column.items.map((i) => [i.value, i.label])"

@@ -13,6 +13,7 @@
         :repositoryId="repositoryId"
         :permissions="permissions"
         :optionsPath="column.options_path"
+        :listSettings="column.list_settings"
         :inArchivedRepositoryRow="inArchivedRepositoryRow"
         :decimals="column.decimals"
         :canEdit="permissions.can_manage && !inArchivedRepositoryRow"
