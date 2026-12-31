@@ -33,14 +33,14 @@ module OpenbenchTaskLayout
         preamble, steps = split(nodes, title)
         preamble.unshift(image_node(title_images)) if title_images.any?
 
-        description = render(preamble)
-        if description.any? { |b| b[:type] != :text }
-          steps.unshift(name: 'Overview', nodes: preamble, images: [])
-          description = []
-        end
+        description = render(preamble) # once: rendering counts tables and placeholders
         steps = steps.each_with_index.map do |step, i|
           body = step[:images].any? ? [image_node(step[:images])] + step[:nodes] : step[:nodes]
           { name: ProtocolImport.clean_name(@images.finalize_plain(step[:name]), "Step #{i + 1}"), blocks: render(body) }
+        end
+        if description.any? { |b| b[:type] != :text }
+          steps.unshift(name: 'Overview', blocks: description)
+          description = []
         end
         raise Refused, "The document splits into #{steps.size} steps; at most #{MAX_STEPS} can be imported." if steps.size > MAX_STEPS
 
@@ -205,12 +205,12 @@ module OpenbenchTaskLayout
           next if tasks.empty?
 
           emit_checklist(tasks, out)
-          tasks = []
+          tasks.clear
         end
         node[:items].each do |item|
           if item[:task]
             close.call
-            task_texts(item[:nodes], tasks, out)
+            task_texts(item[:nodes], tasks, out, flush_tasks)
           else
             flush_tasks.call
             inner = []
@@ -231,15 +231,17 @@ module OpenbenchTaskLayout
       end
 
       # a task item and everything under it become checklist items
-      def task_texts(nodes, tasks, out)
+      def task_texts(nodes, tasks, out, flush)
         nodes.each do |node|
           case node[:t]
-          when :list then node[:items].each { |item| task_texts(item[:nodes], tasks, out) }
-          when :quote then task_texts(node[:nodes], tasks, out)
-          when :table then emit_table(node[:rows], out)
+          when :list then node[:items].each { |item| task_texts(item[:nodes], tasks, out, flush) }
+          when :quote then task_texts(node[:nodes], tasks, out, flush)
+          when :table
+            flush.call # the items before the table stay before it
+            emit_table(node[:rows], out)
           else
             text = node[:plain].to_s
-            tasks << text unless text.strip.empty?
+            tasks << text unless text.blank?
           end
         end
       end
@@ -247,7 +249,7 @@ module OpenbenchTaskLayout
       def emit_checklist(texts, out)
         items = texts.filter_map do |text|
           item = ProtocolImport.neutralise(@images.finalize_plain(text).strip)
-          checked(item, ::Constants::TEXT_MAX_LENGTH, 'a checklist item') unless item.empty?
+          checked(item, ::Constants::TEXT_MAX_LENGTH, 'a checklist item') unless item.blank?
         end
         return if items.empty?
         raise Refused, 'The document has too many checklist items.' if (@items += items.size) > MAX_CHECKLIST_ITEMS
@@ -277,6 +279,10 @@ module OpenbenchTaskLayout
       def sanitise(html)
         html = Sanitize.fragment(@images.finalize_html(html), SANITIZE).strip
         ProtocolImport.neutralise(html)
+      rescue ::ArgumentError => e
+        raise unless e.message.include?('depth')
+
+        raise Refused, 'The document nests its formatting too deeply.'
       end
 
       def step_text_limit

@@ -57,6 +57,25 @@ describe OpenbenchTaskLayout::ProtocolImport do
       expect(draft.description).to eq('')
     end
 
+    it 'renders an Overview preamble once' do
+      draft = md("| a := 1 |\n|---|\n| |\n\n" * 11 + "![i](x.png)\n\n## A\n\n## B\n")
+      expect(blocks(draft, :table).map { |t| t[:name] }.first).to eq('Table 1')
+      expect(blocks(draft, :table).count { |t| t[:metadata].present? }).to eq(11)
+      expect(draft.images.placeholders.size).to eq(1)
+    end
+
+    it 'keeps a table between the task items around it' do
+      draft = md("- [ ] first\n\n  | a |\n  |---|\n  | 1 |\n\n- [ ] second\n- [ ] &nbsp;\n")
+      expect(draft.steps.first[:blocks].map { |b| b[:type] }).to eq(%i(checklist table checklist))
+      expect(blocks(draft, :checklist).map { |c| c[:items] }).to eq([['first'], ['second']])
+    end
+
+    it 'refuses too deep nesting instead of failing' do
+      ["#{'> ' * 405}x", "#{'<sup>' * 405}x", "#{'*a ' * 405}x#{' a*' * 405}"].each do |text|
+        expect { md(text) }.to raise_error(OBT_IMPORT::Refused, /too deeply/)
+      end
+    end
+
     it 'refuses empty documents and unknown types' do
       expect { md("\n\n") }.to raise_error(OBT_IMPORT::Refused, /empty|content/)
       expect { parse('a.doc', 'x') }.to raise_error(OBT_IMPORT::Refused, /Markdown/)
@@ -213,10 +232,11 @@ describe OpenbenchTaskLayout::ProtocolImport do
 
     it 'does not embed cropped pictures, follow relationships out of word/media or fetch linked files' do
       body = FX.para(FX.picture('p1', 'c', crop: '<a:srcRect l="100"/>')) + FX.para(FX.picture('p1', 'z', crop: '<a:srcRect l="0"/>')) +
+             FX.para(FX.picture('p1', 'pc', crop: '<a:srcRect l="0.5%"/>')) +
              FX.para(FX.picture('up', 'u')) + FX.para(FX.picture('ex', 'e', link: true))
       draft = docx(body)
       expect(draft.images.pictures.size).to eq(2) # the zero crop and the attached file named like the linked one
-      expect(draft.images.placeholders.join).to include('cropped', 'not stored with the other pictures')
+      expect(draft.images.placeholders.join).to include('cropped', 'alt: pc', 'not stored with the other pictures')
     end
 
     it 'refuses a DOCTYPE, UTF-16 XML, oversized entries and non-Word archives' do

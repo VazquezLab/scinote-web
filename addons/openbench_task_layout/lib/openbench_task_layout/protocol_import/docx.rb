@@ -335,7 +335,7 @@ module OpenbenchTaskLayout
       def picture(blip, alt, title)
         id = blip.attribute_with_ns('embed', R)&.value || blip.attribute_with_ns('link', R)&.value
         crop = blip.parent.at_xpath('a:srcRect', NS)
-        cropped = crop && %w(l t r b).any? { |k| crop[k].to_s.to_i != 0 }
+        cropped = crop && %w(l t r b).any? { |k| crop[k].to_s.to_f != 0 } # "0.5%" is a crop too
         from_relationship(@rels[id], cropped, alt, title)
       end
 

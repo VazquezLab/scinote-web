@@ -16,6 +16,7 @@ module OpenbenchTaskLayout
       SAFE_TAG = %r{\A<(/?)(sup|sub|u|br)\s*/?>\s*\z}i
       DELIMITER = /\A[ \t>]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*\z/
       FENCE = /\A[ \t>]*(`{3,}|~{3,})/
+      MAX_DEPTH = 60 # nested quotes, lists and formatting
 
       def self.parse(path, images, warnings)
         new(images, warnings).parse(File.binread(path))
@@ -26,6 +27,7 @@ module OpenbenchTaskLayout
         @warnings = warnings
         @token = "OBTH#{SecureRandom.hex(12)}"
         @formulas = []
+        @depth = 0
       end
 
       def parse(bytes)
@@ -75,7 +77,19 @@ module OpenbenchTaskLayout
         text.to_s.gsub(/#{@token}N(\d+)Q/) { @formulas[Regexp.last_match(1).to_i] }
       end
 
+      def deeper
+        raise Refused, 'The document nests its formatting too deeply.' if (@depth += 1) > MAX_DEPTH
+
+        yield
+      ensure
+        @depth -= 1
+      end
+
       def blocks(parent)
+        deeper { read_blocks(parent) }
+      end
+
+      def read_blocks(parent)
         nodes = []
         parent.each do |node|
           case node.type
@@ -126,6 +140,10 @@ module OpenbenchTaskLayout
 
       # -> [html, plain, image markers]
       def inline(parent)
+        deeper { read_inline(parent) }
+      end
+
+      def read_inline(parent)
         html = +''
         plain = +''
         images = []
@@ -202,6 +220,8 @@ module OpenbenchTaskLayout
             html << '<br>'
             plain << "\n"
           elsif tag[1].empty?
+            raise Refused, 'The document nests its formatting too deeply.' if open.size >= MAX_DEPTH
+
             open << name
             html << "<#{name}>"
             plain << '^' if name == 'sup' # 10<sup>6</sup> must not become 106 in a table cell or a name
