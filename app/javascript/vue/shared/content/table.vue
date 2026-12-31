@@ -297,16 +297,18 @@ export default {
         this.updatingTableData = false;
       });
     },
-    update(callback = () => {}) {
+    update(callback = () => {}, followUp = false) {
       this.element.contents = JSON.stringify({ data: this.tableObject.getData() });
       const metadata = this.element.metadata || {};
       // Cell meta of removed rows / columns stays in Handsontable: reports index the data by it
       const cellsMeta = this.tableObject
         .getCellsMeta()
         .filter((e) => !!e && e.row < this.tableObject.countRows() && e.col < this.tableObject.countCols());
-      // A plain object: the table controllers drop a JSON string
+      // A plain object: the table controllers drop a JSON string. Column formulas (obtFormulas) are the server's:
+      // it keeps the stored ones when they are left out, so a stale copy here cannot bring a removed one back.
+      const { obtFormulas, ...kept } = metadata;
       this.element.metadata = {
-        ...metadata,
+        ...kept,
         cells: cellsMeta.map((x) => {
           const { row, col } = x;
           const cell = { row, col, className: x.className || '' };
@@ -320,7 +322,49 @@ export default {
         })
       };
 
-      this.$emit('update', this.element, false, callback);
+      this.saveCount = (this.saveCount || 0) + 1;
+      const save = this.saveCount;
+      this.$emit('update', this.element, false, () => {
+        callback();
+        // the response replaces `element` on the next tick; replies to older saves are ignored
+        this.$nextTick(() => {
+          if (save === this.saveCount) this.showServerValues(followUp);
+        });
+      });
+    },
+    // Column formulas are calculated by the server: show its values and cell locks without reloading the grid
+    // (no change event, so no undo entry and no save).
+    showServerValues(followUp) {
+      const hot = this.tableObject;
+      const metadata = this.element.metadata || {};
+      const locked = hot?.rootElement?.isConnected ? hot.getCellsMeta().filter((m) => m?.className?.includes('obt-')) : null;
+      if (!locked || (!metadata.obtFormulas && !locked.length)) return;
+
+      const { data } = JSON.parse(this.element.contents);
+      const source = hot.getSourceData();
+      if (data.length !== source.length || data[0]?.length !== source[0]?.length) return;
+
+      data.forEach((values, row) => values.forEach((value, col) => { source[row][col] = value; }));
+      locked.forEach(({ row, col, className }) => {
+        hot.removeCellMeta(row, col, 'readOnly');
+        hot.removeCellMeta(row, col, 'obtExpr');
+        hot.setCellMeta(row, col, 'className', className.split(' ').filter((c) => !c.startsWith('obt-')).join(' '));
+      });
+      const cells = metadata.cells || [];
+      cells.filter((cell) => cell.className?.includes('obt-')).forEach((cell) => {
+        const { row, col, ...meta } = cell;
+        Object.entries(meta).forEach(([key, value]) => hot.setCellMeta(row, col, key, value));
+      });
+      hot.render();
+
+      // "=" cells that read a computed column have a new result: save it (for reports) exactly once
+      const changed = !followUp && !this.locked && cells.some(({ row, col, calculated }) => {
+        if (!`${source[row]?.[col]}`.startsWith('=')) return false;
+        const { utils, matrix } = hot.plugin;
+        const value = matrix.getItem(utils.translateCellCoords({ row, col }))?.value ?? source[row][col];
+        return `${value}` !== `${calculated}`;
+      });
+      if (changed) this.update(undefined, true);
     },
     updateTableData() {
       if (this.editingTable === false) return;

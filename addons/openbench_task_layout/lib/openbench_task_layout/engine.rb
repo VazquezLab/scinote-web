@@ -37,6 +37,12 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::NoteImages.install!
     end
 
+    # Column formulas of step / result tables, calculated on every write (table_formulas.rb).
+    config.to_prepare do
+      require_relative 'table_formulas'
+      ::Table.include(OpenbenchTaskLayout::TableFormulas::Model) unless ::Table < OpenbenchTaskLayout::TableFormulas::Model
+    end
+
     # Inventory import fixes (see inventory_import.rb). Prepended on every code reload.
     config.to_prepare do
       require_relative 'inventory_import'
