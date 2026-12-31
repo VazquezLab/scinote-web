@@ -207,7 +207,9 @@ section 'Lab view' do
   after = [counts.(), whole.()]
   check 'audit counts leave unreadable inventories out', after[0] == before[0] && after[1][:cold] > before[1][:cold], [before, after]
   full = OpenbenchTaskLayout::Reports::Audit.new(TEAM)
-  check 'weekly check: points and sections as before', full.points == full.sections.first(2).sum { |s| s[:rows].size } && full.sections.size == 8
+  # 9 sections since the ontology work added 'Obsolete ontology terms' (last); points still count the first two only
+  check 'weekly check: points and sections as before', full.points == full.sections.first(2).sum { |s| s[:rows].size } &&
+    full.sections.size == 9 && full.sections.last[:title] == 'Obsolete ontology terms', full.sections.map { |s| s[:title] }
 
   if Repository.equipment_booking_enabled?
     booking = lambda do |row, name, **at|
