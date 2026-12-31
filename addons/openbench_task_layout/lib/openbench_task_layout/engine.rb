@@ -140,6 +140,23 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::ProtocolsIo.install!
     end
 
+    # "Report a bug": gear-menu item, its routes and the CSP media-src for the recording preview (bug_reports.rb).
+    config.to_prepare do
+      require_relative 'bug_reports'
+      OpenbenchTaskLayout::BugReports.install!
+    end
+
+    initializer 'openbench_task_layout.bug_report_routes' do |app|
+      app.routes.prepend do
+        scope '/obt/bug_reports', module: 'openbench_task_layout', format: false do
+          post 'preview', to: 'bug_reports#preview'
+          get 'unsent', to: 'bug_reports#unsent'
+          post '/', to: 'bug_reports#create', as: :obt_bug_reports
+          post ':id/retry', to: 'bug_reports#retry', constraints: { id: /BUG-[0-9a-f-]+/ }
+        end
+      end
+    end
+
     # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
     config.after_initialize do
       OpenbenchTaskLayout::Secrets.validate!

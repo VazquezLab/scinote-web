@@ -1,0 +1,4 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<% if user_signed_in? %>
+  <script src="<%= main_app.obt_asset_path('bug.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/bug.js')).hexdigest[0, 12] %>" data-turbolinks-eval="false"></script>
+<% end %>
