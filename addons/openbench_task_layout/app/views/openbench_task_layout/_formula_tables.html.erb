@@ -1,0 +1,16 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# The header of a formula column shows the name and U+F0FC9 (the font is declared by _editor_font_styles). %>
+<%= javascript_tag(nonce: true) do %>
+  (function () {
+    if (document.getElementById('obt-fx-head-style')) return;
+    var style = document.createElement('style');
+    style.id = 'obt-fx-head-style';
+    style.nonce = document.querySelector('meta[name="csp-nonce"]')?.content || '';
+    style.textContent = ".htCore td.obt-formula-head::after { content: ' \\F0FC9'; font-family: 'MesloLGS Nerd Font Mono', monospace; font-weight: normal; }";
+    document.head.appendChild(style);
+  })();
+<% end %>
+<%# Signed in only: the file is refused on a shared link and Devise would remember it as the page to return to. %>
+<% if user_signed_in? %>
+  <script src="<%= main_app.obt_asset_path('formula-ui.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/formula-ui.js')).hexdigest[0, 12] %>"></script>
+<% end %>

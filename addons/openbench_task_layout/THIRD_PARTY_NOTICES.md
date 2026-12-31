@@ -150,6 +150,12 @@ dependencies, below).
 | --- | --- | --- |
 | decimal.js | 10.6.0 | MIT |
 
+## `vendor/assets/obt/formula-ui.js` (1 packages)
+
+| Package | Version | License |
+| --- | --- | --- |
+| decimal.js | 10.6.0 | MIT |
+
 ## Sync server runtime dependencies (not bundled)
 
 `sync/server.mjs` and the externals of `sync/convert.bundle.mjs` use the packages pinned in `sync/package.json` /

@@ -15,7 +15,8 @@ import path from 'node:path';
 const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'Apache-2.0']);   // Apache-2.0: rxjs (Mol*), plan-v35
 const BUNDLES = [['notes.js', 'vendor/assets/obt/notes.js'], ['convert.bundle.mjs', 'sync/convert.bundle.mjs'],
   ['notes-molstar.js', 'vendor/assets/obt/notes-molstar.js'], ['notes-cytoscape.js', 'vendor/assets/obt/notes-cytoscape.js'],
-  ['evaluate.bundle.mjs', 'sync/evaluate.bundle.mjs']];
+  ['evaluate.bundle.mjs', 'sync/evaluate.bundle.mjs'],
+  ['formula-ui.js', 'vendor/assets/obt/formula-ui.js']];
 // (checked 2026-12-14: immutable's only legal comment is its own MIT license header; cytoscape's are its own MIT header plus the MIT
 // notices of code it embeds (Promises/A+ thenable, jQuery event object, bezier-easing, a Framer.js spring), all `/*! … */` comments:
 // every `/*! … */` comment of a covered input is reproduced verbatim after the package's license text)

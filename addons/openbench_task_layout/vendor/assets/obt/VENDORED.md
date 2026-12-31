@@ -5,7 +5,7 @@
 `vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
 `entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`,
 `markdown.js`, `paste-guard.js`, `upload.js`, `concurrent-dupes.js`, `callout.js`, `callout-view.js`, `commands.js`, `toolbar.js`, `slash.js`, `ui.js`, `shortcuts.js`, `reference.js`, `blocks.js`, `science.js`,
-`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
+`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`, `formula-view.js`, `formula-ui.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
 
     npm ci --ignore-scripts
     T=$(mktemp -d)
@@ -19,8 +19,10 @@
       --outfile=$T/notes-cytoscape.js --metafile=$T/notes-cytoscape.meta.json &&
     npx esbuild formula-cli.js --bundle --platform=node --format=esm --target=node20 --legal-comments=none \
       --outfile=$T/evaluate.bundle.mjs --metafile=$T/evaluate.bundle.meta.json &&
+    npx esbuild formula-ui.js --bundle --format=iife --minify --target=es2020 --legal-comments=none \
+      --outfile=$T/formula-ui.js --metafile=$T/formula-ui.meta.json &&
     node third-party-notices.mjs $T > $T/THIRD_PARTY_NOTICES.md &&
-    cp $T/notes.js $T/notes-molstar.js $T/notes-cytoscape.js ../assets/obt/ && cp $T/convert.bundle.mjs $T/evaluate.bundle.mjs ../../sync/ &&
+    cp $T/notes.js $T/notes-molstar.js $T/notes-cytoscape.js $T/formula-ui.js ../assets/obt/ && cp $T/convert.bundle.mjs $T/evaluate.bundle.mjs ../../sync/ &&
     cp $T/THIRD_PARTY_NOTICES.md ../../THIRD_PARTY_NOTICES.md
 
 The bundles are built into a scratch directory first and copied into place only when both builds and the notices generator
@@ -33,7 +35,7 @@ review its diff on every rebuild. If a copy fails part way, `git checkout --` th
 run the two esbuild commands and the generator, check `cmp $T/notes.js ../assets/obt/notes.js` and
 `cmp $T/convert.bundle.mjs ../../sync/convert.bundle.mjs`, and copy just the notices.
 
-`evaluate.bundle.mjs` is the column-formula evaluator that Rails runs (`node`, 20 or newer). Its results are a frozen
+`formula-ui.js` is the column-formula popover and hover of step tables. `evaluate.bundle.mjs` is the column-formula evaluator that Rails runs (`node`, 20 or newer). Its results are a frozen
 contract: `node test/formula_unit.mjs` (golden fixtures) must pass after every rebuild.
 
 Main inputs (all MIT, actively released): decimal.js 10.6.0 (formulas), Tiptap 3.35.1 (core, pm, starter-kit, extension-collaboration, -mention, suggestion, -table,
