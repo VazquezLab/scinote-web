@@ -5,7 +5,7 @@
   (function () {
     if (window.__obtWhereUsed) return;
     window.__obtWhereUsed = true;
-    var RED = '#b42318';
+    var RED = 'var(--obt-red, #b42318)';
     var latest = 0, running = null;
 
     function el(tag, text, style) {
@@ -36,15 +36,15 @@
       }
       li.appendChild(link(l.url, title + (l.state === 'archived' ? ' (' + l.what + ' archived)' : ''), l.state === 'archived' ? RED : null));
       var more = join([l.text, l.sent_to && 'sent to ' + l.sent_to, l.assigned_at && 'assigned ' + l.assigned_at, l.assigned_by, l.at, l.by, l.comment]);
-      if (more) li.appendChild(el('div', more, 'color:#667085;font-size:12px;overflow-wrap:anywhere;' + (l.undone ? 'text-decoration:line-through' : '')));
-      if (l.undone) li.appendChild(el('div', join(['undone', l.undone.reason === 'mistake' ? 'recorded by mistake' : 'went back unused', l.undone.at, l.undone.by]), 'color:#667085;font-size:12px'));
+      if (more) li.appendChild(el('div', more, 'color:var(--obt-muted, #667085);font-size:12px;overflow-wrap:anywhere;' + (l.undone ? 'text-decoration:line-through' : '')));
+      if (l.undone) li.appendChild(el('div', join(['undone', l.undone.reason === 'mistake' ? 'recorded by mistake' : 'went back unused', l.undone.at, l.undone.by]), 'color:var(--obt-muted, #667085);font-size:12px'));
       return li;
     }
 
     // "Monitor stock": the only thing on the panel a person can change.
     function monitor(id, m) {
       var box = el('div', null, 'margin:24px 0 0'), label = el('label', null, 'display:flex;gap:8px;align-items:center;font-weight:600;margin:0'), i = el('input');
-      var info = el('div', null, 'color:#667085;font-size:12px'); info.setAttribute('role', 'status');
+      var info = el('div', null, 'color:var(--obt-muted, #667085);font-size:12px'); info.setAttribute('role', 'status');
       function say(s) { i.checked = s.on; info.textContent = (s.on ? 'Low-stock alert and weekly check are on.' : 'No alert, no weekly check, the amount of a use is optional.') + (s.by ? ' Changed ' + join([s.at, s.by]) + '.' : ''); }
       i.type = 'checkbox'; label.appendChild(i); label.appendChild(el('span', 'Monitor stock')); box.appendChild(label); box.appendChild(info); say(m);
       i.addEventListener('change', function () {
@@ -74,7 +74,7 @@
     var inUseNote = null;
     function inUse(id, s) {
       var box = el('div', null, 'margin:24px 0 0'); box.id = 'obt-in-use';
-      var info = el('div', null, 'color:#667085;font-size:12px;margin:4px 0 0'); info.setAttribute('role', 'status');
+      var info = el('div', null, 'color:var(--obt-muted, #667085);font-size:12px;margin:4px 0 0'); info.setAttribute('role', 'status');
       var busy = false, asking = false, asked = 0;
       function note() { return inUseNote && inUseNote.id === id && Date.now() - inUseNote.at < 15000 ? inUseNote.text : ''; }
       function finishQuestion() {
@@ -122,7 +122,7 @@
           box.appendChild(row);
         }
         if (s.history && s.history.length) {   // every mark, "still using", reminder and finish, newest first
-          var d = el('details', null, 'margin:8px 0 0;font-size:12px;color:#667085'); d.appendChild(el('summary', 'History (' + s.history.length + ')', 'cursor:pointer'));
+          var d = el('details', null, 'margin:8px 0 0;font-size:12px;color:var(--obt-muted, #667085)'); d.appendChild(el('summary', 'History (' + s.history.length + ')', 'cursor:pointer'));
           var ul = el('ul', null, 'margin:4px 0 0;padding-left:16px');
           s.history.slice().reverse().forEach(function (h) { ul.appendChild(el('li', join([h.on, h.what, h.by]))); });
           d.appendChild(ul); box.appendChild(d);
@@ -131,7 +131,7 @@
       }
       function ask(question, yes, run, extra) {
         asking = true;
-        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid #d0d5dd;border-radius:4px');
+        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid var(--obt-line, #d0d5dd);border-radius:4px');
         area.appendChild(el('div', question));
         if (extra) area.appendChild(extra);
         var go = button(yes, function () { run(); }), no = button('Cancel', function () { paint(s); });
@@ -174,7 +174,7 @@
         });
         box.appendChild(ul);
         if (a.can_make) box.appendChild(button('Make aliquots', form));
-        var note = el('div', message || '', 'color:#667085;font-size:12px;margin:4px 0 0'); note.setAttribute('role', 'status'); box.appendChild(note);
+        var note = el('div', message || '', 'color:var(--obt-muted, #667085);font-size:12px;margin:4px 0 0'); note.setAttribute('role', 'status'); box.appendChild(note);
       }
       function field(type, value, width, label) {
         var i = el('input'); i.type = type; i.value = value; i.style.width = width; i.className = 'sci-input-field'; i.setAttribute('aria-label', label); return i;
@@ -185,7 +185,7 @@
         return s;
       }
       function form() {
-        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid #d0d5dd;border-radius:4px;display:flex;flex-direction:column;gap:6px');
+        var area = el('div', null, 'margin:8px 0 0;padding:8px;border:1px solid var(--obt-line, #d0d5dd);border-radius:4px;display:flex;flex-direction:column;gap:6px');
         var used = field('number', '1', '72px', 'Source containers used'), count = field('number', '10', '80px', 'Number of aliquots');
         var size = field('text', '', '80px', 'Size of one aliquot'), unit = pick(a.size_units.map(function (u) { return [u, u]; }), 'mL', 'Size unit');
         var container = pick(a.units, a.default_unit, 'Container of the aliquots');
@@ -244,7 +244,7 @@
       var mine = ++latest;
       if (running) running.abort();
       running = new AbortController();
-      if (!all) panel.replaceChildren(el('div', 'Loading where used...', 'color:#667085;margin-top:24px'));
+      if (!all) panel.replaceChildren(el('div', 'Loading where used...', 'color:var(--obt-muted, #667085);margin-top:24px'));
       var current = function () { return mine === latest && panel.isConnected; };
       fetch('/obt/items/' + encodeURIComponent(panel.dataset.itemId) + '/where_used' + (all ? '?all=1' : ''),
             { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: running.signal })
@@ -320,7 +320,7 @@
       }
       function mark(e) {
         e.scrollIntoView({ block: 'center' });
-        e.style.outline = '3px solid #f79009'; e.style.outlineOffset = '2px';
+        e.style.outline = '3px solid #f79009'; e.style.outlineOffset = '2px'; // obt-dark-ok: orange flash ring
         setTimeout(function () { e.style.outline = ''; e.style.outlineOffset = ''; }, 4000);
       }
       function look() {

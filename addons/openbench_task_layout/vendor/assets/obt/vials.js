@@ -4,14 +4,14 @@
 // item has no such table" is remembered while the page is open.
 (function () {
   if (window.obtVials) return;
-  var GREY = 'color:#667085;font-size:12px;overflow-wrap:anywhere', RED = 'color:#b42318;font-size:12px;overflow-wrap:anywhere', CELL = 'padding:4px 12px 4px 0;text-align:left;vertical-align:top;';
+  var GREY = 'color:var(--obt-muted, #667085);font-size:12px;overflow-wrap:anywhere', RED = 'color:var(--obt-red, #b42318);font-size:12px;overflow-wrap:anywhere', CELL = 'padding:4px 12px 4px 0;text-align:left;vertical-align:top;';
 
   function el(tag, text, style) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (style) e.style.cssText = style; return e; }
   function vials(n) { return n + (n === '1' ? ' vial' : ' vials'); }
 
   function owners(g) {
     var t = el('table', null, 'border-collapse:collapse;width:100%;font-size:14px;margin:0'), head = el('tr'), body = el('tbody'), top = el('thead');
-    ['Owner', 'Vials', 'By passage'].forEach(function (h) { var th = el('th', h, CELL + 'font-weight:600;border-bottom:1px solid #d0d5dd'); th.scope = 'col'; head.append(th); });
+    ['Owner', 'Vials', 'By passage'].forEach(function (h) { var th = el('th', h, CELL + 'font-weight:600;border-bottom:1px solid var(--obt-line, #d0d5dd)'); th.scope = 'col'; head.append(th); });
     top.append(head);
     g.owners.forEach(function (o) {
       var tr = el('tr'), n = el('td', o.vials, CELL);
@@ -20,7 +20,7 @@
       body.append(tr);
     });
     if (g.owners.length > 1) {
-      var sum = el('tr'); [['Total'], [g.total], ['']].forEach(function (c) { sum.append(el('td', c[0], CELL + 'font-weight:600;border-top:1px solid #d0d5dd')); }); body.append(sum);
+      var sum = el('tr'); [['Total'], [g.total], ['']].forEach(function (c) { sum.append(el('td', c[0], CELL + 'font-weight:600;border-top:1px solid var(--obt-line, #d0d5dd)')); }); body.append(sum);
     }
     t.append(top, body);
     return t;
@@ -91,8 +91,8 @@
     }).then(function (data) {
       if (!data) { nothing[t.q] = true; return; }
       if (over !== t || running !== mine || !t.a.isConnected) return;
-      tip = el('div', null, 'position:fixed;z-index:10000;max-width:min(420px,calc(100vw - 16px));overflow:auto;background:#fff;color:#1d2939;' +
-        'border:1px solid #d0d5dd;border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:12px 16px;text-align:left;white-space:normal');
+      tip = el('div', null, 'position:fixed;z-index:10000;max-width:min(420px,calc(100vw - 16px));overflow:auto;background:var(--obt-panel, #fff);color:var(--obt-ink, #1d2939);' +
+        'border:1px solid var(--obt-line, #d0d5dd);border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:12px 16px;text-align:left;white-space:normal');
       tip.id = 'obt-vials-tip'; tip.setAttribute('role', 'tooltip');
       data.groups.forEach(function (g, i) {
         tip.append(el('div', (g.line ? g.line.name + ': ' : '') + (g.owners.length ? vials(g.total) + ' in stock' : 'no vials in stock'), 'font-weight:600;overflow-wrap:anywhere;margin:' + (i ? '12px' : '0') + ' 0 4px'));

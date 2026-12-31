@@ -3,10 +3,10 @@
 <% provide(:head_title, @report.title) %>
 <style>
   .obt-report { padding: 24px; max-width: 100%; }
-  .obt-report table { width: 100%; border-collapse: collapse; background: #fff; margin: 0 0 24px; }
-  .obt-report th, .obt-report td { border: 1px solid #eaecf0; padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .obt-report table { width: 100%; border-collapse: collapse; background: #fff; background: light-dark(#fff, #1b212b); margin: 0 0 24px; }
+  .obt-report th, .obt-report td { border: 1px solid #eaecf0; border: 1px solid light-dark(#eaecf0, #343c49); padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   .obt-report__scroll { overflow-x: auto; }
-  .obt-report__group { margin: 40px 0 8px; padding-top: 16px; border-top: 2px solid #d0d5dd; color: #475467; }
+  .obt-report__group { margin: 40px 0 8px; padding-top: 16px; border-top: 2px solid #d0d5dd; border-top: 2px solid light-dark(#d0d5dd, #343c49); color: #475467; color: light-dark(#475467, #e5e7eb); }
 </style>
 <div class="obt-report">
   <h1><%= @report.title %></h1>

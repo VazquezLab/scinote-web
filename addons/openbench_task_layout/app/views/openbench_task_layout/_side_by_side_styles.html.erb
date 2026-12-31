@@ -8,18 +8,18 @@
      is rendered by Vue (my_module/description.vue), so the script below marks it. */
   .obt-task-side-by-side #myModuleShow .task-section.obt-core-notes { display: none !important; }
 <% end %>
-  .obt-notes__fallback { color: #374151; }
+  .obt-notes__fallback { color: #374151; color: light-dark(#374151, #e5e7eb); }
   .obt-notes__fallback[hidden], #obt-editor[hidden] { display: none !important; }
   #obt-editor .ProseMirror { min-height: 12rem; outline: none; }
   .obt-notes { background: #fff; background: light-dark(#fff, #1b212b); margin: 1rem 0; padding: 0 1rem 1rem; min-width: 0; }
   .obt-notes__header { display: flex; align-items: center; gap: 1rem; padding: 1rem 0; flex-wrap: wrap; }
   .obt-notes__toggle { background: none; border: 0; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0 .25rem; }
   .obt-notes__title { margin: 0; }
-  .obt-notes__status { color: #6b7280; font-size: .875rem; flex: 1 1 auto; }
-  .obt-notes__status[data-kind="error"] { color: #b91c1c; }
-  .obt-notes__status[data-kind="saved"] { color: #047857; }
+  .obt-notes__status { color: #6b7280; color: light-dark(#6b7280, #a9b4c2); font-size: .875rem; flex: 1 1 auto; }
+  .obt-notes__status[data-kind="error"] { color: #b91c1c; color: light-dark(#b91c1c, #f98f83); }
+  .obt-notes__status[data-kind="saved"] { color: #047857; color: light-dark(#047857, #6ac6a1); }
   .obt-notes__actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .obt-notes__banner { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 4px; padding: .5rem .75rem; margin-bottom: .75rem; font-size: .875rem; }
+  .obt-notes__banner { background: #fef3c7; background: light-dark(#fef3c7, #372e04); border: 1px solid #f59e0b; border: 1px solid light-dark(#f59e0b, #784900); border-radius: 4px; padding: .5rem .75rem; margin-bottom: .75rem; font-size: .875rem; }
   .obt-notes__banner .btn { margin-left: .25rem; }
   .obt-notes__body[hidden], .obt-notes input[type="file"][hidden] { display: none !important; }
   /* Below 900 px (core keeps a 900 px document): the pane fits the visible width, so Export/Import .md need no sideways pan.

@@ -8,16 +8,16 @@
   #filePreviewModal .file-preview-container.obt-sheet-host { display: block; text-align: left; height: auto; padding: 0; }
   #filePreviewModal .file-preview-container.obt-sheet-host.processing { background: none; }
   /* the viewer's body is see-through (made for images over the dimmed page): the table gets its own white panel */
-  .obt-sheet { display: flex; flex-direction: column; gap: 8px; width: 100%; height: min(72vh, 900px); background: #fff; padding: 12px 16px;
+  .obt-sheet { display: flex; flex-direction: column; gap: 8px; width: 100%; height: min(72vh, 900px); background: #fff; background: light-dark(#fff, #1b212b); padding: 12px 16px;
                border-radius: 4px; box-sizing: border-box; }
   .obt-sheet__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .obt-sheet__tabs { display: flex; gap: 4px; flex-wrap: wrap; }
   .obt-sheet__tab--on { border-color: var(--sn-blue, #104da9) !important; font-weight: 600; }
   .obt-sheet__toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
-  .obt-sheet__info { color: #667085; font-size: 12px; min-height: 16px; }
+  .obt-sheet__info { color: #667085; color: light-dark(#667085, #a9b4c2); font-size: 12px; min-height: 16px; }
   .obt-sheet--message { height: auto; }
   .obt-sheet__grid { flex: 1 1 auto; min-height: 240px; width: 100%; }
-  .obt-sheet__n { color: #667085; }
+  .obt-sheet__n { color: #667085; color: light-dark(#667085, #a9b4c2); }
 </style>
 <%= javascript_tag(<<~JS, nonce: true, data: { turbolinks_eval: 'false' })
   (function () {

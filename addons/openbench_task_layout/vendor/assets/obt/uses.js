@@ -3,7 +3,7 @@
 // window.obtUses.record({ taskId, item }) -> the saved use, or null when cancelled; .returned(question): "Where is it now?" after Consume. Server: item_uses_controller.rb. Text only, never HTML.
 (function () {
   if (window.obtUses) return;
-  var RED = '#b42318', GREY = 'color:#667085;font-size:12px;overflow-wrap:anywhere';
+  var RED = 'var(--obt-red, #b42318)', GREY = 'color:var(--obt-muted, #667085);font-size:12px;overflow-wrap:anywhere';
 
   function el(tag, text, style) {
     var e = document.createElement(tag);
@@ -295,7 +295,7 @@
     });
     add.hidden = true; head.append(add); root.append(rows);
     function line(u, can) {
-      var li = el('li', null, 'list-style:none;padding:8px 0;border-top:1px solid #eaecf0'), a = el('a', u.name, 'overflow-wrap:anywhere');
+      var li = el('li', null, 'list-style:none;padding:8px 0;border-top:1px solid var(--obt-line, #eaecf0)'), a = el('a', u.name, 'overflow-wrap:anywhere');
       if (u.url) {
         a.href = u.url; a.className = 'text-sn-science-blue record-info-link';
       }

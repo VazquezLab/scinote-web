@@ -18,9 +18,9 @@
   .my-module-position-container, .obt-task-side-by-side { display: block !important; padding: 0 !important; margin: 0 !important; }
   .obt-task-side-by-side > .obt-notes, .obt-task-side-by-side .obt-notes {
     position: static !important; max-height: none !important; overflow: visible !important; max-width: none !important; margin: 0 !important; }
-  .obt-popout-strip { position: sticky; top: 0; z-index: 5; background: #f9fafb; border-bottom: 1px solid #e5e7eb; padding: .5rem 1rem; }
-  .obt-popout-strip__title { margin: 0; font-size: 1rem; font-weight: 600; color: #111827; overflow-wrap: anywhere; }
-  .obt-popout-strip__path { margin: 0; font-size: .8125rem; color: #4b5563; overflow-wrap: anywhere; }
+  .obt-popout-strip { position: sticky; top: 0; z-index: 5; background: #f9fafb; background: light-dark(#f9fafb, #14181f); border-bottom: 1px solid #e5e7eb; border-bottom: 1px solid light-dark(#e5e7eb, #343c49); padding: .5rem 1rem; }
+  .obt-popout-strip__title { margin: 0; font-size: 1rem; font-weight: 600; color: #111827; color: light-dark(#111827, #e5e7eb); overflow-wrap: anywhere; }
+  .obt-popout-strip__path { margin: 0; font-size: .8125rem; color: #4b5563; color: light-dark(#4b5563, #e5e7eb); overflow-wrap: anywhere; }
 </style>
 <div id="obt-popout-strip" class="obt-popout-strip" data-title="<%= "Notes · #{task_name} · SciNote" %>">
   <p class="obt-popout-strip__title">Notes — <%= task_name %></p>
