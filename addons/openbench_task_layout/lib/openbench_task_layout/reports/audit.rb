@@ -19,7 +19,7 @@ module OpenbenchTaskLayout
       def sections
         @sections ||= [cold, boxes, open_bottles, holding,
                        duplicates.merge(heading: 'Housekeeping', intro: 'Not counted in the Monday notice: tidy up when there is time.'),
-                       orphans, expired, closed]
+                       orphans, expired, closed, obsolete_terms]
       end
 
       private
@@ -86,6 +86,20 @@ module OpenbenchTaskLayout
           end
         end
         section('Mail-in box: bank and discard', ['Item', 'Inventory', 'Placed on', 'Days in the box'], rows)
+      end
+
+      # Options of ontology-bound columns whose UBERON / CL term became obsolete in the loaded release (ontology.rb). Information only:
+      # nothing is changed automatically; the replacement, when the ontology gives one, is shown.
+      def obsolete_terms
+        rows = []
+        if defined?(OpenbenchTaskLayout::Ontology) && ::ActiveRecord::Base.connection.table_exists?('obt_option_terms')
+          OpenbenchTaskLayout::Ontology.obsolete_options.each do |o|
+            next unless o[:column].repository.team_id == @team.id
+
+            rows << ["#{o[:option].data} (#{o[:curie]})", o[:column].repository.name, o[:column].name, o[:replaced_by] || 'no replacement given']
+          end
+        end
+        section('Obsolete ontology terms', ['Option', 'Inventory', 'Column', 'Replaced by'], rows)
       end
 
       def cold

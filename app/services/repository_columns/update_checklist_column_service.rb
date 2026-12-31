@@ -11,35 +11,21 @@ module RepositoryColumns
     def call
       return self unless valid?
 
-      @column.lock!
-
-      updating_items_names = @params[:repository_checklist_items_attributes].to_a.map { |e| e[:data] }
-      existing_items_names = @column.repository_checklist_items.pluck(:data)
-      to_be_deleted = existing_items_names - updating_items_names
-      to_be_created = updating_items_names - existing_items_names
-
-      if @column.repository_list_items.size - to_be_deleted.size + to_be_created.size >
-         Constants::REPOSITORY_CHECKLIST_ITEMS_PER_COLUMN
-
-        @errors[:repository_column] = { repository_checklist_items: 'too many items' }
-      end
-      return self unless valid?
-
-      @errors[:repository_column] = @column.errors.messages unless @column.update(@params.slice(:name, :metadata, :description, :wrap, :width))
-      return self unless valid?
-
+      # Items first, then the column (its nested-menu tree is validated against the new options), all in one transaction, the column
+      # locked; options sent with their id keep their row when renamed (fork: OptionItemsSync).
       ActiveRecord::Base.transaction do
-        to_be_deleted.each do |item|
-          @column.repository_checklist_items.find_by(data: item).destroy!.id
+        @column.lock!
+        planned, apply = OptionItemsSync.plan(@column, @params[:repository_checklist_items_attributes].to_a, RepositoryChecklistItem, @user)
+        if planned > Constants::REPOSITORY_CHECKLIST_ITEMS_PER_COLUMN
+          @errors[:repository_column] = { repository_checklist_items: 'too many items' }
+          raise ActiveRecord::Rollback
         end
-
-        to_be_created.each do |item|
-          RepositoryChecklistItem.create!(
-            repository_column: @column,
-            data: item,
-            created_by: @user,
-            last_modified_by: @user
-          )
+        renamed = apply.call
+        @column.reload # the new/deleted/renamed options and a pruned tree (still locked: same transaction)
+        rename_tree_leaves(renamed)
+        unless @column.update(@params.slice(:name, :metadata, :description, :wrap, :width))
+          @errors[:repository_column] = @column.errors.messages
+          raise ActiveRecord::Rollback
         end
       rescue ActiveRecord::RecordInvalid => e
         @errors[:repository_column] = { repository_checklist_item: e.message }
@@ -49,6 +35,22 @@ module RepositoryColumns
       log_activity(:edit_column_inventory) if valid?
 
       self
+    end
+
+    private
+
+    # A renamed option keeps its place in the nested menu.
+    def rename_tree_leaves(renamed)
+      return if renamed.blank? || @column.tree.blank?
+
+      walk = lambda do |groups|
+        Array(groups).map do |g|
+          g.merge('items' => Array(g['items']).map { |label| renamed.fetch(label, label) }).tap do |h|
+            h['groups'] = walk.call(g['groups']) if g['groups']
+          end
+        end
+      end
+      @column.tree = walk.call(@column.tree)
     end
   end
 end

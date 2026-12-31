@@ -2496,6 +2496,8 @@ en:
       blank: "Type a value first."
       too_long: "That value is too long."
       full: "This list already has %{count} options; ask someone who manages the columns to remove some."
+      unknown_term: "Unknown UBERON / CL term for this column."
+      not_open: "New values can only be added to open lists."
       add: "Add \"%{value}\""
       search: "Search"
       no_match: "No match"
@@ -2505,6 +2507,19 @@ en:
       open_hint: "Open list: anyone who can edit items can add new options. Change this in the lab layout file."
       expand: "Show %{group}"
       collapse: "Hide %{group}"
+    # fork: ontology-backed menus (UBERON / CL, owner 2026-12-31)
+    ontology:
+      search_placeholder: "Search by name, synonym or ID (e.g. UBERON:0002048)"
+      loading: "Loading…"
+      searching: "Searching…"
+      browse: "Browse the ontology"
+      part_of: "part of"
+      is_a: "is a"
+      load_error: "Could not load the ontology terms. Try again."
+      cannot_add: "This term cannot be added to this column."
+      add_error: "Could not add the term. Try again."
+      lab_term: "lab term (no ontology ID)"
+      lab_term_no_id: "lab term (no ontology ID)"
     private: "Private inventory"
     repository: "Inventory: %{name}"
     snapshot_failed: "Snapshot failed"
@@ -2845,6 +2860,7 @@ en:
           selectNamePropertyError: 'Select Name attribute field to import your items.'
           autoMappingText: 'Auto-mapping'
           autoMappingTooltip: 'When auto-mapping is selected, SciNote automatically connects columns with matching names. When not selected, manual mapping of each column is required.'
+          paired_with: 'paired with %{column}'
           updateEmptyCellsText: 'Update empty cells'
           onlyAddNewItemsText: 'Only add new items'
           importedFileText: 'Imported file:'
@@ -2910,6 +2926,9 @@ en:
           duplicated_items: 'Duplicated'
           invalid_items: 'Invalid'
           archived_items: 'Archived'
+          warning_items: 'To check'
+          warnings: 'Warnings'
+          warnings_confirm: 'Some values were matched by similarity or disagree with their ID. Check the rows marked "To check" before importing. Import anyway?'
           code: 'Item ID'
           name: 'Name'
           status: 'Status'

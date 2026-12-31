@@ -2,6 +2,8 @@
 
 module RepositoryColumns
   class ChecklistColumnsController < RepositoryColumnsController
+    include ColumnOptionAdding # add an option while editing an item: open lists, ontology terms (fork)
+
     helper_method :delimiters
 
     def create
@@ -56,7 +58,7 @@ module RepositoryColumns
     def repository_column_update_params
       params
         .require(:repository_column)
-        .permit(:name, :description, :wrap, :width, repository_checklist_items_attributes: %i(data))
+        .permit(:name, :description, :wrap, :width, repository_checklist_items_attributes: %i(id data))
     end
 
     def delimiters

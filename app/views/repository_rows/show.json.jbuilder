@@ -132,30 +132,41 @@ json.custom_columns do
     repository_cell = @repository_row.repository_cells.find { |c| c.repository_column_id == repository_column.id }
 
     options = case repository_column.data_type
-              when 'RepositoryListValue'
-                list_settings = if repository_column.tree.present? || repository_column.open
-                                  # nested menu / open list (fork): raw labels (Vue escapes when rendering) so they match the tree
+              when 'RepositoryListValue', 'RepositoryChecklistValue'
+                checklist = repository_column.data_type == 'RepositoryChecklistValue'
+                bound = repository_column.ontology.present?
+                list_settings = if repository_column.tree.present? || repository_column.open || bound
+                                  # nested menu / open list / ontology terms (fork): raw labels (Vue escapes when rendering) so they
+                                  # match the tree; each option with its UBERON / CL ID (nil for lab terms)
+                                  curies = bound && defined?(OpenbenchTaskLayout::OptionTerm) ? OpenbenchTaskLayout::OptionTerm.map_for(repository_column) : {}
+                                  options_list = checklist ? repository_column.repository_checklist_items : repository_column.repository_list_items
+                                  add_path = if repository_column.open || bound
+                                               if checklist
+                                                 options_repository_repository_columns_checklist_column_path(@repository, repository_column)
+                                               else
+                                                 options_repository_repository_columns_list_column_path(@repository, repository_column)
+                                               end
+                                             end
                                   {
                                     tree: repository_column.tree,
                                     open: repository_column.open ? true : false,
-                                    items: repository_column.repository_list_items.map { |i| [i.id, i.data] },
-                                    add_option_path: (if repository_column.open
-                                                        options_repository_repository_columns_list_column_path(@repository,
-                                                                                                               repository_column)
-                                                      end)
+                                    ontology: repository_column.ontology,
+                                    multiple: checklist,
+                                    items: options_list.map { |i| [i.id, i.data, curies[i.id]] },
+                                    add_option_path: add_path
                                   }
                                 end
                 {
-                  options_path: items_repository_repository_columns_list_column_path(@repository, repository_column),
+                  options_path: if checklist
+                                  items_repository_repository_columns_checklist_column_path(@repository, repository_column)
+                                else
+                                  items_repository_repository_columns_list_column_path(@repository, repository_column)
+                                end,
                   list_settings: list_settings
                 }
               when 'RepositoryStatusValue'
                 {
                   options_path: items_repository_repository_columns_status_column_path(@repository, repository_column)
-                }
-              when 'RepositoryChecklistValue'
-                {
-                  options_path: items_repository_repository_columns_checklist_column_path(@repository, repository_column)
                 }
               when 'RepositoryNumberValue'
                 {

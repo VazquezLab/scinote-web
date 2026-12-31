@@ -20,7 +20,23 @@ module ImportRepository
       Data.new(header,
                columns,
                @repository.importable_repository_fields,
-               @repository)
+               @repository,
+               paired_columns(header))
+    end
+
+    # Fork (ontology-bound columns): { "<sheet index of a '<column> ID' column>" => <sheet index of '<column>'> } for each pair whose
+    # name is an ontology-bound list / checklist column. The import feeds the ID column into that column (add-on ontology_import.rb), so
+    # the mapping step shows it as paired instead of offering it for mapping.
+    def paired_columns(header)
+      names = Array(header).map { |h| h.to_s.squish.downcase }
+      bound = @repository.repository_columns.select { |c| c.ontology.present? }.map { |c| c.name.squish.downcase }
+      names.each_with_index.each_with_object({}) do |(name, j), out|
+        base = name.delete_suffix(' id')
+        next if base == name || !bound.include?(base)
+
+        i = names.index(base)
+        out[j.to_s] = i if i
+      end
     end
 
     def rows_count
@@ -53,7 +69,7 @@ module ImportRepository
     end
 
     Data = Struct.new(
-      :header, :columns, :available_fields, :repository
+      :header, :columns, :available_fields, :repository, :paired_columns
     )
   end
 end

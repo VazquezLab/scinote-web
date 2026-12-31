@@ -32,6 +32,10 @@ class RepositoryColumn < ApplicationRecord
   # Nested menu (`tree`: ordered groups of option labels) or open list (`open`: item editors may add options) for single-select list
   # columns (fork, owner 2026-12-30). A column has one or the other, never both.
   store_accessor :metadata, %i(tree open)
+  # Ontology binding (fork, owner 2026-12-31): { "scope" => "anatomy" | "cell" }; the add-on's ontology.rb serves the terms and keeps the
+  # CURIE of each option. Valid on single- and multi-select lists, like tree and open.
+  store_accessor :metadata, %i(ontology)
+  ONTOLOGY_SCOPES = %w(anatomy cell).freeze
   TREE_LABEL_MAX_LENGTH = 100
   TREE_OTHER_LABEL = 'Other'
   DESCRIPTION_MAX_LENGTH = 500
@@ -40,9 +44,11 @@ class RepositoryColumn < ApplicationRecord
   validate :description_is_plain_text
   validate :width_in_range
   validate :tree_and_open_valid
+  validate :ontology_valid
   before_validation :normalize_wrap
   before_validation :normalize_width
   before_validation :normalize_open
+  before_validation :normalize_ontology
 
   validates :data_type, uniqueness: { if: :repository_stock_value?, scope: :repository_id }
   validates :data_type, uniqueness: { if: :repository_stock_consumption_value?, scope: :repository_id }
@@ -143,8 +149,8 @@ class RepositoryColumn < ApplicationRecord
   def tree_and_open_valid
     return if tree.nil? && !open
 
-    unless repository_list_value?
-      errors.add(:metadata, 'a nested menu or open list is only for single-select list columns')
+    unless repository_list_value? || repository_checklist_value?
+      errors.add(:metadata, 'a nested menu or open list is only for list columns (single- or multi-select)')
       return
     end
     errors.add(:metadata, 'a column cannot be both grouped and open') if !tree.nil? && open
@@ -155,7 +161,8 @@ class RepositoryColumn < ApplicationRecord
 
     leaves = tree_leaves
     errors.add(:metadata, 'tree: an option appears more than once') if leaves.uniq.size != leaves.size
-    labels = repository_list_items.reject(&:marked_for_destruction?).map(&:data)
+    options = repository_checklist_value? ? repository_checklist_items : repository_list_items
+    labels = options.reject(&:marked_for_destruction?).map(&:data)
     missing = leaves - labels
     errors.add(:metadata, "tree: not an option of this column: #{missing.first(3).join(', ')}") if missing.any?
   end
@@ -175,6 +182,31 @@ class RepositoryColumn < ApplicationRecord
       return problem if problem
     end
     nil
+  end
+
+  def ontology_valid
+    return if ontology.nil?
+
+    unless repository_list_value? || repository_checklist_value?
+      errors.add(:metadata, 'an ontology is only for list columns (single- or multi-select)')
+      return
+    end
+    ok = ontology.is_a?(Hash) && (ontology.keys - %w(scope)).empty? && ONTOLOGY_SCOPES.include?(ontology['scope'])
+    errors.add(:metadata, "ontology must be { scope: #{ONTOLOGY_SCOPES.join(' | ')} }") unless ok
+  end
+
+  # ontology: nil / "" removes the key; a Hash arrives with string keys.
+  def normalize_ontology
+    return unless metadata.key?('ontology')
+
+    value = metadata['ontology']
+    if value.blank?
+      metadata.delete('ontology')
+    elsif value.respond_to?(:to_unsafe_h)
+      metadata['ontology'] = value.to_unsafe_h.stringify_keys
+    elsif value.is_a?(Hash)
+      metadata['ontology'] = value.stringify_keys
+    end
   end
 
   # Stored as a real boolean; false/"" clears it. tree: nil / open: nil remove the keys (a store accessor writes nil, it never deletes).

@@ -1,0 +1,109 @@
+format-version: 1.2
+data-version: obt-synthetic/2099-01-01
+ontology: obt-synthetic
+property_value: owl:versionInfo "2099-01-01" xsd:string
+remark: Synthetic test fixture for the add-on's ontology loader (ontology_*_check.rb). A few UBERON / CL terms in the format of
+remark: uberon/composite-vertebrate.obo; not a copy of any release.
+
+[Term]
+id: UBERON:0001062
+name: anatomical entity
+
+[Term]
+id: UBERON:0000061
+name: anatomical structure
+is_a: UBERON:0001062 ! anatomical entity
+
+[Term]
+id: UBERON:0000062
+name: organ
+is_a: UBERON:0000061 ! anatomical structure
+
+[Term]
+id: UBERON:0001004
+name: respiratory system
+is_a: UBERON:0000061 ! anatomical structure
+
+[Term]
+id: UBERON:0002048
+name: lung
+def: "Synthetic definition." []
+synonym: "pulmo" EXACT []
+synonym: "lung organ" BROAD []
+is_a: UBERON:0000062 ! organ
+relationship: part_of UBERON:0001004 ! respiratory system
+relationship: in_taxon NCBITaxon:7742 ! Vertebrata
+
+[Term]
+id: UBERON:0000948
+name: heart
+alt_id: UBERON:0007100
+is_a: UBERON:0000062 ! organ
+
+[Term]
+id: UBERON:0002097
+name: skin of body
+synonym: "integument" RELATED []
+is_a: UBERON:0000062 ! organ
+
+[Term]
+id: UBERON:0010856
+name: patagium
+synonym: "flight membrane" RELATED []
+is_a: UBERON:0000061 ! anatomical structure
+
+[Term]
+id: UBERON:0010867
+name: plagiopatagium
+is_a: UBERON:0000061 ! anatomical structure
+relationship: BFO:0000050 UBERON:0010856 ! part of patagium
+
+[Term]
+id: UBERON:0001255
+name: urinary bladder
+is_a: UBERON:0000062 ! organ
+
+[Term]
+id: UBERON:0001256
+name: wall of urinary bladder
+is_a: UBERON:0000061 ! anatomical structure
+
+[Term]
+id: UBERON:0009999
+name: obsolete lung lobe thing
+is_obsolete: true
+replaced_by: UBERON:0002048
+
+[Term]
+id: UBERON:0008888
+name: obsolete wing fold
+is_obsolete: true
+
+[Term]
+id: CL:0000000
+name: cell
+
+[Term]
+id: CL:0000057
+name: fibroblast
+is_a: CL:0000000 ! cell
+
+[Term]
+id: CL:0000066
+name: epithelial cell
+is_a: CL:0000000 ! cell
+
+[Term]
+id: CL:0000236
+name: B cell
+synonym: "B lymphocyte" EXACT []
+is_a: CL:0000000 ! cell
+
+[Term]
+id: GO:0008150
+name: biological_process
+
+[Typedef]
+id: part_of
+name: part of
+xref: BFO:0000050

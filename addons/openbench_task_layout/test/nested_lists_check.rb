@@ -123,7 +123,7 @@ section '5. The item card payload carries the settings (raw labels, add path onl
   tc = cols.find { |c| c['id'] == t.id }
   oc = cols.find { |c| c['id'] == o.id }
   check 'grouped column: tree and raw labels ("A & B", not escaped), no add path', tc && tc.dig('list_settings', 'tree') == t.tree &&
-        tc.dig('list_settings', 'items').map(&:last).include?('A & B') && tc.dig('list_settings', 'add_option_path').nil?, tc&.dig('list_settings')
+        tc.dig('list_settings', 'items').map { |i| i[1] }.include?('A & B') && tc.dig('list_settings', 'add_option_path').nil?, tc&.dig('list_settings')
   check 'open column: open true and the add path', oc && oc.dig('list_settings', 'open') == true && oc.dig('list_settings', 'add_option_path').to_s.end_with?("/list_columns/#{o.id}/options"), oc&.dig('list_settings')
 end
 

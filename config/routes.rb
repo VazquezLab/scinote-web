@@ -1021,6 +1021,7 @@ Rails.application.routes.draw do
         resources :checklist_columns, only: %i(create update) do
           member do
             get 'items'
+            post 'options', action: :add_option # open lists / ontology terms: add an option while editing an item (fork)
           end
         end
         resources :stock_columns, only: %i(create update) do

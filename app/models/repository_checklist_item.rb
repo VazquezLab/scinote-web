@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class RepositoryChecklistItem < ApplicationRecord
+  include TreePrunedOption # fork: a deleted option leaves the column's nested menu
+
   belongs_to :repository_column, inverse_of: :repository_checklist_items
   belongs_to :created_by, foreign_key: 'created_by_id', class_name: 'User',
              inverse_of: :created_repository_checklist_types

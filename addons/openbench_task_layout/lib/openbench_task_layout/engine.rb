@@ -62,6 +62,17 @@ module OpenbenchTaskLayout
       ::RepositoryRowsController.prepend(OpenbenchTaskLayout::CardTeam) unless ::RepositoryRowsController < OpenbenchTaskLayout::CardTeam
     end
 
+    # Ontology-backed tissue / cell-type values: the UBERON + CL store, option IDs kept through copies, import and export hooks
+    # (ontology.rb, ontology_import.rb, ontology_export.rb; plan .trial/plans/ontology-menus/plan-v4.md).
+    config.to_prepare do
+      require_relative 'ontology'
+      OpenbenchTaskLayout::Ontology.install!
+      require_relative 'ontology_import'
+      OpenbenchTaskLayout::OntologyImport.install!
+      require_relative 'ontology_export'
+      OpenbenchTaskLayout::OntologyExport.install!
+    end
+
     # Nested rows: cell lines with their lots (computed Vials / Passages / Parent line columns, expandable lots; nested_rows.rb).
     config.to_prepare do
       require_relative 'nested_rows'
@@ -194,6 +205,10 @@ module OpenbenchTaskLayout
           post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
                                                        as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
           get 'vials', to: 'openbench_task_layout/items#vials', format: false, as: :obt_vials
+          # UBERON / CL terms for ontology-bound columns (ontology.rb)
+          get 'ontology/children', to: 'openbench_task_layout/ontology#children', format: false, as: :obt_ontology_children
+          get 'ontology/search', to: 'openbench_task_layout/ontology#search', format: false, as: :obt_ontology_search
+          get 'ontology/column_terms', to: 'openbench_task_layout/ontology#column_terms', format: false, as: :obt_ontology_column_terms
           get 'items/:id/where_used', to: 'openbench_task_layout/items#where_used', format: false, as: :obt_item_where_used,
                                       constraints: { id: /\d+/ }
           patch 'items/:id/monitoring', to: 'openbench_task_layout/items#monitoring', format: false, constraints: { id: /\d+/ }

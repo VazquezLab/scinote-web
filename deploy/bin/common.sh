@@ -22,6 +22,7 @@ DATA="$SCINOTE_ROOT/data"
 PGDATA_DIR="$DATA/pgdata"
 PGRUN_DIR="$DATA/pgrun"
 STORAGE_DIR="$DATA/storage"
+ONTOLOGY_DIR="$DATA/ontology" # the pinned UBERON + CL release (deploy/bin/ontology.sh), read-only in the app at /ontology
 SECRETS="$SCINOTE_ROOT/secrets"
 RUN_DIR="$SCINOTE_ROOT/run"
 LOGS="$SCINOTE_ROOT/logs"
@@ -274,6 +275,7 @@ app_exec() {
     mkdir -p "$STORAGE_DIR" "$RUN_DIR/tmp" "$RUN_DIR/home" "$RUN_DIR/scratch" "$LOGS"
     binds+=(--home "$RUN_DIR/home" --bind "$STORAGE_DIR:/usr/src/app/storage" --bind "$RUN_DIR/tmp:/usr/src/app/tmp"
             --bind "$LOGS:/usr/src/app/log" --bind "$RUN_DIR/scratch:/tmp")
+    if [ -d "$ONTOLOGY_DIR" ]; then binds+=(--bind "$ONTOLOGY_DIR:/ontology:ro"); fi
   fi
   ${APP_EXEC_REPLACE:+exec} "$APPTAINER_BIN" "${AX[@]}" --pwd /usr/src/app "${binds[@]}" \
     --env-file "$envf" --env "PATH=$APP_PATH" "$img" "$@"
