@@ -300,41 +300,25 @@ export default {
     update(callback = () => {}) {
       this.element.contents = JSON.stringify({ data: this.tableObject.getData() });
       const metadata = this.element.metadata || {};
-      if (metadata.plateTemplate) {
-        this.element.metadata = JSON.stringify({
-          cells: this.tableObject
-            .getCellsMeta()
-            .filter((e) => !!e)
-            .map((x) => {
-              const { row, col } = x;
-              return {
-                row,
-                col,
-                className: x.className || ''
-              };
-            })
-        });
-      } else {
-        this.element.metadata = JSON.stringify({
-          cells: this.tableObject
-            .getCellsMeta()
-            .filter((e) => !!e)
-            .map((x) => {
-              const { row, col } = x;
-              const plugins = this.tableObject.plugin;
-              const cellId = plugins.utils.translateCellCoords({ row, col });
-              const calculated = plugins.matrix.getItem(cellId)?.value
-                                || this.tableObject.getDataAtCell(row, col)
-                                || null;
-              return {
-                row,
-                col,
-                className: x.className || '',
-                calculated
-              };
-            })
-        });
-      }
+      // Cell meta of removed rows / columns stays in Handsontable: reports index the data by it
+      const cellsMeta = this.tableObject
+        .getCellsMeta()
+        .filter((e) => !!e && e.row < this.tableObject.countRows() && e.col < this.tableObject.countCols());
+      // A plain object: the table controllers drop a JSON string
+      this.element.metadata = {
+        ...metadata,
+        cells: cellsMeta.map((x) => {
+          const { row, col } = x;
+          const cell = { row, col, className: x.className || '' };
+          const value = metadata.plateTemplate ? null : this.tableObject.getDataAtCell(row, col);
+          if (typeof value === 'string' && value.startsWith('=')) {
+            const { utils, matrix } = this.tableObject.plugin;
+            // `??`: a result of 0 is a result
+            cell.calculated = matrix.getItem(utils.translateCellCoords({ row, col }))?.value ?? value;
+          }
+          return cell;
+        })
+      };
 
       this.$emit('update', this.element, false, callback);
     },
