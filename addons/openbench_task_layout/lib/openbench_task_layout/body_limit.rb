@@ -11,12 +11,18 @@ module OpenbenchTaskLayout
                %r{\A/obt/tasks/\d+/inserts/templates\z} => 512 * 1024,
                %r{\A/obt/tasks/\d+/step_links\z} => 16 * 1024 }.freeze
     IN_MEMORY = 1024 * 1024 # larger bodies go to a temporary file
+    # Template import (document 10 MiB + images 40 MiB + overhead): too large to hold in memory, so the declared length is
+    # required and checked (Puma sets it, also for chunked bodies) and the body is left where it is.
+    UPLOADS = { %r{\A/obt/protocol_imports(/preview)?\z} => 51 * 1024 * 1024 }.freeze
 
     def initialize(app) = @app = app
 
     def call(env)
       # matched on the path as the router normalizes it (repeated / trailing slashes), so every form that routes to an action is limited
       path = ::ActionDispatch::Journey::Router::Utils.normalize_path(env['PATH_INFO'].to_s)
+      upload = env['REQUEST_METHOD'] == 'POST' && UPLOADS.find { |re, _| path.match?(re) }&.last
+      return upload_fits?(env, upload) ? @app.call(env) : too_large if upload
+
       limit = env['REQUEST_METHOD'] == 'POST' && LIMITS.find { |re, _| path.match?(re) }&.last
       return @app.call(env) unless limit
       return too_large if env['CONTENT_LENGTH'].to_i > limit
@@ -50,6 +56,14 @@ module OpenbenchTaskLayout
 
       file.close!
       nil
+    end
+
+    def upload_fits?(env, limit)
+      length = env['CONTENT_LENGTH'].to_s
+      return false unless length.match?(/\A\d+\z/) && length.to_i <= limit
+
+      input = env['rack.input']
+      !input.respond_to?(:size) || input.size.to_i <= limit
     end
 
     def too_large = [413, { 'content-type' => 'text/plain', 'x-obt-limit' => '1' }, ['payload too large']]

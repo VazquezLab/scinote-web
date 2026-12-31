@@ -1,0 +1,50 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Read-only outline of what "Create draft" would store. Block HTML is shown as plain text excerpts, never as markup. %>
+<% pictures = draft.images.pictures %>
+<% excerpt = lambda do |html|
+     text = html.gsub(draft.images.marker) { |m| " [image: #{ERB::Util.html_escape(pictures[m]&.label)}] " }
+     text = text.gsub('<sup>', '^').gsub('<sub>', '_') # 10<sup>-2</sup> must not read "10-2"
+     text = text.gsub(%r{</(p|li|h\d|pre|blockquote)>|<br\s*/?>}) { |tag| "#{tag} " }
+     truncate(Nokogiri::HTML5.fragment(text).text.squish, length: 240, escape: true)
+   end %>
+<h2><%= draft.title %></h2>
+<% if draft.warnings.any? %>
+  <div class="alert alert-warning">
+    <strong>Check before creating:</strong>
+    <ul><% draft.warnings.each do |warning| %><li><%= warning %></li><% end %></ul>
+  </div>
+<% end %>
+<% if draft.description.present? %><h3>Description</h3><p><%= excerpt.call(draft.description) %></p><% end %>
+<h3>Steps (<%= draft.steps.size %>)</h3>
+<ol>
+  <% draft.steps.each do |step| %>
+    <li>
+      <strong><%= step[:name] %></strong>
+      <ul>
+        <% step[:blocks].each do |block| %>
+          <% case block[:type] %>
+          <% when :text %>
+            <li>Text: <%= excerpt.call(block[:html]) %></li>
+          <% when :table %>
+            <li>
+              <%= block[:name] %>: <%= block[:rows].size %> &times; <%= block[:rows].first.size %>
+              (<%= block[:rows].first.join(' | ').truncate(200) %>)
+              <% (block[:metadata].dig('obtFormulas', 'columns') || {}).each do |name, expr| %>
+                <br>Formula: <code><%= name %> := <%= expr %></code>
+              <% end %>
+            </li>
+          <% else %>
+            <li><%= block[:name] %>: <%= pluralize(block[:items].size, 'item') %> (<%= block[:items].join(' | ').truncate(200) %>)</li>
+          <% end %>
+        <% end %>
+      </ul>
+    </li>
+  <% end %>
+</ol>
+<h3>Images</h3>
+<% if pictures.empty? && draft.images.placeholders.empty? %><p>None.</p><% end %>
+<ul>
+  <% pictures.values.each do |picture| %><li>Included: <%= picture.label %> (<%= picture.width %> &times; <%= picture.height %>)</li><% end %>
+  <% draft.images.placeholders.each do |text| %><li>Placeholder: <%= text %></li><% end %>
+</ul>
+<% if draft.images.unused.any? %><p>Attached but not used: <%= draft.images.unused.join(', ') %></p><% end %>

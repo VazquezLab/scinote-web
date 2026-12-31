@@ -414,6 +414,21 @@ Left off on purpose (owner decision): task/experiment reports from templates (`a
 deletion prevention (`DELETION_PREVENTION_ENABLED`), the REST API (`CORE_API_V1_ENABLED`/`V2`, `CORE_API_KEY_ENABLED`; any
 non-empty value enables), webhooks (`ENABLE_WEBHOOKS`).
 
+## Import a template from a document
+
+Protocol templates > Import > "Import from document" (`/obt/protocol_imports/new`, permission: create templates) makes a template
+**draft** from Markdown (`.md`), Word (`.docx`) or PDF: preview first (writes nothing), then "Create draft"; editing is done in
+SciNote's editor. Code: `lib/openbench_task_layout/protocol_import*`; tests: `spec/protocol_import_spec.rb` (synthetic files only).
+
+- Images: a Markdown reference uses the attached file with the same name (case-sensitive; web images are never downloaded);
+  otherwise a visible placeholder with name, alt text and title. Word pictures are embedded (cropped ones: placeholder). PDF
+  images are not extracted. PNG, JPEG, WebP; at most 30, 10 MiB each, 40 MiB together; never inside table cells or checklists.
+- Tables: a header `Name := [A] * [B]` becomes a column formula; one that cannot be applied stays as an empty column with its
+  expression written under the table. Cells starting with `=` stay text.
+- PDF: text only. Tables and headings are lost and `10^6` can read `106`: check every number.
+- Needs `node` (formulas), poppler (`pdfinfo`, `pdftotext`, `pdfimages`) and the gem `commonmarker` (2.x).
+- Core change: one menu item in `app/javascript/vue/protocols/table.vue` (needs a webpack build).
+
 ## protocols.io import
 
 Core's "Import from protocols.io" (protocol templates page) searches public protocols.io protocols, previews one and imports it

@@ -157,6 +157,11 @@ module OpenbenchTaskLayout
       end
     end
 
+    # Protocol templates imported from Markdown, Word or PDF (protocol_import.rb, protocol_imports_controller.rb).
+    config.to_prepare do
+      %w(sheet_preview note_images table_formulas protocol_import).each { |file| require_relative file }
+    end
+
     # Refuse to boot with missing, short or shared credentials, or a malformed public sync URL.
     config.after_initialize do
       OpenbenchTaskLayout::Secrets.validate!
@@ -275,6 +280,11 @@ module OpenbenchTaskLayout
           # the cells of a CSV / TSV / TXT / XLSX attachment for the file viewer's grid (sheet_previews_controller.rb)
           get 'files/:id/sheet_preview', to: 'openbench_task_layout/sheet_previews#show', format: false, as: :obt_sheet_preview,
                                          constraints: { id: /\d+/ }
+          # protocol template import from a document (protocol_imports_controller.rb)
+          get 'protocol_imports/new', to: 'openbench_task_layout/protocol_imports#new', format: false, as: :obt_new_protocol_import
+          post 'protocol_imports/preview', to: 'openbench_task_layout/protocol_imports#preview', format: false,
+                                           as: :obt_protocol_import_preview
+          post 'protocol_imports', to: 'openbench_task_layout/protocol_imports#create', format: false, as: :obt_protocol_imports
           # images pasted / dropped into Notes become task images (note_images.rb)
           post 'tasks/:id/notes/images', to: 'openbench_task_layout/note_images#create', format: false, as: :obt_note_images,
                                          constraints: { id: /\d+/ }

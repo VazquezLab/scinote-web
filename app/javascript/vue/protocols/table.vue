@@ -18,6 +18,7 @@
                @versions="versions"
                @tableReloaded="reloadingTable = false"
                @import_file="importFile"
+               @import_document="importDocument"
                @import_protocols_io="importProtocolsIo"
                @import_ai="importWithAI"
                @access="access"
@@ -226,6 +227,13 @@ export default {
           ]
         };
 
+        // OpenBench add-on: templates from Markdown, Word or PDF
+        importMenu.menuItems.push({
+          emit: 'import_document',
+          text: 'Import from document',
+          data_e2e: 'e2e-BT-topToolbar-importDocument'
+        });
+
         if (this.protocolsIoEnabled) {
           importMenu.menuItems.push({
             emit: 'import_protocols_io',
@@ -336,6 +344,9 @@ export default {
     importFile() {
       const fileInput = document.querySelector('#importFileInput');
       fileInput.click();
+    },
+    importDocument() {
+      window.location.assign('/obt/protocol_imports/new');
     },
     importProtocolsIo() {
       const protocolIoButton = document.querySelector('#importProtocolsIo');

@@ -1,0 +1,45 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# "Import from document" (protocol_imports_controller.rb; vendor/assets/obt/protocol_imports.js). %>
+<% provide(:head_title, 'Import from document') %>
+<style>
+  .obt-import { padding: 24px; max-width: 900px; }
+  .obt-import label { display: block; font-weight: 600; margin: 0 0 16px; }
+  .obt-import input[type=file], .obt-import select { display: block; margin-top: 6px; font-weight: 400; }
+  .obt-import__hint { color: #667085; font-weight: 400; font-size: 13px; }
+  .obt-import__buttons { display: flex; gap: 8px; align-items: center; margin: 8px 0 16px; flex-wrap: wrap; }
+  .obt-import__error { color: #b42318; }
+  .obt-import__outline { overflow-wrap: anywhere; }
+  .obt-import__outline li { margin-bottom: 4px; }
+</style>
+<div class="obt-import">
+  <h1>Import a protocol template from a document</h1>
+  <form id="obt-import-form" action="<%= main_app.obt_protocol_imports_path %>"
+        data-preview-url="<%= main_app.obt_protocol_import_preview_path %>">
+    <label>Document
+      <input type="file" name="document" accept=".md,.markdown,.docx,.pdf" required>
+      <span class="obt-import__hint">Markdown, Word (.docx) or PDF, up to 10 MB. From a PDF only the text is read.</span>
+    </label>
+    <label>Images
+      <input type="file" name="images[]" accept="image/png,image/jpeg,image/webp" multiple>
+      <span class="obt-import__hint">The files a Markdown document refers to, with the same file names (PNG, JPEG or WebP).
+        Web images are never downloaded.</span>
+    </label>
+    <label>Split into steps
+      <select name="rule" class="form-control" style="max-width: 280px">
+        <option value="auto">Automatically</option>
+        <option value="headings">At headings</option>
+        <option value="numbered">At numbered list items</option>
+        <option value="single">Do not split (one step)</option>
+      </select>
+    </label>
+    <p class="obt-import__hint">A table column whose header reads <code>Name := [A] * [B]</code> becomes a column formula.</p>
+    <div class="obt-import__buttons">
+      <button type="submit" class="btn btn-primary" data-obt-import="preview">Preview</button>
+      <button type="button" class="btn btn-secondary" data-obt-import="create" disabled>Create draft</button>
+      <a href="<%= main_app.protocols_path %>" class="btn btn-light">Cancel</a>
+      <span role="status" data-obt-import="status"></span>
+    </div>
+  </form>
+  <div class="obt-import__outline" data-obt-import="outline" aria-live="polite"></div>
+</div>
+<script src="<%= main_app.obt_asset_path('protocol_imports.js') %>?v=<%= Digest::SHA256.file(OpenbenchTaskLayout::Engine.root.join('vendor/assets/obt/protocol_imports.js')).hexdigest[0, 12] %>"></script>
