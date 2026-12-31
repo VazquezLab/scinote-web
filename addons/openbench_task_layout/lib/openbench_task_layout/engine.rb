@@ -16,6 +16,11 @@ module OpenbenchTaskLayout
       app.config.filter_parameters += [:ydoc]
     end
 
+    # A calendar feed's URL is a secret, and the stored calendars are not for the logs either (calendar.rb).
+    initializer 'openbench_task_layout.filter_calendar' do |app|
+      app.config.filter_parameters += %i(ics_url ics_text url_ciphertext)
+    end
+
     # Byte limits for the add-on's POST bodies, enforced before Rails touches parameters.
     initializer 'openbench_task_layout.body_limit' do |app|
       require_relative 'body_limit'
@@ -92,6 +97,13 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::NestedRows.install
     end
 
+    # The lab calendar page (calendar.rb) and its entry in the left menu, after Equipment bookings.
+    config.to_prepare do
+      require_relative 'calendar'
+      require_relative 'calendar/menu'
+      OpenbenchTaskLayout::Calendar::Menu.install!
+    end
+
     # "Monitor stock" and the low-stock alert, the daily -80 C check, the recall report and the weekly check.
     config.to_prepare do
       %w(monitoring minus80 in_use aliquots reports/recall reports/audit).each { |file| require_relative file }
@@ -102,7 +114,7 @@ module OpenbenchTaskLayout
     config.after_initialize do
       if ENV['SCINOTE_SCHEDULER_ENABLED'] == 'true'
         require 'rufus-scheduler'
-        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::InUse, OpenbenchTaskLayout::HoldingBox, OpenbenchTaskLayout::Reports::Audit].each { |job| job.schedule(Rufus::Scheduler.singleton) }
+        [OpenbenchTaskLayout::ItemMentions, OpenbenchTaskLayout::Minus80, OpenbenchTaskLayout::InUse, OpenbenchTaskLayout::HoldingBox, OpenbenchTaskLayout::Reports::Audit, OpenbenchTaskLayout::Calendar::Feeds].each { |job| job.schedule(Rufus::Scheduler.singleton) }
       end
     end
 
@@ -328,6 +340,24 @@ module OpenbenchTaskLayout
           post 'tasks/:id/uses', to: 'openbench_task_layout/item_uses#create', format: false, constraints: { id: /\d+/ }
           get 'uses/:use_id/undo_form', to: 'openbench_task_layout/item_uses#undo_form', format: false, constraints: { use_id: /\d+/ }
           post 'uses/:use_id/undo', to: 'openbench_task_layout/item_uses#undo', format: false, constraints: { use_id: /\d+/ }
+          # the lab calendar (calendar.rb)
+          get 'calendar', to: 'openbench_task_layout/calendar#show', format: false, as: :obt_calendar
+          get 'calendar/events', to: 'openbench_task_layout/calendar#events', format: false, as: :obt_calendar_events
+          get 'calendar/holidays', to: 'openbench_task_layout/calendar#holidays', format: false, as: :obt_calendar_holidays
+          get 'calendar/feed_data', to: 'openbench_task_layout/calendar#feed_data', format: false, as: :obt_calendar_feed_data
+          get 'calendar/download', to: 'openbench_task_layout/calendar#download', format: false, as: :obt_calendar_download
+          post 'calendar/days', to: 'openbench_task_layout/calendar_days#create', format: false, as: :obt_calendar_days
+          patch 'calendar/days/:id', to: 'openbench_task_layout/calendar_days#update', format: false, as: :obt_calendar_day,
+                                     constraints: { id: /\d+/ }
+          delete 'calendar/days/:id', to: 'openbench_task_layout/calendar_days#destroy', format: false, constraints: { id: /\d+/ }
+          post 'calendar/feeds', to: 'openbench_task_layout/calendar_feeds#create', format: false, as: :obt_calendar_feeds
+          patch 'calendar/feeds/:id', to: 'openbench_task_layout/calendar_feeds#update', format: false, as: :obt_calendar_feed,
+                                      constraints: { id: /\d+/ }
+          delete 'calendar/feeds/:id', to: 'openbench_task_layout/calendar_feeds#destroy', format: false, constraints: { id: /\d+/ }
+          post 'calendar/feeds/:id/file', to: 'openbench_task_layout/calendar_feeds#file', format: false, as: :obt_calendar_feed_file,
+                                          constraints: { id: /\d+/ }
+          post 'calendar/feeds/:id/refresh', to: 'openbench_task_layout/calendar_feeds#refresh', format: false,
+                                             as: :obt_calendar_feed_refresh, constraints: { id: /\d+/ }
           get 'mentions/search', to: 'openbench_task_layout/mentions#search', format: false, as: :obt_mentions_search
           post 'mentions/resolve', to: 'openbench_task_layout/mentions#resolve', format: false, as: :obt_mentions_resolve
           post 'images/resolve', to: 'openbench_task_layout/images#resolve', format: false, as: :obt_images_resolve

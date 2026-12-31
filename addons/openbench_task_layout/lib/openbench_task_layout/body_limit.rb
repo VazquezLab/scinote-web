@@ -10,7 +10,9 @@ module OpenbenchTaskLayout
                %r{\A/obt/tasks/\d+/inserts/attachment\z} => ((ENV['FILE_MAX_SIZE_MB'] || 50).to_i * 1024 * 1024) + (64 * 1024),
                %r{\A/obt/tasks/\d+/inserts/templates\z} => 512 * 1024,
                %r{\A/obt/tasks/\d+/step_links\z} => 16 * 1024,
-               %r{\A/obt/map/plans(/\d+)?\z} => (10 * 1024 * 1024) + (64 * 1024) }.freeze   # floor plan pictures, as Notes images
+               %r{\A/obt/map/plans(/\d+)?\z} => (10 * 1024 * 1024) + (64 * 1024),   # floor plan pictures, as Notes images
+               # calendar feeds: an uploaded .ics of up to 10 MiB (the edit and delete forms POST here too)
+               %r{\A/obt/calendar/feeds(/\d+(/(file|refresh))?)?\z} => (10 * 1024 * 1024) + (64 * 1024) }.freeze
     IN_MEMORY = 1024 * 1024 # larger bodies go to a temporary file
     # Template import (document 10 MiB + images 40 MiB + overhead): too large to hold in memory, so the declared length is
     # required and checked (Puma sets it, also for chunked bodies) and the body is left where it is.

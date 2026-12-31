@@ -1,0 +1,127 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# The lab calendar (calendar_controller.rb): the grid is drawn by packs/obt_calendar.js, the lists and forms are plain HTML. %>
+<% provide(:head_title, t('obt_calendar.title')) %>
+<style>
+  .obt-cal { padding: 24px; }
+  .obt-cal__layers { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0 0 8px; }
+  .obt-cal__layers label { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-weight: normal; }
+  .obt-cal__swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .obt-cal__grid { height: 720px; min-height: 480px; background: #fff; }
+  .obt-cal__grid .sx__calendar-wrapper, .obt-cal__grid .sx__calendar { height: 100%; }
+  .obt-cal__stale { color: #b54708; }
+  .obt-cal__detail { border: 1px solid #d0d5dd; border-radius: 4px; background: #fff; padding: 8px 12px; margin: 0 0 8px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .obt-cal__detail[hidden] { display: none; }
+  .obt-cal section { background: #fff; border: 1px solid #eaecf0; border-radius: 4px; padding: 16px; margin: 16px 0 0; }
+  .obt-cal section h2 { margin-top: 0; font-size: 18px; }
+  .obt-cal__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 0 0 8px; }
+  .obt-cal__row label { display: flex; flex-direction: column; font-weight: normal; margin: 0; font-size: 12px; }
+  .obt-cal__row .form-control { width: auto; min-width: 140px; }
+  .obt-cal__feed { border-top: 1px solid #eaecf0; padding-top: 12px; margin-top: 12px; }
+</style>
+<div class="obt-cal">
+  <h1><%= t('obt_calendar.title') %></h1>
+  <p><%= t('obt_calendar.zone_note', zone: OpenbenchTaskLayout::Calendar.zone.tzinfo.name) %></p>
+
+  <div class="obt-cal__layers" id="obt-calendar-layers">
+    <strong><%= t('obt_calendar.layers') %></strong>
+    <% { task: '#3b6fd8', experiment: '#6f2dc1', booking: '#b7791f', university_holiday: '#c4314b', lab: '#1f7a5c', federal: '#667085' }.each do |layer, color| %>
+      <label><input type="checkbox" data-layer="<%= layer %>" checked>
+        <span class="obt-cal__swatch" style="background: <%= color %>"></span><%= t("obt_calendar.layer.#{layer}") %></label>
+    <% end %>
+  </div>
+  <div class="obt-cal__detail" id="obt-calendar-detail" role="status" hidden></div>
+  <p class="obt-cal__stale" id="obt-calendar-status" role="alert"></p>
+  <div class="obt-cal__grid" id="obt-calendar" data-zone="<%= OpenbenchTaskLayout::Calendar.zone.tzinfo.name %>"
+       data-events-url="<%= obt_calendar_events_path %>" data-feeds-url="<%= obt_calendar_feed_data_path %>"></div>
+
+  <section>
+    <h2><%= t('obt_calendar.download.title') %></h2>
+    <p><%= t('obt_calendar.download.note') %></p>
+    <a class="btn btn-secondary" data-turbolinks="false" href="<%= obt_calendar_download_path(scope: 'mine') %>"><%= t('obt_calendar.download.mine') %></a>
+    <a class="btn btn-secondary" data-turbolinks="false" href="<%= obt_calendar_download_path(scope: 'team') %>"><%= t('obt_calendar.download.team') %></a>
+  </section>
+
+  <section id="obt-days">
+    <h2><%= t('obt_calendar.days.title') %></h2>
+    <p><%= t('obt_calendar.days.note') %></p>
+    <% kinds = (team_admin? ? OpenbenchTaskLayout::Calendar::KINDS : OpenbenchTaskLayout::Calendar::MEMBER_KINDS).map { |k| [t("obt_calendar.kind.#{k}"), k] } %>
+    <% fields = lambda do |day| %>
+      <% safe_join([
+           content_tag(:label, safe_join([t('obt_calendar.days.name'), text_field_tag('day[title]', day&.title, id: nil, required: true, maxlength: 200, class: 'form-control')])),
+           content_tag(:label, safe_join([t('obt_calendar.days.kind_label'), select_tag('day[kind]', options_for_select(kinds, day&.kind || 'lab'), id: nil, class: 'form-control')])),
+           content_tag(:label, safe_join([t('obt_calendar.days.start'), date_field_tag('day[start_date]', day&.start_date, id: nil, required: true, class: 'form-control')])),
+           content_tag(:label, safe_join([t('obt_calendar.days.end'), date_field_tag('day[end_date]', day&.end_date, id: nil, class: 'form-control')]))
+         ]) %>
+    <% end %>
+    <%= form_tag obt_calendar_days_path, class: 'obt-cal__row', id: 'obt-day-new' do %>
+      <%= fields.call(nil) %>
+      <button type="submit" class="btn btn-primary"><%= t('obt_calendar.days.add') %></button>
+    <% end %>
+    <% if @days.empty? %><p><%= t('obt_calendar.days.none') %></p><% end %>
+    <% @days.each do |day| %>
+      <% if team_admin? || !OpenbenchTaskLayout::Calendar::ADMIN_KINDS.include?(day.kind) %>
+        <div class="obt-cal__row obt-cal__day">
+          <%= form_tag obt_calendar_day_path(day), method: :patch, class: 'obt-cal__row' do %>
+            <%= fields.call(day) %>
+            <button type="submit" class="btn btn-secondary"><%= t('obt_calendar.days.save') %></button>
+          <% end %>
+          <%= form_tag obt_calendar_day_path(day), method: :delete, class: 'obt-cal__row' do %>
+            <button type="submit" class="btn btn-light" data-confirm="<%= t('obt_calendar.days.confirm') %>"><%= t('obt_calendar.days.delete') %></button>
+          <% end %>
+        </div>
+      <% else %>
+        <p class="obt-cal__day"><%= day.title %> · <%= t("obt_calendar.kind.#{day.kind}") %> · <%= day.start_date.iso8601 %><%= " - #{day.end_date.iso8601}" if day.end_date != day.start_date %></p>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section id="obt-feeds">
+    <h2><%= t('obt_calendar.feeds.title') %></h2>
+    <p><%= t('obt_calendar.feeds.note') %></p>
+    <% if @feeds.empty? %><p><%= t('obt_calendar.feeds.none') %></p><% end %>
+    <% @feeds.each do |feed| %>
+      <div class="obt-cal__feed">
+        <p>
+          <span class="obt-cal__swatch" style="background: <%= feed.color %>"></span> <strong><%= feed.name %></strong> ·
+          <%= feed.url? ? t('obt_calendar.feeds.from_url', host: feed.url_host) : t('obt_calendar.feeds.from_file') %> ·
+          <%= feed.last_success_at ? t('obt_calendar.feeds.updated', time: feed.last_success_at.in_time_zone(OpenbenchTaskLayout::Calendar.zone).strftime('%Y-%m-%d %H:%M')) : t('obt_calendar.feeds.never') %>
+        </p>
+        <% if feed.stale? %><p class="obt-cal__stale"><%= t('obt_calendar.feeds.stale', error: feed.last_error_class.demodulize) %></p><% end %>
+        <% if team_admin? %>
+          <%= form_tag obt_calendar_feed_path(feed), method: :patch, class: 'obt-cal__row' do %>
+            <%= render 'openbench_task_layout/calendar_feed_fields', feed: feed %>
+            <button type="submit" class="btn btn-secondary"><%= t('obt_calendar.feeds.save') %></button>
+          <% end %>
+          <div class="obt-cal__row">
+            <% if feed.url? %>
+              <%= form_tag obt_calendar_feed_refresh_path(feed) do %><button type="submit" class="btn btn-secondary"><%= t('obt_calendar.feeds.refresh') %></button><% end %>
+            <% else %>
+              <%= form_tag obt_calendar_feed_file_path(feed), multipart: true, class: 'obt-cal__row' do %>
+                <label><%= t('obt_calendar.feeds.new_file') %><input type="file" name="ics_file" accept=".ics,text/calendar" required></label>
+                <button type="submit" class="btn btn-secondary"><%= t('obt_calendar.feeds.upload') %></button>
+              <% end %>
+            <% end %>
+            <%= form_tag obt_calendar_feed_path(feed), method: :delete do %>
+              <button type="submit" class="btn btn-light" data-confirm="<%= t('obt_calendar.feeds.confirm') %>"><%= t('obt_calendar.feeds.delete') %></button>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+    <% if team_admin? %>
+      <div class="obt-cal__feed">
+        <% unless OpenbenchTaskLayout::Calendar::Feeds.enabled? %><p class="obt-cal__stale"><%= t('obt_calendar.feeds.no_key') %></p><% end %>
+        <%= form_tag obt_calendar_feeds_path, multipart: true, id: 'obt-feed-new', autocomplete: 'off' do %>
+          <div class="obt-cal__row"><%= render 'openbench_task_layout/calendar_feed_fields', feed: nil %></div>
+          <div class="obt-cal__row">
+            <label><%= t('obt_calendar.feeds.url') %><input type="url" name="ics_url" class="form-control" autocomplete="off" spellcheck="false"></label>
+            <label><%= t('obt_calendar.feeds.file') %><input type="file" name="ics_file" accept=".ics,text/calendar"></label>
+            <button type="submit" class="btn btn-primary"><%= t('obt_calendar.feeds.add') %></button>
+          </div>
+          <p><%= t('obt_calendar.feeds.url_hint') %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+</div>
+<%= javascript_include_tag 'obt_calendar' %>

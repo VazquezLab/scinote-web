@@ -1,0 +1,5 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<label><%= t('obt_calendar.feeds.name') %><input type="text" name="feed[name]" value="<%= feed&.name %>" class="form-control" required maxlength="100"></label>
+<label><%= t('obt_calendar.feeds.color') %><input type="color" name="feed[color]" value="<%= feed&.color || '#0e7490' %>"></label>
+<label><%= t('obt_calendar.feeds.title_filter') %><input type="text" name="feed[title_filter]" value="<%= feed&.title_filter %>" class="form-control" maxlength="500"></label>
+<label><%= t('obt_calendar.feeds.holiday_filter') %><input type="text" name="feed[holiday_filter]" value="<%= feed&.holiday_filter %>" class="form-control" maxlength="500"></label>
