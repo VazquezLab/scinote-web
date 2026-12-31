@@ -263,7 +263,9 @@
     if (!host) {
       build();
       if (!canCapture()) say('Screen capture needs HTTPS. Paste or choose images instead.');
+      const gen = generation;
       await loadDraft();
+      if (gen !== generation || !host) return; // discarded or signed out meanwhile
       loadUnsent();
     }
     host.hidden = false;
@@ -401,10 +403,11 @@
     try {
       await share();
       if (gen !== generation || shut !== closes) return;
+      if (!stream) throw new Error('screen sharing ended');
       const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
       const chunks = [];
       const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2500000 });
-      const limit = setTimeout(() => stopRecording(), RECORD_MS);
+      let limit = null;
       rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
         clearTimeout(limit);
@@ -419,12 +422,13 @@
         changedMedia();
       };
       rec.start(1000);
+      limit = setTimeout(() => stopRecording(), RECORD_MS);
       recorder = rec;
       ui.panel.hidden = true; // keep the panel out of the video; the pill stops early
       ui.pill.hidden = false;
       render();
     } catch (e) {
-      if (gen === generation) say(`No recording: ${e.name === 'NotAllowedError' ? 'screen sharing was not allowed' : e.message}`, true);
+      if (gen === generation && shut === closes) say(`No recording: ${e.name === 'NotAllowedError' ? 'screen sharing was not allowed' : e.message}`, true);
     } finally {
       starting = false;
     }
