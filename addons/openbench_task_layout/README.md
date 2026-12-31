@@ -366,6 +366,38 @@ constants at the top of the file (`BASE`, the app under test, default `http://12
 separate QA instance on `:3200`; `PASSWORD_FILE`, `TASK`, ...). Ruby checks run with `bin/rails runner`; the live-HTTP parts of
 `notes_image_upload_check.rb` and `storage_slot_race_check.rb` run only when `OBT_BASE` and `OBT_PASSWORD_FILE` are set.
 
+## Dark mode
+
+Settings menu (gear): **Light / Dark / Match System Default** (the default, also when signed out). The choice is the user setting
+`theme` (`{"mode": ...}`, core's `PUT /user_settings/theme`; no migration, no route). Attached images and drawn graphics
+(structures, alignments, networks, sequence maps, label previews, PDF pages) stay light; print, e-mail and PDF/DOCX reports
+stay light. Dark needs Chrome/Edge 123, Firefox 120 or Safari 17.5; older browsers stay light.
+
+How it works:
+- `script/build_dark.mjs` (rake `obt:dark:build`, part of `assets:precompile`, after the webpack, sass and tailwind builds)
+  adds `light-dark(original, mapped)` after every color declaration in `app/assets/builds/*.css`, appends
+  `app/javascript/dark_mode/overrides.css` to `application.css` and `theme.js` to `application_pack.js`, and writes
+  `obt_ove_dark.css` (the sequence editor). Nothing generated is committed. Colors are mapped in `dark_mode/color_map.js`.
+- **In development**, any `yarn build`, `yarn build:css` or `tailwindcss:build` overwrites `builds/` without the dark code:
+  run `bin/rails obt:dark:rewrite` afterwards.
+- `theme.js` sets `<html data-obt-theme>` (and `data-obt-dark` while dark), themes TinyMCE and sequence editor iframes, and
+  lightens colors users typed into rich text with screen-only CSS rules. Content is never changed.
+- Core files changed: only the dark blocks in `public/{403,404,406-unsupported-browser,422,500,maintenance}.html` and
+  `app/views/errors/{403,404,422}.html.erb` (they follow the OS only; `400.html` already did).
+
+**Writing new screens** (also check after merging another branch):
+- SCSS, Tailwind classes and Vue `<style>` blocks are themed by the build step.
+- Inline `<style>` partials, add-on CSS and JavaScript styles are NOT: write `color: #667085; color: light-dark(#667085, #a9b4c2);`
+  in CSS, or `color:var(--obt-muted, #667085)` in JavaScript (tokens `--obt-ink`, `--obt-muted`, `--obt-red`, `--obt-line`,
+  `--obt-panel`, defined in `overrides.css`). `node script/build_dark.mjs --convert <file.css|file.erb>` adds the CSS form
+  (needs a built `app/assets/builds`); it does not read JavaScript.
+- Inline SVG uses `currentColor`. Heatmap and floor-plan scales define light and dark values. Drawn graphics join the
+  `:is(...)` list in `overrides.css` and `GRAPHICS` in `test/dark_mode_check.js`.
+- **Lint**: `node script/dark_lint.mjs` (the whole add-on; exit 1 on findings), `--diff <base>` for only the lines added since
+  `<base>` including core inline styles, `--root <checkout>` for another checkout. `obt-dark-ok` in a comment accepts a line.
+- Every new page or modal joins the page list of `test/dark_mode_check.js` (screenshots, light backgrounds, contrast,
+  light mode unchanged, menu and saving, iframes, print). Rerun it after every upstream merge.
+
 ## Running the checks
 
 - **Runner checks** (rails runner, synthetic data, never the dev database): `.trial/bin/guards.sh --all` runs every check listed in
