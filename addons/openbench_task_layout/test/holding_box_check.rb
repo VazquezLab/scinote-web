@@ -263,7 +263,7 @@ section '11. Reads only: no stock, status or placement change; scheduled in the 
   (1..10).each { |n| run_on(pl, n) }
   check 'stock, placements and the item untouched', [amount(row), SLRR.kept.where(repository_row_id: row.id).count, row.reload.updated_at] == before
   engine = File.read(File.expand_path('../lib/openbench_task_layout/engine.rb', __dir__))
-  check 'registered with the scheduler-enabled worker (06:00 lab time)', engine.match?(/OpenbenchTaskLayout::HoldingBox, OpenbenchTaskLayout::Reports::Audit\].each/) &&
+  check 'registered with the scheduler-enabled worker (06:00 lab time)', engine.match?(/\[(?:[^\[\]]*,)?\s*OpenbenchTaskLayout::HoldingBox(?=,|\])[^\[\]]*\]\.each \{ \|job\| job\.schedule\(Rufus::Scheduler\.singleton\) \}/) &&
         HB.method(:schedule).source_location
 end
 
