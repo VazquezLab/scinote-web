@@ -24,7 +24,7 @@ async (page) => {
       await Promise.all([p.waitForURL((u) => !/sign_in/.test(String(u))), p.click('[type=submit]')]);
     };
     const cell = (date) => p.locator(`.sx__month-grid-day[data-date="${date}"]`);
-    const titles = async (date) => (await cell(date).locator('.sx__month-grid-event').allInnerTexts()).map((t) => t.trim());
+    const titles = async (date) => (await cell(date).locator('.sx__month-grid-event').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
     const has = async (date, text) => (await titles(date)).some((t) => t.includes(text));
     const detail = async (date, text) => {
       await cell(date).locator('.sx__month-grid-event', { hasText: text }).first().click();
@@ -52,6 +52,9 @@ async (page) => {
       check('moved instance: not on the 17th, on the 18th', !(await has('2027-03-17', 'meeting')) && await has('2027-03-18', 'Moved meeting'), [await titles('2027-03-17'), await titles('2027-03-18')]);
       check('EXDATE (24th) and cancelled instance (31st)', !(await has('2027-03-24', 'meeting')) && !(await has('2027-03-31', 'meeting')), [await titles('2027-03-24'), await titles('2027-03-31')]);
       check('after COUNT nothing', !(await has('2027-04-07', 'meeting')));
+      const changed = await titles('2027-03-26');
+      check('"this and all following": later instances kept, once, at the new time', changed.filter((t) => t.includes('standup later') && t.startsWith('3:00 PM')).length === 1
+        && (await titles('2027-03-19')).filter((t) => t.includes('standup')).length === 1 && await has('2027-03-12', '9:00 AM Friday standup'), [await titles('2027-03-19'), changed]);
     });
     await step('time zones and DST', async () => {
       const before = await detail('2027-03-03', 'Synthetic meeting');

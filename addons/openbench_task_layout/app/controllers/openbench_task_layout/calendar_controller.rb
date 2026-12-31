@@ -4,10 +4,6 @@
 module OpenbenchTaskLayout
   # The lab calendar page, its data and the .ics download.
   class CalendarController < CalendarBaseController
-    # SciNote's page around the calendar needs SciNote's routes (this controller's namespace is the add-on's own)
-    include ::Rails.application.routes.url_helpers
-
-    helper ::Rails.application.routes.url_helpers
     layout 'fluid'
 
     def show

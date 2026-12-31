@@ -89,7 +89,15 @@ function expandSeries(master, exceptions, zone, from, to, out) {
     if (!next || plainDate(next).toString() > limit) break;
 
     const details = event.getOccurrenceDetails(next);
-    if (details.item === event) occurrence(event, details.startDate, details.endDate, tzid, zone, from, to, out);
+    const { item } = details;
+    // an instance with its own override is drawn from that override below; "this and all following" (RANGE) also
+    // changes the later instances, which only exist here
+    if (item === event) {
+      occurrence(event, details.startDate, details.endDate, tzid, zone, from, to, out);
+    } else if (item.modifiesFuture() && item.recurrenceId.compare(next) !== 0) {
+      const itemTzid = item.component.getFirstProperty('dtstart').getParameter('tzid') || tzid;
+      occurrence(item, details.startDate, details.endDate, itemTzid, zone, from, to, out);
+    }
   }
 }
 
@@ -166,14 +174,26 @@ async function mount(element) {
   const detail = document.getElementById('obt-calendar-detail');
   const layers = document.getElementById('obt-calendar-layers');
   const hidden = hiddenLayers();
-
+  const token = {};
+  element.obtMount = token;
+  let calendar = null;
   let feeds = [];
+
+  // registered before the first request: leaving the page while it is still loading must not cache a "mounted" empty grid
+  document.addEventListener('turbolinks:before-cache', () => {
+    calendar?.destroy();
+    element.replaceChildren();
+    delete element.dataset.mounted;
+    feeds.forEach((feed) => layers.querySelector(`input[data-layer="feed-${feed.id}"]`)?.parentElement.remove());
+  }, { once: true });
+
   try {
     feeds = (await getJson(element.dataset.feedsUrl)).feeds;
   } catch (e) {
     status.textContent = 'The subscribed calendars could not be loaded.';
   }
-  if (!element.isConnected) return;
+  // left (and possibly restored and mounted again) in the meantime
+  if (!element.isConnected || element.obtMount !== token) return;
 
   const stale = feeds.filter((f) => f.stale_since).map((f) => `${f.name}: stale since ${f.stale_since}`);
   if (stale.length) status.textContent = stale.join('. ');
@@ -267,7 +287,7 @@ async function mount(element) {
     detail.hidden = false;
   }
 
-  const calendar = createCalendar({
+  calendar = createCalendar({
     calendars,
     timezone: zone,
     selectedDate: Temporal.Now.plainDateISO(zone),
@@ -295,12 +315,6 @@ async function mount(element) {
     });
   });
 
-  document.addEventListener('turbolinks:before-cache', () => {
-    calendar.destroy();
-    element.replaceChildren();
-    delete element.dataset.mounted;
-    feeds.forEach((feed) => layers.querySelector(`input[data-layer="feed-${feed.id}"]`)?.parentElement.remove());
-  }, { once: true });
 }
 
 function start() {

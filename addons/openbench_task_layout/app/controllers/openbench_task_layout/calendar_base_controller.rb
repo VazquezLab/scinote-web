@@ -4,6 +4,14 @@
 module OpenbenchTaskLayout
   # Everything on the lab calendar is per team (the current one): members see it, team admins manage feeds and closures.
   class CalendarBaseController < ::ApplicationController
+    # SciNote's error pages, redirects and layout need SciNote's routes. This namespace is an isolated engine, which gives every
+    # subclass the engine's own route helpers: the app's are put back on top of them for each one.
+    def self.inherited(subclass)
+      super
+      subclass.include(::Rails.application.routes.url_helpers)
+      subclass.helper(::Rails.application.routes.url_helpers)
+    end
+
     before_action :check_team
 
     private

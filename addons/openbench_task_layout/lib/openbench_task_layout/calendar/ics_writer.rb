@@ -11,7 +11,11 @@ module OpenbenchTaskLayout
       def call(items, now: Time.now.utc)
         lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SciNote add-on//lab calendar//EN', 'CALSCALE:GREGORIAN']
         zoned = items.select { |i| i[:rrule] && !i[:all_day] }
-        lines.concat(vtimezone(Calendar.zone, zoned.map { |i| i[:start] }.min.year, now.year + 5)) if zoned.any?
+        if zoned.any?
+          # a booking may lie far in the past or the future (a typed year): the zone's years cover both, within reason
+          from, to = zoned.map { |i| i[:start] }.push(now).minmax.map(&:year)
+          lines.concat(vtimezone(Calendar.zone, from, [to + 5, from + 100].min))
+        end
         items.each { |item| lines.concat(event(item, now)) }
         lines << 'END:VCALENDAR'
         "#{lines.map { |l| fold(l) }.join("\r\n")}\r\n"

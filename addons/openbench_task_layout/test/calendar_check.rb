@@ -192,6 +192,10 @@ section '5. Equipment bookings' do
   check '.ics: recurring booking in the lab zone with VTIMEZONE and RRULE', ics.include?("DTSTART;TZID=#{ZONE.tzinfo.name}:20270303T100000") &&
         ics.include?('BEGIN:VTIMEZONE') && ics.include?('BEGIN:DAYLIGHT') && ics.include?('RRULE:FREQ=WEEKLY'), ics[0, 900]
   check '.ics: all-day booking with an exclusive end', ics.include?("DTSTART;VALUE=DATE:20270607\r\nDTEND;VALUE=DATE:20270609")
+  far = book.call(row, 'far', start_datetime: at.call(Date.new(2045, 3, 3), 10), end_datetime: at.call(Date.new(2045, 3, 3), 11), frequency: 'WEEKLY')
+  res = MEMBER.call(:get, '/obt/calendar/download?scope=team')
+  check '.ics with a recurring booking decades ahead', res.code == '200' && res.body.include?("obt-booking-#{far.id}@"), res.code
+  far.destroy!
   row.update_columns(archived: true, archived_on: Time.current)
   check 'bookings of an archived item are absent', events(MEMBER, '2027-05-30', '2027-07-03').none? { |i| i['uid'] == "obt-booking-#{once.id}" }
   text = CAL::IcsWriter.call([{ uid: 'x', kind: 'task', title: "a;b,c\\d\ne #{'é' * 80}", all_day: true, start: Date.new(2027, 1, 1), end: Date.new(2027, 1, 1) }])
@@ -218,6 +222,12 @@ section '6. Lab days by role' do
   check 'a member edits a conference', trip.reload.title == 'QA trip 2' && trip.end_date == Date.new(2027, 4, 7)
   MEMBER.call(:patch, "/obt/calendar/days/#{trip.id}", { day: { title: 'QA trip 2', kind: 'conference', start_date: '2027-04-06', end_date: '2027-04-01' } })
   check 'an end before the start is refused', trip.reload.end_date == Date.new(2027, 4, 7)
+  check 'a missing day is a 404 page, not a crash', MEMBER.call(:delete, '/obt/calendar/days/999999999', form: true).code == '404' &&
+        WEB.call(:delete, '/obt/calendar/feeds/999999999', form: true).code == '404'
+  forged = Client.new.sign_in(M.email, PASSWORD)
+  forged.instance_variable_set(:@token, 'wrong')
+  res = forged.call(:post, '/obt/calendar/days', { 'day[title]' => 'forged', 'day[kind]' => 'lab', 'day[start_date]' => '2027-04-05' }, form: true)
+  check 'a wrong CSRF token is refused without a crash', res.code.to_i < 500 && !DAY.exists?(title: 'forged'), res.code
   other = Team.create!(name: uniq('Other team')[0, 50], created_by: U)
   foreign = DAY.create!(team: other, title: 'foreign', kind: 'lab', start_date: '2027-04-05', end_date: '2027-04-05', created_by_id: U.id)
   check "another team's day is neither listed nor reachable", MEMBER.call(:delete, "/obt/calendar/days/#{foreign.id}").code == '404' && !titles(WEB, '2027-04-01', '2027-04-30').include?('foreign')
