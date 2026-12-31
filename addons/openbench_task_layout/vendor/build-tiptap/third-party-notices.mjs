@@ -102,7 +102,9 @@ lines.push('', '## Sync server runtime dependencies (not bundled)', '',
   '`sync/server.mjs` and the externals of `sync/convert.bundle.mjs` use the packages pinned in `sync/package.json` /',
   '`sync/package-lock.json` (`@hocuspocus/server`, `yjs`, `happy-dom` and their dependencies). They are not committed (`node_modules/`',
   'is ignored): they are installed with `npm ci` from that lockfile at deploy time and carry their own license files in',
-  '`sync/node_modules/`.', '', '## License texts', '');
+  '`sync/node_modules/`.', '', '## Ruby gems of the add-on (not committed)', '',
+  '`commonmarker` (MIT, with the `comrak` parser, BSD-2-Clause, compiled in): the Markdown parser of the template import, installed',
+  'by Bundler with its own license files.', '', '## License texts', '');
 const groups = new Map();   // text -> packages
 for (const p of packages.values()) groups.set(p.text, [...(groups.get(p.text) || []), p]);
 const sorted = [...groups.entries()].map(([text, ps]) => [text, ps.sort((x, y) => id(x).localeCompare(id(y)))])

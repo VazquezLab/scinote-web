@@ -165,6 +165,11 @@ dependencies, below).
 is ignored): they are installed with `npm ci` from that lockfile at deploy time and carry their own license files in
 `sync/node_modules/`.
 
+## Ruby gems of the add-on (not committed)
+
+`commonmarker` (MIT, with the `comrak` parser, BSD-2-Clause, compiled in): the Markdown parser of the template import, installed
+by Bundler with its own license files.
+
 ## License texts
 
 ### @floating-ui/core@1.8.0, @floating-ui/dom@1.8.0, @floating-ui/utils@0.2.12

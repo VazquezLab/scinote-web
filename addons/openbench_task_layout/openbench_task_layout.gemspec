@@ -11,4 +11,7 @@ Gem::Specification.new do |s|
   s.files       = Dir['{app,lib,db,vendor}/**/*', 'README.md']
   s.require_paths = ['lib']
   s.required_ruby_version = '>= 3.4'
+
+  # Markdown parser of the template import (lib/openbench_task_layout/protocol_import/markdown.rb). 0.23.x has another API.
+  s.add_dependency 'commonmarker', '~> 2.0'
 end
