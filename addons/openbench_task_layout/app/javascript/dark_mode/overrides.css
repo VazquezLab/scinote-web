@@ -1,0 +1,13 @@
+html[data-obt-theme="light"] { color-scheme: light; }
+html[data-obt-theme="dark"] { color-scheme: dark; }
+html[data-obt-theme="system"] { color-scheme: light dark; }
+@media print { html { color-scheme: light !important; } }
+/* "light" task statuses get a white background inline: dark pill instead (light mode untouched) */
+@media screen {
+  html[data-obt-theme="dark"] .status-light { background-color: #242b36 !important; border-color: #343c49; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  html[data-obt-theme="system"] .status-light { background-color: #242b36 !important; border-color: #343c49; }
+}
+/* plain buttons of the Notes header have the browser's grey face in light mode */
+.obt-versions-button { color-scheme: inherit; }
