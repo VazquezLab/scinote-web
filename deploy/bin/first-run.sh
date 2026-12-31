@@ -78,8 +78,11 @@ check "databases" "$(sq postgres "select string_agg(datname, ',' order by datnam
 check "extensions" "$(sq "$DB_NAME" "select string_agg(extname, ',' order by extname) from pg_extension where extname in ('btree_gist','pg_trgm')")" "btree_gist,pg_trgm"
 check "counts" "$(sq "$DB_NAME" "select format('users=%s teams=%s projects=%s inventories=%s', (select count(*) from users), (select count(*) from teams), (select count(*) from projects), (select count(*) from repositories))")" "users=1 teams=1 projects=0 inventories=0"
 versions="$(find "$rel/addons/openbench_task_layout/db/migrate" -name '*.rb' -printf '%f\n' | cut -d_ -f1 | sort)"
-want_n="$(printf '%s\n' "$versions" | grep -c .)"
-check "add-on migrations in the release" "$want_n" 11
+# counts derived from the release itself (they grow with every add-on migration); awk, not grep -c, so an empty list reaches its check
+want_n="$(printf '%s\n' "$versions" | awk 'NF {n++} END {print n+0}')"
+distinct_n="$(printf '%s\n' "$versions" | sort -u | awk 'NF {n++} END {print n+0}')"
+check "add-on migrations in the release (non-empty)" "$((want_n > 0))" 1
+check "add-on migration versions are distinct" "$distinct_n" "$want_n"
 check "add-on migrations applied" "$(sq "$DB_NAME" "select count(*) from schema_migrations where version in ($(printf "'%s'," $versions | sed 's/,$//'))")" "$want_n"
 check "admin is the configured user" "$(sq "$DB_NAME" "select count(*) from users where email = lower('$(printf '%s' "$ADMIN_EMAIL" | sed "s/'/''/g")')")" 1
 # SciNote features the add-on enables (obt_enable_features migration; key list read from that file): every key stored as JSON true.
