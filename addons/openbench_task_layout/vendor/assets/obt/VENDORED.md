@@ -5,7 +5,7 @@
 `vendor/build-tiptap/` (`package.json` with exact versions + `package-lock.json` with npm integrity hashes, and the add-on sources
 `entry.js`, `schema.js`, `legacy.js`, `canon.js`, `tokens.js`, `convert.js`, `mention-node.js`, `mention-ui.js`,
 `markdown.js`, `paste-guard.js`, `upload.js`, `concurrent-dupes.js`, `callout.js`, `callout-view.js`, `commands.js`, `toolbar.js`, `slash.js`, `ui.js`, `shortcuts.js`, `reference.js`, `blocks.js`, `science.js`,
-`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`, `formula-view.js`, `formula-ui.js`, `formula-notes.js`, `formula-editor.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
+`science-views.js`, `molstar-entry.js`, `cytoscape-entry.js`; `formula.js`, `formula-cli.js`, `formula-view.js`, `formula-ui.js`, `formula-notes.js`, `formula-editor.js`, `step-links.js`), with Node 22 in the pinned Apptainer image (`.trial/node22.sif`):
 
     npm ci --ignore-scripts
     T=$(mktemp -d)

@@ -22,6 +22,8 @@
      data-acknowledge-url="<%= main_app.obt_note_acknowledge_external_path(@my_module) %>"
      data-versions-url="<%= main_app.obt_note_versions_path(@my_module) %>"
      data-removed-images-url="<%= main_app.obt_note_removed_images_path(@my_module) %>"
+     data-step-links-url="<%= main_app.obt_step_links_path(@my_module) %>"
+     data-protocol-url="<%= main_app.protocols_my_module_path(@my_module) %>"
      data-image-upload-url="<%= main_app.obt_note_images_path(@my_module) %>"
      data-molstar-url="<%= asset_v.call('notes-molstar.js') %>" data-cytoscape-url="<%= asset_v.call('notes-cytoscape.js') %>"
      data-filename="<%= "#{@my_module.code}-#{@my_module.name}".parameterize.presence || 'task' %>-notes"

@@ -43,6 +43,12 @@ module OpenbenchTaskLayout
       ::Table.include(OpenbenchTaskLayout::TableFormulas::Model) unless ::Table < OpenbenchTaskLayout::TableFormulas::Model
     end
 
+    # Notes <-> protocol step links: a step's copies keep its link id (step_links.rb).
+    config.to_prepare do
+      require_relative 'step_links'
+      OpenbenchTaskLayout::StepLinks.install!
+    end
+
     # Inventory import fixes (see inventory_import.rb). Prepended on every code reload.
     config.to_prepare do
       require_relative 'inventory_import'
@@ -210,6 +216,10 @@ module OpenbenchTaskLayout
                                           constraints: { id: /\d+/ }
           post 'tasks/:id/notes/acknowledge_external', to: 'openbench_task_layout/note_actions#acknowledge_external', format: false,
                                                        as: :obt_note_acknowledge_external, constraints: { id: /\d+/ }
+          # protocol step links in Notes (step_links.rb)
+          get 'tasks/:id/step_links', to: 'openbench_task_layout/step_links#index', format: false, as: :obt_step_links,
+                                      constraints: { id: /\d+/ }
+          post 'tasks/:id/step_links', to: 'openbench_task_layout/step_links#create', format: false, constraints: { id: /\d+/ }
           get 'vials', to: 'openbench_task_layout/items#vials', format: false, as: :obt_vials
           # UBERON / CL terms for ontology-bound columns (ontology.rb)
           get 'ontology/children', to: 'openbench_task_layout/ontology#children', format: false, as: :obt_ontology_children

@@ -35,7 +35,7 @@ export function createMenuShells() {
   return { bubble, floating, state, extensions };
 }
 
-export function createToolbar({ editor, bar, shells, live, notice, heading, pickImage, slashClose, onPopup, onHelp, onVisible }) {
+export function createToolbar({ editor, bar, shells, live, notice, heading, pickImage, stepLink, slashClose, onPopup, onHelp, onVisible }) {
   const owner = createPopupOwner();
   { const open = owner.open; owner.open = (popup) => { onPopup?.(); return open(popup); }; }   // e.g. the @ picker closes first
   const say = (t) => { if (live) { live.textContent = ''; setTimeout(() => { live.textContent = t; }, 30); } };
@@ -172,6 +172,7 @@ export function createToolbar({ editor, bar, shells, live, notice, heading, pick
       { label: 'Table…', run: () => tableChooser(target, anchor, back) },
       { label: 'Well plate…', run: () => plateChooser(target, anchor, back) },
       { label: 'Insert image…', run: () => pickImage(target) },
+      { label: 'Protocol step link…', run: () => stepLink(target, anchor) },
       { label: 'Code block', sc: 'codeBlock', run: () => runBlock(target, 'codeBlock') },
       { label: 'Symbol…', sc: 'symbol', run: () => symbolChooser(target.kind === 'after' ? { kind: 'at', rel: rel(editor.state.selection.to) } : target, anchor, back) },
       { label: 'Quote', run: () => runBlock(target, 'quote') },
