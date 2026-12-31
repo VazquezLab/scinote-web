@@ -101,6 +101,13 @@ if [ $mode = quiesced ]; then
 fi
 rm -rf "$dump"
 
+# bug reports (screenshots and recordings): their own snapshot (tag bugs), after the VERIFIED marker and best effort, so a problem with
+# them never fails the ELN backup or its alert ping
+if [ -d "$BUG_REPORT_DIR" ] && [ ! -L "$BUG_REPORT_DIR" ]; then
+  restic_run backup --quiet --tag "bugs,deploy-$INSTANCE" --exclude '.tmp-*' --exclude '.lock' "$BUG_REPORT_DIR" \
+    || log "WARNING: backing up the bug reports failed (the ELN backup above is verified)"
+fi
+
 # alert ping: scheduled runs only, after the marker, outside the maintenance lock; never logs the URL
 [ $mode = scheduled ] || exit 0
 exec 9>&-

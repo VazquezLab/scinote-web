@@ -40,6 +40,9 @@ PUBLIC_HOST="${PUBLIC_HOST:-scinote.example.ts.net}"     # the Tailscale Service
 SERVICE_NAME="${SERVICE_NAME:-svc:scinote}"              # the Tailscale Service (deploy.env)
 SYNC_PATH=/notes-sync/
 PUMA_MAX_BODY_MB="${PUMA_MAX_BODY_MB:-60}"
+# In-app bug reports (add-on bug_reports.rb): one folder per report, outside the root (R3 never touches it); a rehearsal gets its own.
+BUG_REPORT_DIR="${BUG_REPORT_DIR:-$HOME/$INSTANCE-bugs}"
+BUG_REPORT_REPO="${BUG_REPORT_REPO:-VazquezLab/scinote-web}"
 DB_NAME=scinote_production
 CABLE_DB_NAME=scinote_cable_production
 APP_PATH="/usr/src/app/bin:/usr/src/app/vendor/bundle/ruby/3.4.0/bin:/usr/share/nodejs/yarn/bin:/usr/local/bundle/bin:/usr/local/bin:/usr/bin:/bin"
@@ -102,11 +105,13 @@ env_flush() {
 # Every secret is loaded and checked BEFORE the file is written; the file is created 0600 via temp + rename.
 write_app_env() {
   local f="$1" mode="$2"
-  local db_pw skb ticket internal smtp_pw="" pio_token=""
+  local db_pw skb ticket internal smtp_pw="" pio_token="" bug_token=""
   case "$mode" in build|web|jobs|run) ;; *) die "write_app_env: bad mode $mode" ;; esac
   # protocols.io import (add-on README): on only with PROTOCOLS_IO_ENABLED=true AND the owner-supplied secrets/protocols_io_token;
   # the token reaches web (the import) and run (check_protocols_io.rb), never the worker or the build.
   case "${PROTOCOLS_IO_ENABLED-false}" in true|false) ;; *) die "PROTOCOLS_IO_ENABLED must be true or false (deploy.env)" ;; esac
+  # posting bug reports to GitHub: only with BUG_REPORTS_GITHUB_ENABLED=true AND secrets/bug_report_token; the token reaches web only.
+  case "${BUG_REPORTS_GITHUB_ENABLED-false}" in true|false) ;; *) die "BUG_REPORTS_GITHUB_ENABLED must be true or false (deploy.env)" ;; esac
   if [ "$mode" != build ]; then
     load_secret db_pw db_password; load_secret skb secret_key_base
     load_secret ticket obt_ticket_secret; load_secret internal obt_internal_secret
@@ -117,6 +122,7 @@ write_app_env() {
     if [ "${PROTOCOLS_IO_ENABLED-false}" = true ] && { [ "$mode" = web ] || [ "$mode" = run ]; }; then
       load_secret pio_token protocols_io_token
     fi
+    if [ "${BUG_REPORTS_GITHUB_ENABLED-false}" = true ] && [ "$mode" = web ]; then load_secret bug_token bug_report_token; fi
   fi
   ENV_BUF=""
   env_add RAILS_ENV production; env_add RAILS_SERVE_STATIC_FILES true; env_add RAILS_LOG_TO_STDOUT true; env_add RAILS_LOG_LEVEL info
@@ -161,6 +167,7 @@ write_app_env() {
     env_add SMTP_AUTH_METHOD "${SMTP_AUTH_METHOD:-login}"; env_add SMTP_ENABLE_STARTTLS_AUTO "${SMTP_ENABLE_STARTTLS_AUTO:-true}"
     env_add MAIL_FROM "$MAIL_FROM"; env_add MAIL_REPLYTO "$MAIL_REPLYTO"
     [ -z "$pio_token" ] || env_add PROTOCOLS_IO_ACCESS_TOKEN "$pio_token"
+    if [ -n "$bug_token" ]; then env_add OBT_BUG_REPORT_TOKEN "$bug_token"; env_add OBT_BUG_REPORT_REPO "$BUG_REPORT_REPO"; fi
     [ "$mode" != jobs ] || env_add SCINOTE_SCHEDULER_ENABLED true   # the scheduler runs in exactly one process: the worker
   fi
   env_flush "$f"
@@ -259,11 +266,23 @@ tmpdb_start() {
 
 apptainer_version_log() { log "using $("$APPTAINER_BIN" --version) ($APPTAINER_BIN)"; }
 
+# bug_report_dir_ready: creates the report folder on the host and says whether it can be mounted. Any problem only switches bug reports
+# off (the app never creates the folder itself); it never stops SciNote.
+bug_report_dir_ready() {
+  local d="$BUG_REPORT_DIR"
+  case "$d" in /*) ;; *) log "WARNING: BUG_REPORT_DIR is not an absolute path; bug reports are off"; return 1 ;; esac
+  case "$d" in *:*|*,*) log "WARNING: BUG_REPORT_DIR must not contain ':' or ','; bug reports are off"; return 1 ;; esac
+  mkdir -p -m 700 "$d" 2>/dev/null || true
+  if [ -d "$d" ] && [ ! -L "$d" ] && [ -w "$d" ]; then return 0; fi
+  log "WARNING: $d is not a writable directory (or is a symlink); bug reports are off"; return 1
+}
+
 # app_exec MODE RELEASE_DIR ENV_FILE CMD...   MODE = build (binds nothing live: the release's own tmp/ log/ storage/) | run.
 # A disk-backed /tmp (--containall's own /tmp is a small in-memory dir, too small for yarn and document previews).
-# APP_EXEC_REPLACE=1 replaces the shell (for units).
+# APP_EXEC_REPLACE=1 replaces the shell (for units). APP_EXEC_BUGS=1 (web and exec only) mounts the bug report folder at /bug-reports.
 app_exec() {
   local mode="$1" rel="$2" envf="$3" img; shift 3
+  local extra=()
   img="$(image_for APP "$rel")"
   local binds=(--bind "$rel:/usr/src/app")
   # APP_EXEC_PGSOCK=1 (first-run): the temporary cluster's private socket dir is mounted at /var/run/postgresql
@@ -276,9 +295,12 @@ app_exec() {
     binds+=(--home "$RUN_DIR/home" --bind "$STORAGE_DIR:/usr/src/app/storage" --bind "$RUN_DIR/tmp:/usr/src/app/tmp"
             --bind "$LOGS:/usr/src/app/log" --bind "$RUN_DIR/scratch:/tmp")
     if [ -d "$ONTOLOGY_DIR" ]; then binds+=(--bind "$ONTOLOGY_DIR:/ontology:ro"); fi
+    if [ -n "${APP_EXEC_BUGS:-}" ] && bug_report_dir_ready; then
+      binds+=(--bind "$BUG_REPORT_DIR:/bug-reports"); extra=(--env OBT_BUG_REPORT_DIR=/bug-reports)
+    fi
   fi
   ${APP_EXEC_REPLACE:+exec} "$APPTAINER_BIN" "${AX[@]}" --pwd /usr/src/app "${binds[@]}" \
-    --env-file "$envf" --env "PATH=$APP_PATH" "$img" "$@"
+    --env-file "$envf" --env "PATH=$APP_PATH" ${extra[@]+"${extra[@]}"} "$img" "$@"
 }
 
 # pg_exec [RELEASE_DIR] -- CMD...: a command in the release's Postgres image with the cluster mounted (no secrets).

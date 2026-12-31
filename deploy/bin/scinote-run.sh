@@ -31,7 +31,7 @@ case "$proc" in
     wait_db                                         # exits 1 itself if the database never answers
     write_app_env "$RUN_DIR/$proc.env" "$proc"
     if [ "$proc" = web ]; then
-      APP_EXEC_REPLACE=1 app_exec run "$rel" "$RUN_DIR/web.env" bundle exec puma -C /usr/src/app/deploy/puma.rb
+      APP_EXEC_BUGS=1 APP_EXEC_REPLACE=1 app_exec run "$rel" "$RUN_DIR/web.env" bundle exec puma -C /usr/src/app/deploy/puma.rb
     else
       APP_EXEC_REPLACE=1 app_exec run "$rel" "$RUN_DIR/jobs.env" bundle exec rake jobs:work
     fi ;;
@@ -51,6 +51,6 @@ case "$proc" in
     rel="$(current_release)"
     DIE_CODE=1; envf="$(mktemp "$RUN_DIR/.exec.XXXXXX")"; trap 'rm -f "$envf"' EXIT
     write_app_env "$envf" run
-    app_exec run "$rel" "$envf" "$@" ;;
+    APP_EXEC_BUGS=1 app_exec run "$rel" "$envf" "$@" ;;
   *) die "unknown process $proc" ;;
 esac
