@@ -253,6 +253,12 @@ module OpenbenchTaskLayout
       policy&.connect_src(*(current + [rcsb]).uniq)
     end
 
+    # Dark mode choices in the header Settings menu (theme_menu.rb).
+    config.to_prepare do
+      require_relative 'theme_menu'
+      ::NavigationsController.include(OpenbenchTaskLayout::ThemeMenu) unless ::NavigationsController < OpenbenchTaskLayout::ThemeMenu
+    end
+
     # Routes are added to the host app, so SciNote's config/routes.rb stays untouched.
     initializer 'openbench_task_layout.routes' do |app|
       app.routes.prepend do

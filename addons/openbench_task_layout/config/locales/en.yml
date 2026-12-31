@@ -82,3 +82,9 @@ en:
       saved: "Saved."
       refreshing: "Refresh requested; reload in a moment."
       deleted: "Calendar deleted."
+  openbench_task_layout:
+    theme:
+      light: "Light"
+      dark: "Dark"
+      system: "Match System Default"
+      save_failed: "The theme choice could not be saved."

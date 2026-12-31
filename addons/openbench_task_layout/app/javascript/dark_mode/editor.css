@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Adopted into TinyMCE iframe documents by theme.js (never part of the saved content). TinyMCE's own content styles are a
+   string inside the JavaScript bundle, so the build step cannot rewrite them. light-dark() keeps light mode unchanged in
+   color; only declarations that differ in dark are listed. */
+:root[data-obt-theme="light"] { color-scheme: light; }
+:root[data-obt-theme="dark"] { color-scheme: dark; }
+:root[data-obt-theme="system"] { color-scheme: light dark; }
+@media screen {
+  :root[data-obt-dark], :root[data-obt-dark] body { background-color: #1b212b !important; color: #e5e7eb !important; }
+  :root[data-obt-dark] body::before { color: #a9b4c2 !important; }
+  :root[data-obt-dark] a { color: #79b4f3; }
+  :root[data-obt-dark] table, :root[data-obt-dark] td, :root[data-obt-dark] th { border-color: #343c49; }
+  :root[data-obt-dark] th, :root[data-obt-dark] thead td { background-color: #242b36; }
+  :root[data-obt-dark] pre, :root[data-obt-dark] code { background-color: #242b36; color: #e5e7eb; border-color: #343c49; text-shadow: none; }
+  :root[data-obt-dark] pre[class*="language-"] .token { text-shadow: none; }
+  :root[data-obt-dark] blockquote { border-color: #343c49; color: #a9b4c2; }
+  :root[data-obt-dark] hr { border-color: #343c49; }
+  /* attached images and drawn graphics keep a white background */
+  :root[data-obt-dark] img { background-color: #fff; color-scheme: light; }
+}

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # frozen_string_literal: true
 
-# Dark mode SPIKE: rewrite the built CSS for dark mode (script/build_dark.mjs) as part of assets:precompile, strictly after the
-# javascript, css and tailwind builds (they are this task's prerequisites) and before Sprockets digests the files.
+# Dark mode: add the dark colors to the built CSS and theme.js to application_pack.js (script/build_dark.mjs), as part of
+# assets:precompile, strictly after the javascript, css and tailwind builds (they are this task's prerequisites) and before
+# Sprockets digests the files. The output is never committed.
 # In development, run `rails obt:dark:rewrite` again after any manual build: the builds overwrite the dark code.
 namespace :obt do
   namespace :dark do

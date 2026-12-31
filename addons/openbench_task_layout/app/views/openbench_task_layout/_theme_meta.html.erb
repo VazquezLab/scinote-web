@@ -1,0 +1,10 @@
+<% if user_signed_in? %>
+  <% obt_theme = current_user.user_settings.find_by(key: 'theme')&.value %>
+  <% obt_theme = obt_theme['mode'] if obt_theme.is_a?(Hash) %>
+  <meta name="obt-theme" content="<%= %w(light dark system).include?(obt_theme) ? obt_theme : 'system' %>">
+  <meta name="obt-theme-error" content="<%= t('openbench_task_layout.theme.save_failed') %>">
+  <%# the sequence editor's dark stylesheet, present once the dark mode build step has run %>
+  <% if Rails.root.join('app/assets/builds/obt_ove_dark.css').exist? %>
+    <meta name="obt-dark-ove" content="<%= asset_path('obt_ove_dark.css') %>">
+  <% end %>
+<% end %>
