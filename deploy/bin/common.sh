@@ -152,6 +152,7 @@ write_app_env() {
     env_add OBT_TICKET_SECRET "$t1"; env_add OBT_INTERNAL_SECRET "$t2"
   else
     env_add DEFACE_ENABLED false
+    [ -z "${OBT_PI_USER_IDS:-}" ] || env_add OBT_PI_USER_IDS "$OBT_PI_USER_IDS"   # add-on: who gets the PI view (unset = nobody)
     env_add RAILS_FORCE_SSL 1
     env_add WEB_SERVER_URL "https://$PUBLIC_HOST"; env_add MAIL_SERVER_URL "https://$PUBLIC_HOST"
     env_add SECRET_KEY_BASE "$skb"
