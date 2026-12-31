@@ -12,6 +12,8 @@
   const MODES = ['light', 'dark', 'system'];
   const EDITOR_CSS = window.obtDarkEditorCss || '';
   const color = window.obtDarkColor;
+  // an older browser ignores light-dark(): it must stay wholly light, so it gets no theme attributes and no added styles
+  const supported = !!window.CSS?.supports?.('color', 'light-dark(red, red)');
   // where user-authored rich text is shown
   const CONTENT = ':is(.view-text-element, .tinymce-view, .rtf-view, #obt-editor, .obt-notes__fallback, .obt-versions, .ProseMirror)';
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -23,6 +25,7 @@
   };
 
   function setAttributes(doc) {
+    if (!supported) return;
     const current = mode();
     const root = doc.documentElement;
     const dark = current === 'dark' || (current === 'system' && systemDark.matches);
@@ -61,7 +64,6 @@
   // one rule per distinct style attribute, so a re-render with the same style is already covered
   function adjust(doc, el, scope) {
     const key = el.getAttribute('style');
-    if (!key || !key.includes('color') && !key.includes('background')) return;
     const state = stateOf(doc);
     if (state.seen.has(key)) return;
     state.seen.add(key);
@@ -78,22 +80,22 @@
   }
 
   // ---- watching a document ------------------------------------------------------------------------------------------
-  function watch(doc, scope, inScope, onNodes) {
+  function watch(doc, scope, inScope, onNode) {
+    // the cheap test on the style text comes first: most changed styles are sizes and positions
+    const check = (el) => {
+      if (supported && /color|background/i.test(el.getAttribute('style') || '') && inScope(el)) adjust(doc, el, scope);
+    };
     const scan = (node) => {
       if (node.nodeType !== 1) return;
-      if (node.hasAttribute('style') && inScope(node)) adjust(doc, node, scope);
-      node.querySelectorAll('[style]').forEach((el) => { if (inScope(el)) adjust(doc, el, scope); });
+      check(node);
+      node.querySelectorAll('[style]').forEach(check);
+      if (onNode) onNode(node);
     };
     new doc.defaultView.MutationObserver((records) => {
-      let added = false;
       records.forEach((record) => {
-        if (record.type === 'attributes') {
-          if (inScope(record.target)) adjust(doc, record.target, scope);
-        } else {
-          record.addedNodes.forEach((node) => { added = true; scan(node); });
-        }
+        if (record.type === 'attributes') check(record.target);
+        else record.addedNodes.forEach(scan);
       });
-      if (added && onNodes) onNodes();
     }).observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
     scan(doc.documentElement);
   }
@@ -101,6 +103,7 @@
   // ---- same-origin iframes ------------------------------------------------------------------------------------------
   const framed = new WeakSet(); // iframe documents already set up
   function mirror(frame) {
+    if (!supported) return;
     let doc;
     try {
       doc = frame.contentDocument;
@@ -130,16 +133,10 @@
     }
   }
 
-  let pending = false;
-  const frames = () => {
-    if (pending) return;
-    pending = true;
-    // TinyMCE writes its iframe document after inserting it, without a reliable load event
-    [50, 400, 1500].forEach((delay) => setTimeout(() => {
-      pending = false;
-      document.querySelectorAll('iframe').forEach(mirror);
-    }, delay));
-  };
+  // TinyMCE writes its iframe document after inserting it, without a reliable load event
+  const frames = () => [50, 400, 1500].forEach((delay) => setTimeout(() => {
+    document.querySelectorAll('iframe').forEach(mirror);
+  }, delay));
 
   // ---- gear menu and saving -----------------------------------------------------------------------------------------
   const items = () => {
@@ -156,12 +153,22 @@
     document.querySelectorAll('iframe').forEach(mirror);
   }
 
+  let latest = 0; // saves can overtake each other: only the newest choice may roll back
+  let saved = null; // the last mode the server is known to hold
+  // the live <meta>, looked up each time: a Turbolinks visit replaces it
+  const show = (value) => {
+    const tag = meta('obt-theme');
+    if (tag) tag.content = value;
+    sync();
+  };
+
   async function choose(next) {
     const tag = meta('obt-theme');
     if (!tag || !MODES.includes(next)) return;
-    const previous = tag.content;
-    tag.content = next;
-    sync();
+    latest += 1;
+    const request = latest;
+    if (saved === null) saved = tag.content;
+    show(next);
     try {
       const response = await fetch('/user_settings/theme', {
         method: 'PUT',
@@ -175,10 +182,16 @@
       });
       // an expired session or CSRF token answers with a redirect, not an error
       if (response.redirected || response.status !== 200) throw new Error(`theme: ${response.status}`);
+      if (request !== latest) {
+        if (saved !== null) saved = next; // the older of two saves landed: that is what the newer one would fall back to
+        return;
+      }
+      saved = null;
       window.Turbolinks?.clearCache(); // cached pages carry the old meta
     } catch (e) {
-      tag.content = previous;
-      sync();
+      if (request !== latest) return;
+      show(saved);
+      saved = null;
       window.HelperModule?.flashAlertMsg(meta('obt-theme-error')?.content || e.message, 'danger');
     }
   }
@@ -191,7 +204,10 @@
   }, true);
 
   setAttributes(document);
-  watch(document, CONTENT, (el) => !!el.closest(CONTENT), () => { items(); frames(); });
+  watch(document, CONTENT, (el) => !!el.closest(CONTENT), (node) => {
+    if (node.matches('a[href^="#obt-theme-"]') || node.querySelector('a[href^="#obt-theme-"]')) items();
+    if (node.tagName === 'IFRAME' || node.querySelector('iframe')) frames();
+  });
   document.addEventListener('load', (event) => { if (event.target.tagName === 'IFRAME') mirror(event.target); }, true);
   window.addEventListener('tinyMCEOpened', frames);
   systemDark.addEventListener('change', sync);

@@ -128,7 +128,7 @@ function resolveVars(value, tokens, depth = 0) {
   });
 }
 
-// A declaration with light-dark() that still holds var() is only checked when the style is computed, so a browser without
+// A custom property, or a declaration with light-dark() that still holds var(), is only checked when the style is computed, so a browser without
 // light-dark() would drop the property instead of using the fallback in front of it. Such declarations go into an @supports
 // copy of the rule, right behind it, together with the rule's related declarations (so their order among themselves stays).
 const family = (prop) => (prop.startsWith('--') ? prop : prop.replace(/^-webkit-/, '').split('-')[0]);
@@ -151,7 +151,8 @@ function rewrite(root, tokens) {
     const resolved = resolveVars(decl.value, tokens);
     const value = rewriteColors(resolved, role);
     if (value === resolved) return;
-    const late = /var\(/.test(value) && decl.parent.type === 'rule' && !inKeyframes(decl);
+    // a custom property accepts any text, so an older browser would take light-dark() and break every var() that reads it
+    const late = (decl.prop.startsWith('--') || /var\(/.test(value)) && decl.parent.type === 'rule' && !inKeyframes(decl);
     if (!rules.has(decl.parent)) rules.set(decl.parent, []);
     rules.get(decl.parent).push([decl, value, late]);
     count += 1;
