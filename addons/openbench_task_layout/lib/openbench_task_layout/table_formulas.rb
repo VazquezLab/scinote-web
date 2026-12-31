@@ -426,4 +426,15 @@ module OpenbenchTaskLayout
       end
     end
   end
+
+  # DOCX reports: core's HTML-to-Word converter keeps only <td> cells, so the header row of every Notes table (Tiptap writes <th>),
+  # and with it a column formula's name and formula line, was dropped. Header cells are converted as ordinary cells.
+  module DocxHeaderCells
+    private
+
+    def tiny_mce_table_element(table_element)
+      table_element.css('th').each { |cell| cell.name = 'td' }
+      super
+    end
+  end
 end

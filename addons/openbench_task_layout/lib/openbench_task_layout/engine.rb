@@ -37,10 +37,11 @@ module OpenbenchTaskLayout
       OpenbenchTaskLayout::NoteImages.install!
     end
 
-    # Column formulas of step / result tables, calculated on every write (table_formulas.rb).
+    # Column formulas of step / result tables, calculated on every write; Notes table headers kept in DOCX (table_formulas.rb).
     config.to_prepare do
       require_relative 'table_formulas'
       ::Table.include(OpenbenchTaskLayout::TableFormulas::Model) unless ::Table < OpenbenchTaskLayout::TableFormulas::Model
+      ::Reports::HtmlToWordConverter.prepend(OpenbenchTaskLayout::DocxHeaderCells) unless ::Reports::HtmlToWordConverter < OpenbenchTaskLayout::DocxHeaderCells
     end
 
     # Notes <-> protocol step links: a step's copies keep its link id (step_links.rb).

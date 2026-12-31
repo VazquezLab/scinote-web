@@ -49,4 +49,6 @@ app.host! 'localhost'
 app.get '/obt/tasks/3/step_links'
 check 'signed out is refused', [302, 401, 403].include?(app.response.status), app.response.status
 puts "#{$failures} failures"
-exit($failures.zero? ? 0 : 1)
+# exit! like the other integration-session checks: a plain exit after the session trips the runner's executor (ExecutionContext nil)
+$stdout.flush
+exit!($failures.zero? ? 0 : 1)
