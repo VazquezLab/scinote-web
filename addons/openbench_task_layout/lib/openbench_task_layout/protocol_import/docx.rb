@@ -277,13 +277,16 @@ module OpenbenchTaskLayout
       end
 
       def raw(out, html, plain)
+        raise Refused, 'This Word document is too large to import.' if (@text_nodes += 1) > MAX_TEXT_NODES
+
         out[:parts] << [:raw, html]
         out[:plain] << plain
       end
 
       def missing(out, what)
         article = what.match?(/\A[aeiou]/i) ? 'An' : 'A'
-        @warnings << "#{article} #{what} was not imported; look for \"[#{what} not imported]\"."
+        warning = "#{article} #{what} was not imported; look for \"[#{what} not imported]\"."
+        @warnings << warning unless @warnings.include?(warning)
         raw(out, "[#{what} not imported]", "[#{what} not imported]")
       end
 

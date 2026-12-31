@@ -103,7 +103,7 @@ module OpenbenchTaskLayout
           when :table then nodes << table(node)
           when :thematic_break then nodes << { t: :code, html: '<hr>', plain: '', images: [] }
           when :html_block
-            found = html_images(node.to_commonmark)
+            found = html_images(node.literal)
             nodes << { t: :para, html: found.join(' '), plain: found.join(' '), images: found } if found.any?
           when :frontmatter then @warnings << 'The front matter block at the top was left out.'
           else nodes.concat(blocks(node))
@@ -170,7 +170,7 @@ module OpenbenchTaskLayout
             plain << marker
             images << marker
           when :html_inline
-            raw_inline(node.to_commonmark, html, plain, images, open)
+            raw_inline(node.literal, html, plain, images, open)
           else
             inner_html, inner_plain, inner_images = inline(node)
             mark = delimiter(node)

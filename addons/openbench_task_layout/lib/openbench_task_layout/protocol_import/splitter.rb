@@ -277,6 +277,9 @@ module OpenbenchTaskLayout
       end
 
       def sanitise(html)
+        # before the HTML parser sees it: far more markup than any text block may hold
+        raise Refused, 'The document is too long to import.' if html.size > 4 * ::Constants::RICH_TEXT_MAX_LENGTH
+
         html = Sanitize.fragment(@images.finalize_html(html), SANITIZE).strip
         ProtocolImport.neutralise(html)
       rescue ::ArgumentError => e

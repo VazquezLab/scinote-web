@@ -232,6 +232,13 @@ describe OpenbenchTaskLayout::ProtocolImport do
       expect(texts(docx(body))).to include('y' * 105)
     end
 
+    it 'bounds line breaks and symbol markers, and oversized text before it is parsed as HTML' do
+      ['<w:br/>', '<w:sym/>'].each do |tag|
+        expect { docx(FX.para("<w:r>#{tag * 200_001}</w:r>")) }.to raise_error(OBT_IMPORT::Refused, /too large/)
+      end
+      expect { md('<br>' * 1_100_000) }.to raise_error(OBT_IMPORT::Refused, /too long|Too long/)
+    end
+
     it 'splits at numbered paragraphs across a table' do
       body = FX.para(FX.run('first'), num: 1) + "<w:tbl><w:tr>#{FX.cell('a')}</w:tr></w:tbl>" + FX.para(FX.run('second'), num: 1)
       draft = docx(body)
