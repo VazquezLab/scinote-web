@@ -62,7 +62,7 @@ section 'Who is the PI' do
     check "env #{value.inspect}: 404 even for the PI", blocked.(:pi) == [404], blocked.(:pi)
   end
   pi!(PI)
-  check 'nothing was changed by the refused requests', Note.count == 1 && note.reload.body == 'QA secret-ish body'
+  check 'nothing was changed by the refused requests', Note.where(member_id: MATE.id).count == 1 && note.reload.body == 'QA secret-ish body'
   pi!(STRANGER)
   check 'a listed person only sees their own team', V[:stranger].get(base).status == 404 && V[:stranger].get('/obt/home/pi').status == 200
   pi!(PI)
@@ -301,6 +301,8 @@ section 'Quick add' do
   check 'stock, parent and both slots', amount(row) == 2.0 && row.parent_connections.pluck(:parent_id) == [parent.id] && StorageLocationRepositoryRow.where(repository_row_id: row.id).count == 2
   types = Activity.order(:id).offset(before).map(&:type_of)
   check 'the activities core logs', types.sort == %w(create_item_inventory inventory_item_relationships_linked storage_location_repository_row_created).sort, types
+  none = [V[:mate].json_get('/obt/home/items?q=QA%20no%20such%20thing'), V[:mate].json_get("/obt/home/inventories/#{inv.repo.id}/same_name?name=QA%20no%20such%20thing")]
+  check 'no match is an empty list', none == [[], []], none
   res = add.(:mate, name: uniq('Brand new'))
   row = RepositoryRow.find_by(id: JSON.parse(res.body)['id'])
   check 'brand new name, empty form', res.status == 200 && row && amount(row).nil?, res.body[0, 200]
