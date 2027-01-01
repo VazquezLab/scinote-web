@@ -165,7 +165,7 @@ function mount(controls) {
     }
   }
 
-  const mountState = { container, dragging: false, held: null, sortable: null, cleanup: [] };
+  const mountState = { container, dragging: false, gesture: 0, held: null, sortable: null, cleanup: [] };
   S.mounts.push(mountState);
   const roots = () => [...container.querySelectorAll(BLOCKS)];
   const title = (el) => el.dataset.obtTitle || el.dataset.obtLayoutId;
@@ -303,9 +303,10 @@ function mount(controls) {
     chosenClass: 'obt-layout-chosen',
     // "dragging" starts when the block is picked up (onChoose), not at onStart, which SortableJS fires from a timer after the first
     // movement: a re-read or stale-page answer arriving in between must not rearrange or reload the page under the pointer.
-    onChoose: () => { mountState.dragging = true; },
+    onChoose: () => { mountState.gesture += 1; mountState.dragging = true; },
     onStart: () => { closePanel(false); },
     onEnd: (event) => {
+      mountState.gesture += 1; // cancels a pending onUnchoose release of this gesture
       mountState.dragging = false;
       if (event.oldDraggableIndex !== event.newDraggableIndex) { // a drop back in place is not a move
         commit();
@@ -316,8 +317,10 @@ function mount(controls) {
     },
     // picked up and released without a drag (no onEnd): release the hold once any onEnd of the same gesture has run
     onUnchoose: () => {
+      if (!mountState.dragging) return; // nothing was chosen (a touch released before the delay)
+      const gesture = mountState.gesture;
       setTimeout(() => {
-        if (!mountState.dragging) return;
+        if (mountState.gesture !== gesture || !mountState.dragging) return; // a drop or a new pick-up came first
         mountState.dragging = false;
         applyHeld();
         reloadIfStale();
