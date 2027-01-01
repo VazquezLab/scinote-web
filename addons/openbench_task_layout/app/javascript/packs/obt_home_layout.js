@@ -301,7 +301,10 @@ function mount(controls) {
     forceFallback: !!window.obtHomeLayoutForceFallback, // test hook: the touch code path with a mouse
     ghostClass: 'obt-layout-ghost',
     chosenClass: 'obt-layout-chosen',
-    onStart: () => { mountState.dragging = true; closePanel(false); },
+    // "dragging" starts when the block is picked up (onChoose), not at onStart, which SortableJS fires from a timer after the first
+    // movement: a re-read or stale-page answer arriving in between must not rearrange or reload the page under the pointer.
+    onChoose: () => { mountState.dragging = true; },
+    onStart: () => { closePanel(false); },
     onEnd: (event) => {
       mountState.dragging = false;
       if (event.oldDraggableIndex !== event.newDraggableIndex) { // a drop back in place is not a move
@@ -310,6 +313,15 @@ function mount(controls) {
       }
       applyHeld();
       reloadIfStale(); // a refresh deferred during the drag (it waits for the drop's own save, if any)
+    },
+    // picked up and released without a drag (no onEnd): release the hold once any onEnd of the same gesture has run
+    onUnchoose: () => {
+      setTimeout(() => {
+        if (!mountState.dragging) return;
+        mountState.dragging = false;
+        applyHeld();
+        reloadIfStale();
+      }, 0);
     }
   });
 
