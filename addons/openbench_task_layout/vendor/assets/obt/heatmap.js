@@ -55,7 +55,10 @@
           month = iso.slice(0, 7);
           // the range's first month is named only if it spans three weeks, so it cannot run into the next name
           if (i > 0 || new Date(from + 14 * DAY).toISOString().slice(0, 7) === month) {
-            cell(column, 1, el('span', 'obt-heatmap-label', format(iso, { month: 'short' })));
+            var name = el('span', 'obt-heatmap-label', format(iso, { month: 'short' }));
+            // in the last week column the name extends inward, never past the grid (the card is exactly as wide as the grid)
+            if (column === 2 + Math.floor((total - 1) / 7)) name.style.direction = 'rtl';
+            cell(column, 1, name);
           }
         }
         var entry = data.days[iso];

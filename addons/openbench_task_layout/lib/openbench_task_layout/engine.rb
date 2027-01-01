@@ -120,7 +120,7 @@ module OpenbenchTaskLayout
 
     # The Lab and PI views of Home (home_dashboards.rb): a listed PI and the lab manager land on their view.
     config.to_prepare do
-      %w(home_dashboards quick_add).each { |file| require_relative file }
+      %w(home_dashboards quick_add home_layout).each { |file| require_relative file }
       ::DashboardsController.prepend(OpenbenchTaskLayout::HomeDashboards::DefaultTab) unless ::DashboardsController < OpenbenchTaskLayout::HomeDashboards::DefaultTab
     end
 
@@ -332,6 +332,9 @@ module OpenbenchTaskLayout
           get 'home/inventories/:id/same_name', to: 'openbench_task_layout/home#same_name', format: false, constraints: { id: /\d+/ }
           post 'home/quick_add', to: 'openbench_task_layout/home#quick_add', format: false, as: :obt_home_quick_add
           get 'home/pi', to: 'openbench_task_layout/pi#show', format: false, as: :obt_home_pi
+          # order of the Home and Lab blocks per user (home_layout.rb)
+          get 'home/layout/:tab', to: 'openbench_task_layout/home_layout#show', format: false, as: :obt_home_layout, constraints: { tab: /home|lab/ }
+          patch 'home/layout/:tab', to: 'openbench_task_layout/home_layout#update', format: false, constraints: { tab: /home|lab/ }
           scope 'home/pi/members/:member_id', constraints: { member_id: /\d+/ } do
             get '', to: 'openbench_task_layout/pi_notes#index', format: false, as: :obt_home_pi_member
             post 'notes', to: 'openbench_task_layout/pi_notes#create', format: false, as: :obt_home_pi_notes

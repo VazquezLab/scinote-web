@@ -7,19 +7,22 @@
   <%= render 'openbench_task_layout/home/tabs', active: :lab %>
   <h1><%= t('obt_home.lab_title') %></h1>
 
-  <%= render 'openbench_task_layout/home/quick', repositories: @appendable %>
+  <% blocks = {} %>
+  <% blocks['quick'] = capture do %><%= render 'openbench_task_layout/home/quick', repositories: @appendable %><% end %>
 
   <% counts = @lab.needs_action %>
-  <section data-obt="needs-action">
-    <h2>Needs action</h2>
+  <% blocks['needs_action'] = capture do %>
+  <section data-obt="needs-action" data-obt-layout-id="needs_action" data-obt-title="<%= t('obt_home.layout.blocks.needs_action') %>" data-obt-size="small">
+    <header class="obt-card-header" data-obt-layout-header><h2>Needs action</h2></header>
     <% [[:cold, 'Cells too long at -80 °C'], [:boxes, 'Boxes and stock disagree'], [:holding, 'Mail-in box: bank and discard']].each do |key, label| %>
       <div><a href="<%= obt_audit_path(team: current_team.id) %>" class="<%= 'obt-home__warn' if counts[key].positive? %>"><%= label %>: <%= counts[key] %></a></div>
     <% end %>
-  </section>
+  </section><% end %>
 
   <% low, low_total = @lab.low_stock %>
-  <section data-obt="low-stock">
-    <h2>Low or out of stock (<%= low_total %>)</h2>
+  <% blocks['low_stock'] = capture do %>
+  <section data-obt="low-stock" data-obt-layout-id="low_stock" data-obt-title="<%= t('obt_home.layout.blocks.low_stock') %>" data-obt-size="small">
+    <header class="obt-card-header" data-obt-layout-header><h2>Low or out of stock (<%= low_total %>)</h2></header>
     <p class="obt-home__muted">Items with "Monitor stock" on.<% if low_total > low.size %> The first <%= low.size %> are shown.<% end %></p>
     <% if low.any? %>
       <div class="obt-home__scroll"><table>
@@ -29,11 +32,12 @@
         <% end %></tbody>
       </table></div>
     <% end %>
-  </section>
+  </section><% end %>
 
   <% used = @lab.used %>
-  <section data-obt="used">
-    <h2>Stock removed, last <%= OpenbenchTaskLayout::HomeDashboards::DAYS_USED %> days</h2>
+  <% blocks['used'] = capture do %>
+  <section data-obt="used" data-obt-layout-id="used" data-obt-title="<%= t('obt_home.layout.blocks.used') %>" data-obt-size="small">
+    <header class="obt-card-header" data-obt-layout-header><h2>Stock removed, last <%= OpenbenchTaskLayout::HomeDashboards::DAYS_USED %> days</h2></header>
     <% if used.any? %>
       <div class="obt-home__scroll"><table>
         <thead><tr><th>Item</th><th>Inventory</th><th>Used in tasks</th><th>Lowered by editing</th></tr></thead>
@@ -42,11 +46,12 @@
         <% end %></tbody>
       </table></div>
     <% else %><p class="obt-home__muted">Nothing.</p><% end %>
-  </section>
+  </section><% end %>
 
   <% dates, dates_total = @lab.due_dates %>
-  <section data-obt="dates">
-    <h2>Expiry and calibration, next <%= OpenbenchTaskLayout::HomeDashboards::DAYS_AHEAD %> days (<%= dates_total %>)</h2>
+  <% blocks['dates'] = capture do %>
+  <section data-obt="dates" data-obt-layout-id="dates" data-obt-title="<%= t('obt_home.layout.blocks.dates') %>" data-obt-size="small">
+    <header class="obt-card-header" data-obt-layout-header><h2>Expiry and calibration, next <%= OpenbenchTaskLayout::HomeDashboards::DAYS_AHEAD %> days (<%= dates_total %>)</h2></header>
     <% if dates_total > dates.size %><p class="obt-home__muted">The first <%= dates.size %> by date are shown.</p><% end %>
     <% if dates.any? %>
       <div class="obt-home__scroll"><table>
@@ -57,12 +62,13 @@
         <% end %></tbody>
       </table></div>
     <% else %><p class="obt-home__muted">Nothing.</p><% end %>
-  </section>
+  </section><% end %>
 
   <% bookings = @lab.bookings %>
   <% if bookings %>
-    <section data-obt="equipment">
-      <h2>Equipment, next <%= OpenbenchTaskLayout::HomeDashboards::DAYS_BOOKED %> days</h2>
+    <% blocks['equipment'] = capture do %>
+    <section data-obt="equipment" data-obt-layout-id="equipment" data-obt-title="<%= t('obt_home.layout.blocks.equipment') %>" data-obt-size="medium">
+      <header class="obt-card-header" data-obt-layout-header><h2>Equipment, next <%= OpenbenchTaskLayout::HomeDashboards::DAYS_BOOKED %> days</h2></header>
       <p><%= link_to 'Equipment bookings', equipment_bookings_path %></p>
       <% if bookings.any? %>
         <div class="obt-home__scroll"><table>
@@ -77,6 +83,11 @@
           <% end %></tbody>
         </table></div>
       <% else %><p class="obt-home__muted">Nothing booked.</p><% end %>
-    </section>
+    </section><% end %>
   <% end %>
+
+  <div class="obt-lab-cards-wrap"><div class="obt-lab-cards" data-obt-layout-container data-tab="lab">
+    <% OpenbenchTaskLayout::HomeLayout.order(current_user, 'lab').each do |id| %><%= blocks[id] %><% end %>
+  </div></div>
+  <%= render 'openbench_task_layout/home/layout_controls', tab: 'lab' %>
 </div>

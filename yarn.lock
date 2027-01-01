@@ -6331,6 +6331,7 @@ __metadata:
     raw-loader: "npm:^4.0.2"
     sass: "npm:^1.89.2"
     sass-loader: "npm:^10.5.2"
+    sortablejs: "npm:1.14.0"
     temporal-polyfill: "npm:^0.3.2"
     tinymce: "npm:^6.8.5"
     tui-code-snippet: "npm:^1.5.0"

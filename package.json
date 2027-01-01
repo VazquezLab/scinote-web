@@ -84,6 +84,7 @@
     "raw-loader": "^4.0.2",
     "sass": "^1.89.2",
     "sass-loader": "^10.5.2",
+    "sortablejs": "1.14.0",
     "temporal-polyfill": "^0.3.2",
     "tinymce": "^6.8.5",
     "tui-code-snippet": "^1.5.0",

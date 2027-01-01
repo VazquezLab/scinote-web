@@ -1,0 +1,7 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Home widgets in the user's order (home_layout.rb). The ids go to the pack as JSON, in DOM order; the pack marks each widget root. %>
+<% widgets = OpenbenchTaskLayout::HomeLayout.widgets(current_user) %>
+<% widgets.each do |widget| %>
+  <%= render partial: widget[:partial], locals: { widget: widget } %>
+<% end %>
+<script type="application/json" data-obt-layout-ids><%= json_escape(widgets.map { |w| { id: w[:obt_id], title: t("obt_home.layout.blocks.#{w[:obt_id]}", default: w[:obt_id].humanize) } }.to_json).html_safe %></script>

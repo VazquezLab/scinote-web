@@ -1,0 +1,55 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Movable blocks on Home and Lab (obt_home_layout pack) and the Lab card grid. Colours follow dark mode through light-dark(). %>
+<style>
+  /* DOM order drives layout, focus and the live drag preview: the widgets' inline `order` is neutralized */
+  .dashboard-container > [data-obt-layout-id] { order: 0 !important; }
+  .obt-layout-grip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; margin: 0 4px 0 0;
+                     padding: 0; border: 0; border-radius: 6px; background: transparent; color: #667085; color: light-dark(#667085, #a9b4c2);
+                     cursor: grab; touch-action: none; }
+  .obt-layout-grip:hover { background: #f2f4f7; background: light-dark(#f2f4f7, #262c36); }
+  .obt-layout-grip:focus-visible { outline: 2px solid #1d4ed8; outline: 2px solid light-dark(#1d4ed8, #8ab4ff); outline-offset: 1px; }
+  .obt-layout-grip[aria-expanded="true"] { background: #e4e7ec; background: light-dark(#e4e7ec, #343c49); }
+  [data-obt-layout-id] { position: relative; }
+  /* Calendar has no server-rendered header: its grip sits top-left in the widget root, the calendar header moves right to make room */
+  .calendar-widget > .obt-layout-grip { position: absolute; top: 6px; left: 6px; z-index: 2; }
+  .calendar-widget[data-obt-layout-id] .dashboard-calendar { padding-left: 36px; }
+  .obt-layout-panel { position: absolute; z-index: 20; top: 40px; left: 8px; display: flex; flex-direction: column; min-width: 180px; padding: 4px;
+                      border: 1px solid #d0d5dd; border: 1px solid light-dark(#d0d5dd, #343c49); border-radius: 6px;
+                      background: #fff; background: light-dark(#fff, #1b212b); box-shadow: 0 4px 12px rgba(16, 24, 40, .15); }
+  .obt-layout-panel button { padding: 6px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; }
+  .obt-layout-panel button:hover:not(:disabled), .obt-layout-panel button:focus-visible { background: #f2f4f7; background: light-dark(#f2f4f7, #262c36); }
+  .obt-layout-panel button:focus-visible { outline: 2px solid #1d4ed8; outline: 2px solid light-dark(#1d4ed8, #8ab4ff); }
+  .obt-layout-panel button:disabled { color: #98a2b3; color: light-dark(#98a2b3, #6b7486); }
+  .obt-layout-ghost { opacity: .45; }
+  .obt-layout-chosen { box-shadow: 0 0 0 2px #1d4ed8; box-shadow: 0 0 0 2px light-dark(#1d4ed8, #8ab4ff); }
+  .obt-layout-controls { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; }
+  .obt-layout-status { color: #667085; color: light-dark(#667085, #a9b4c2); }
+  .obt-layout-status[data-failed] { color: #b42318; color: light-dark(#b42318, #f99080); }
+
+  /* Lab tab: a grid of cards (1, 2 or 3 tracks by the width of the wrapper) */
+  .obt-lab-cards-wrap { container-type: inline-size; max-width: 1600px; }
+  .obt-lab-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  /* names wrap between words and are never split: SciNote's tables use fixed column widths, these size their columns by content
+     (a table wider than its card scrolls sideways inside the card) */
+  .obt-lab-cards table { table-layout: auto; width: auto; min-width: 100%; }
+  .obt-lab-cards th, .obt-lab-cards td { overflow-wrap: normal; word-break: normal; }
+  [data-obt-layout-id="dates"] td:first-child, [data-obt-layout-id="equipment"] td:nth-child(-n+2) { white-space: nowrap; } /* dates whole */
+  .obt-home .obt-lab-cards > section { margin: 0; min-width: 0; }
+  .obt-lab-cards > [data-obt-size="wide"] { grid-column: 1 / -1; }
+  @container (min-width: 720px) {
+    .obt-lab-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .obt-lab-cards > [data-obt-size="medium"] { grid-column: span 2; }
+  }
+  @container (min-width: 1100px) {
+    .obt-lab-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .obt-card-header { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; }
+  .obt-home .obt-card-header h2 { margin: 0; }
+  .obt-lab-cards .obt-home__scroll { max-height: 420px; overflow: auto; }
+  .obt-lab-cards thead th { position: sticky; top: 0; z-index: 1; background: #fff; background: light-dark(#fff, #1b212b); }
+
+  /* Home heatmap: the card is no wider than its year grid (2rem labels + 53 weeks of 13 px + 53 gaps of 3 px) plus 2 x 1rem padding */
+  .dashboard-container .basic-widget.obt-heatmap-widget { max-width: calc(2rem + 53 * 13px + 53 * 3px + 2rem + 2px); width: 100%; }
+  /* the day's task list scrolls on its own, so a long list never makes the body scroll and take width from the year grid */
+  .obt-heatmap-day ul { columns: auto; max-height: 7rem; overflow-x: hidden; overflow-y: auto; } /* one column: a capped list scrolls down only */
+</style>

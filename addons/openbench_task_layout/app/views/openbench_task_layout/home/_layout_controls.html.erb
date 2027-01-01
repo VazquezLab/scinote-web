@@ -1,0 +1,21 @@
+<%# SPDX-License-Identifier: MPL-2.0 %>
+<%# Reset link, save status and announcements for the movable blocks (obt_home_layout pack, home_layout_controller.rb). %>
+<% tab = local_assigns.fetch(:tab, 'home') %>
+<% content_for :head do %>
+  <meta name="turbolinks-cache-control" content="no-cache">
+<% end %>
+<div class="obt-layout-controls" data-obt-layout-controls data-tab="<%= tab %>" data-url="<%= main_app.obt_home_layout_path(tab: tab) %>"
+     data-defaults="<%= (OpenbenchTaskLayout::HomeLayout.default_ids(tab) & OpenbenchTaskLayout::HomeLayout.visible_ids(tab)).to_json %>"
+     data-text="<%= {
+       move: t('obt_home.layout.move'), earlier: t('obt_home.layout.earlier'), later: t('obt_home.layout.later'),
+       start: t('obt_home.layout.start'), end: t('obt_home.layout.end'), moved: t('obt_home.layout.moved'),
+       saving: t('obt_home.layout.saving'), failed: t('obt_home.layout.failed'), retry: t('obt_home.layout.retry'),
+       stale: t('obt_home.layout.stale')
+     }.to_json %>">
+  <button type="button" class="btn btn-light btn-sm" data-obt-layout-reset><%= t('obt_home.layout.reset') %></button>
+  <span class="obt-layout-status" data-obt-layout-status></span>
+  <button type="button" class="btn btn-secondary btn-sm" data-obt-layout-retry hidden><%= t('obt_home.layout.retry') %></button>
+  <div class="sr-only" aria-live="polite" data-obt-layout-live></div>
+</div>
+<%= render 'openbench_task_layout/home/layout_styles' %>
+<%= javascript_include_tag 'obt_home_layout' %>

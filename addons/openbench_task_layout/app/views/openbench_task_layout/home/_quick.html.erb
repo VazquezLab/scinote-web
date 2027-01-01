@@ -1,10 +1,10 @@
 <%# SPDX-License-Identifier: MPL-2.0 %>
 <%# Quick stock update and quick add (home_controller.rb). The stock is saved through SciNote's own stock form endpoints. %>
-<section data-obt="quick" id="obt-quick"
+<section data-obt="quick" id="obt-quick" data-obt-layout-id="quick" data-obt-title="<%= t('obt_home.layout.blocks.quick') %>" data-obt-size="wide"
          data-items="<%= obt_home_items_path %>" data-quick-add="<%= obt_home_quick_add_path %>"
          data-item="<%= obt_home_items_path %>/" data-inventory="<%= obt_home_quick_add_path.delete_suffix('quick_add') %>inventories/"
          data-inventories="<%= repositories.map { |r| [r.id, r.name] }.to_json %>">
-  <h2>Quick update and quick add</h2>
+  <header class="obt-card-header" data-obt-layout-header><h2>Quick update and quick add</h2></header>
   <label for="obt-q">Find an item (name or item ID)</label>
   <input type="text" id="obt-q" autocomplete="off" maxlength="100">
   <ul class="obt-home__results" id="obt-results" hidden></ul>
